@@ -58,6 +58,9 @@ import { recordDiagnostic } from '../lib/diagnostics';
 import { CloudSyncPanel, CloudSyncPanelProps } from './CloudSyncPanel';
 import { LocalToolsPanel } from './LocalToolsPanel';
 import { IntegrationManagerPanel } from './IntegrationManagerPanel';
+import { MagpieConnectionsPanel } from './MagpieConnectionsPanel';
+import { ModelEcosystemPanel } from './ModelEcosystemPanel';
+import type { MagpieDiscoveredModel } from '../lib/localAi';
 
 interface HealthCheckRow {
   label: string;
@@ -121,6 +124,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmClearKeysOpen, setConfirmClearKeysOpen] = useState(false);
   const [runningHealthCheck, setRunningHealthCheck] = useState(false);
   const [healthRows, setHealthRows] = useState<HealthCheckRow[] | null>(null);
+  const [magpieModels, setMagpieModels] = useState<MagpieDiscoveredModel[]>([]);
 
   const geminiProv = providers.find((x) => x.id === 'gemini');
 
@@ -1589,6 +1593,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           statuses={statuses}
           bridge={bridge}
           userSignedIn={Boolean(userEmail)}
+          onToast={onToast}
+        />
+
+        {/* Phase 21 — Dedicated Magpie Connections Extension */}
+        <MagpieConnectionsPanel
+          userSignedIn={Boolean(userEmail)}
+          onModelsDiscovered={setMagpieModels}
+          onToast={onToast}
+        />
+
+        {/* Phase 21 — Local-First AI Ecosystem, Hardware Fit & Open-Source Model Library */}
+        <ModelEcosystemPanel
+          providers={providers}
+          statuses={statuses}
+          magpieModels={magpieModels}
           onToast={onToast}
         />
 

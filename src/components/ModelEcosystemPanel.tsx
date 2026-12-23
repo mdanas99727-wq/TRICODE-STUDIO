@@ -1,0 +1,472 @@
+/**
+ * Phase 21 — Local-First AI Ecosystem, Hardware Fit & Open-Source Model Library Panel.
+ *
+ * Shows:
+ *   - Connected local runtimes (Ollama, LM Studio, llama.cpp, FreeLLMAPI) with real probes.
+ *   - Actual detected host hardware (CPU, RAM, disk, local backends) without assuming CUDA.
+ *   - Curated open-source model catalog with REAL licenses, commercial-use flags,
+ *     quantization, RAM/VRAM/disk estimates, and explicit approval note before downloads.
+ *   - Optional live Hugging Face Hub model search.
+ *   - Independent Brain style pairing preview (Local Model + Runtime · Style: Claude-Inspired).
+ */
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Brain,
+  CheckCircle2,
+  Cpu,
+  HardDrive,
+  Loader2,
+  RefreshCw,
+  Search,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import type { ProviderConfig, ProviderStatus } from '../shared/types';
+import {
+  bindFoundationModelToBrainStyle,
+  buildUnifiedModelRegistry,
+  evaluateModelHardwareFit,
+  filterCatalogByCategory,
+  formatCostCategoryLabel,
+  routeModelForRole,
+  type BrainLocalModelBinding,
+  type HardwareFitLevel,
+  type HardwareProfile,
+  type LocalRuntimeId,
+  type LocalRuntimeProbeResult,
+  type MagpieDiscoveredModel,
+  type ModelCategory,
+  type ModelTaskRole,
+} from '../lib/localAi';
+import { safeReadJson } from '../lib/security';
+
+export interface ModelEcosystemPanelProps {
+  providers: ProviderConfig[];
+  statuses: Record<string, ProviderStatus>;
+  magpieModels?: MagpieDiscoveredModel[];
+  onToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const RUNTIME_CARDS: Array<{ id: LocalRuntimeId; label: string; defaultUrl: string }> = [
+  { id: 'ollama', label: 'Ollama', defaultUrl: 'http://127.0.0.1:11434' },
+  { id: 'lm_studio', label: 'LM Studio', defaultUrl: 'http://127.0.0.1:1234' },
+  { id: 'llamacpp', label: 'llama.cpp Server', defaultUrl: 'http://127.0.0.1:8080' },
+  { id: 'freellmapi', label: 'FreeLLMAPI', defaultUrl: 'http://127.0.0.1:31415' },
+];
+
+const MODEL_CATEGORIES: Array<{ id: 'all' | ModelCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'coding', label: 'Coding' },
+  { id: 'general_reasoning', label: 'Reasoning' },
+  { id: 'research', label: 'Research' },
+  { id: 'multimodal', label: 'Multimodal' },
+  { id: 'vision', label: 'Vision' },
+  { id: 'embeddings', label: 'Embeddings' },
+  { id: 'classification', label: 'Classification' },
+  { id: 'lightweight', label: 'Lightweight' },
+];
+
+const FIT_BADGE: Record<HardwareFitLevel, { label: string; cls: string }> = {
+  recommended: { label: 'Recommended', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' },
+  fits_tight: { label: 'Fits Tight', cls: 'border-amber-500/40 bg-amber-500/10 text-amber-200' },
+  cpu_offload_slow: { label: 'CPU Offload', cls: 'border-orange-500/40 bg-orange-500/10 text-orange-200' },
+  insufficient_memory: { label: 'Too Large (RAM)', cls: 'border-rose-500/40 bg-rose-500/10 text-rose-300' },
+  insufficient_disk: { label: 'Low Disk', cls: 'border-red-500/40 bg-red-500/10 text-red-300' },
+};
+
+const ROLES: ModelTaskRole[] = ['router', 'planner', 'coder', 'researcher', 'vision', 'reviewer', 'verifier', 'embeddings'];
+
+export const ModelEcosystemPanel: React.FC<ModelEcosystemPanelProps> = ({
+  providers,
+  statuses,
+  magpieModels = [],
+  onToast,
+}) => {
+  const [hardware, setHardware] = useState<HardwareProfile | null>(null);
+  const [loadingHw, setLoadingHw] = useState(false);
+  const [runtimeProbes, setRuntimeProbes] = useState<Record<string, LocalRuntimeProbeResult>>({});
+  const [probingRuntime, setProbingRuntime] = useState<string | null>(null);
+  const [activeCat, setActiveCat] = useState<'all' | ModelCategory>('all');
+  const [previewStyle, setPreviewStyle] = useState<BrainLocalModelBinding['brainStyleId']>('claude');
+  const [hfQuery, setHfQuery] = useState('');
+  const [hfBusy, setHfBusy] = useState(false);
+  const [hfError, setHfError] = useState<string | undefined>();
+  const [hfResults, setHfResults] = useState<Array<{ id: string; downloads: number; licenseId: string; pipelineTag: string; url: string }>>([]);
+
+  const refreshHardware = useCallback(async (showToast = false) => {
+    setLoadingHw(true);
+    try {
+      const res = await fetch('/api/local-ai/hardware');
+      const parsed = await safeReadJson<{ ok?: boolean; hardware?: HardwareProfile }>(res);
+      if (res.ok && parsed.data?.ok && parsed.data.hardware) {
+        setHardware(parsed.data.hardware);
+        if (showToast) onToast('Detected actual host CPU, RAM, disk, and local runtime CLIs.', 'info');
+      }
+    } catch {
+      if (showToast) onToast('Could not read local hardware stats.', 'error');
+    } finally {
+      setLoadingHw(false);
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void refreshHardware(false);
+  }, [refreshHardware]);
+
+  const probeRuntime = async (runtimeId: LocalRuntimeId, defaultUrl: string) => {
+    setProbingRuntime(runtimeId);
+    try {
+      const res = await fetch('/api/local-ai/runtime/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ runtime: runtimeId, baseUrl: defaultUrl }),
+      });
+      const parsed = await safeReadJson<LocalRuntimeProbeResult>(res);
+      if (parsed.data) {
+        setRuntimeProbes((prev) => ({ ...prev, [runtimeId]: parsed.data! }));
+        onToast(
+          parsed.data.reachable
+            ? `${runtimeId} online (${parsed.data.models.length} model(s) found).`
+            : parsed.data.error || `${runtimeId} is not running locally.`,
+          parsed.data.reachable ? 'success' : 'info'
+        );
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : `Failed to probe ${runtimeId}.`, 'error');
+    } finally {
+      setProbingRuntime(null);
+    }
+  };
+
+  const searchHuggingFace = async () => {
+    const q = hfQuery.trim() || 'qwen coder gguf';
+    setHfBusy(true);
+    setHfError(undefined);
+    try {
+      const res = await fetch(`/api/local-ai/huggingface/search?q=${encodeURIComponent(q)}&limit=6`);
+      const parsed = await safeReadJson<{
+        ok?: boolean;
+        models?: Array<{ id: string; downloads: number; licenseId: string; pipelineTag: string; url: string }>;
+        error?: string;
+      }>(res);
+      if (!res.ok || !parsed.data?.ok) {
+        setHfResults([]);
+        setHfError(parsed.data?.error || `Hugging Face search returned HTTP ${res.status}.`);
+        return;
+      }
+      setHfResults(parsed.data.models || []);
+    } catch (err) {
+      setHfResults([]);
+      setHfError(err instanceof Error ? err.message : 'Hugging Face search failed.');
+    } finally {
+      setHfBusy(false);
+    }
+  };
+
+  const unifiedRegistry = useMemo(
+    () =>
+      buildUnifiedModelRegistry({
+        providers,
+        statuses,
+        magpieModels,
+        localRuntimeProbes: Object.values(runtimeProbes),
+      }),
+    [providers, statuses, magpieModels, runtimeProbes]
+  );
+
+  const catalogEntries = useMemo(() => filterCatalogByCategory(activeCat), [activeCat]);
+
+  const sampleLocalBinding = useMemo(() => {
+    const localOrFirst =
+      unifiedRegistry.find((m) => m.pricingCategory === 'local_free' && m.available) ||
+      unifiedRegistry.find((m) => m.id.toLowerCase().includes('qwen')) || {
+        id: 'qwen2.5-coder:7b',
+        displayName: 'Local Qwen 2.5 Coder 7B',
+        provider: 'ollama',
+        runtime: 'magpie',
+        pricingCategory: 'local_free' as const,
+      };
+    return bindFoundationModelToBrainStyle(localOrFirst, previewStyle);
+  }, [unifiedRegistry, previewStyle]);
+
+  return (
+    <section
+      data-testid="model-ecosystem-panel"
+      className="rounded-xl border border-white/[0.08] bg-[#0f1014] p-4 sm:p-5 space-y-5"
+    >
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Cpu className="h-4 w-4 shrink-0 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Local-First AI & Open-Source Model Ecosystem
+            </h2>
+            <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
+              ZERO-COST FIRST
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400">
+            Detect local runtimes, match open-source models to your actual hardware, review real licenses before downloading, and pair any local model independently with any Brain thinking style.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshHardware(true)}
+          disabled={loadingHw}
+          className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-[#2f2f3d] bg-[#16181f] px-3 py-1.5 text-xs text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
+        >
+          {loadingHw ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          <span>Refresh Hardware</span>
+        </button>
+      </div>
+
+      {/* Hardware Profile */}
+      {hardware && (
+        <div data-testid="hardware-profile-summary" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Host CPU</div>
+            <div className="truncate text-xs font-semibold text-zinc-100">{hardware.cpuCores} cores · {hardware.arch}</div>
+          </div>
+          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+            <div className="font-mono text-[9.5px] uppercase text-zinc-500">System RAM</div>
+            <div className="font-mono text-xs font-semibold text-zinc-100">
+              {hardware.freeRamGb.toFixed(1)} / {hardware.totalRamGb.toFixed(1)} GB free
+            </div>
+          </div>
+          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Free Disk</div>
+            <div className="font-mono text-xs font-semibold text-zinc-100">
+              {hardware.diskFreeGb !== undefined ? `${hardware.diskFreeGb.toFixed(1)} GB` : 'Unknown'}
+            </div>
+          </div>
+          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Safe Concurrency</div>
+            <div className="font-mono text-xs font-semibold text-emerald-300">
+              {hardware.recommendedMaxConcurrentLargeModels} large model(s)
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Connected Local Runtimes */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+          <Server className="h-3.5 w-3.5 text-sky-400" />
+          <span>Local Inference Runtimes</span>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {RUNTIME_CARDS.map((rt) => {
+            const p = runtimeProbes[rt.id];
+            const isBusy = probingRuntime === rt.id;
+            return (
+              <div
+                key={rt.id}
+                data-testid={`runtime-card-${rt.id}`}
+                className="rounded-lg border border-[#26262e] bg-[#09090b] p-3 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-100">{rt.label}</span>
+                  {p ? (
+                    p.reachable ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <XCircle className="h-3.5 w-3.5 text-zinc-500" />
+                    )
+                  ) : null}
+                </div>
+                <div className="font-mono text-[10px] text-zinc-400 break-all">{rt.defaultUrl}</div>
+                <div className="text-[10.5px] text-zinc-400">
+                  {p
+                    ? p.reachable
+                      ? `Online · ${p.models.length} model(s)`
+                      : 'Offline / not running'
+                    : 'Not probed yet'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void probeRuntime(rt.id, rt.defaultUrl)}
+                  disabled={isBusy}
+                  className="flex w-full items-center justify-center gap-1 rounded border border-[#2f2f3d] bg-[#14141b] px-2 py-1 text-[10.5px] text-zinc-200 hover:border-sky-500/50 disabled:opacity-50"
+                >
+                  {isBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3 text-sky-400" />}
+                  <span>Probe Runtime</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Independent Brain Style + Local Model Pairing */}
+      <div className="rounded-lg border border-violet-500/20 bg-violet-500/5 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-200">
+            <Brain className="h-3.5 w-3.5 text-violet-400" />
+            <span>Independent Brain Style & Local Model Pairing</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {(['gpt', 'gemini', 'claude', 'tricode'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setPreviewStyle(st)}
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
+                  previewStyle === st
+                    ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                    : 'border-[#2f2f3d] bg-[#09090b] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="text-[11px] text-zinc-200 font-mono break-words">
+          {sampleLocalBinding.displayLabel}
+        </div>
+        <p className="text-[10.5px] text-zinc-400">
+          Thinking style is strictly separate from the served model identity. Selecting Claude-Inspired on a local Qwen model never mislabels the model as Claude.
+        </p>
+      </div>
+
+      {/* Open-Source Model Catalog */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+            <HardDrive className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Open-Source Model Library (Actual Licenses & Hardware Fit)</span>
+          </div>
+          <span className="text-[10px] text-zinc-500">Large weights never auto-download without approval.</span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {MODEL_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setActiveCat(c.id)}
+              className={`rounded border px-2 py-1 text-[10.5px] ${
+                activeCat === c.id
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                  : 'border-[#26262e] bg-[#09090b] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="divide-y divide-white/[0.05] rounded border border-[#26262e] bg-[#09090b]">
+          {catalogEntries.map((m) => {
+            const fit = hardware ? evaluateModelHardwareFit(m, hardware) : null;
+            const fitBadge = fit ? FIT_BADGE[fit.fit] : null;
+            return (
+              <div key={m.id} className="p-3 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-zinc-100">{m.displayName}</span>
+                  <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300">
+                    {m.parameterSizeB}B · {m.recommendedQuant}
+                  </span>
+                  <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-sky-200">
+                    {m.licenseId}
+                  </span>
+                  {fitBadge && (
+                    <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${fitBadge.cls}`}>
+                      {fitBadge.label}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-zinc-400">
+                  <span>RAM: <span className="font-mono text-zinc-200">~{m.estimatedRamGb} GB</span></span>
+                  <span>Disk: <span className="font-mono text-zinc-200">~{m.estimatedDiskGb} GB</span></span>
+                  <span>Context: <span className="font-mono text-zinc-200">{m.contextWindow.toLocaleString()}</span></span>
+                  <span>Modalities: <span className="font-mono text-zinc-200">{m.modalities.join(', ')}</span></span>
+                  <span>Runtimes: <span className="font-mono text-zinc-200">{m.runtimes.join(', ')}</span></span>
+                </div>
+                <p className="text-[10.5px] text-zinc-500">
+                  {m.licenseNote} {fit ? `· ${fit.reason}` : ''}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Specialized Role Routing Summary */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+          <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+          <span>Free-Only Adaptive Role Routing ({unifiedRegistry.length} unique models indexed)</span>
+        </div>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+          {ROLES.map((role) => {
+            const pick = routeModelForRole(unifiedRegistry, role);
+            return (
+              <div key={role} className="rounded border border-white/[0.06] bg-[#09090b] px-2.5 py-2 text-[10.5px]">
+                <div className="font-mono uppercase text-zinc-500">{role}</div>
+                <div className="truncate font-medium text-zinc-200">
+                  {pick.selected ? `${pick.selected.displayName}` : 'No free model connected'}
+                </div>
+                <div className="font-mono text-[9.5px] text-zinc-500">
+                  {pick.selected
+                    ? `${pick.selected.runtime} · ${formatCostCategoryLabel(pick.selected.pricingCategory)}`
+                    : pick.blockedPaidCount > 0
+                    ? `${pick.blockedPaidCount} paid model(s) blocked`
+                    : 'Connect Ollama/Magpie'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Optional Live Hugging Face Search */}
+      <div className="space-y-2 rounded-lg border border-white/[0.06] bg-[#09090b] p-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex flex-1 items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+            <input
+              type="text"
+              value={hfQuery}
+              onChange={(e) => setHfQuery(e.target.value)}
+              placeholder="Search Hugging Face open-source models (e.g. qwen coder gguf)"
+              className="min-w-0 flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void searchHuggingFace()}
+            disabled={hfBusy}
+            className="flex shrink-0 items-center justify-center gap-1 rounded border border-[#2f2f3d] bg-[#14141b] px-3 py-1 text-[11px] text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
+          >
+            {hfBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+            <span>Search Hub</span>
+          </button>
+        </div>
+        {hfError && <p className="text-[10.5px] text-amber-300">{hfError}</p>}
+        {hfResults.length > 0 && (
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {hfResults.map((r) => (
+              <a
+                key={r.id}
+                href={r.url}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded border border-white/[0.06] bg-[#111116] px-2.5 py-2 text-[10.5px] hover:border-emerald-500/40"
+              >
+                <div className="truncate font-mono font-medium text-zinc-100">{r.id}</div>
+                <div className="text-zinc-400">
+                  License: <span className="font-mono text-sky-300">{r.licenseId}</span> · {r.downloads.toLocaleString()} downloads
+                </div>
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

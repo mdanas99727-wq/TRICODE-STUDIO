@@ -39,6 +39,7 @@ import {
 import { getRouterPreset } from './src/lib/routerProviders.js';
 import { createVaultRouter } from './server/vaultRoutes.js';
 import { createIntegrationsRouter } from './server/integrationsRoutes.js';
+import { createLocalAiRouter } from './server/localAiRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,6 +120,7 @@ app.use('/api/webfetch', createRateLimiter(30, 60_000), lightJson);
 app.use('/api/mcp/inspect', createRateLimiter(30, 60_000), lightJson);
 app.use('/api/vault', createRateLimiter(60, 60_000), lightJson, createVaultRouter());
 app.use('/api/integrations', createRateLimiter(45, 60_000), lightJson, createIntegrationsRouter());
+app.use('/api/local-ai', createRateLimiter(60, 60_000), lightJson, createLocalAiRouter());
 app.use(lightJson);
 
 // Health & server-configured provider availability (booleans only, never keys!)
