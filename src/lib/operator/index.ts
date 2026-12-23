@@ -4,3 +4,6 @@ export * from './capabilityRouter.js';
 export * from './objectiveEngine.js';
 export * from './executionEngine.js';
 export * from './operatorStore.js';
+export * from './operatorEventBus.js';
+export * from './integrationAudit.js';
+export * from './verificationCenter.js';

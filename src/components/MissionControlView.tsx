@@ -13,8 +13,6 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Cpu,
   FileCheck2,
   Layers,
@@ -23,12 +21,10 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Square,
   Workflow,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import type {
   BridgeConfig,
@@ -59,6 +55,9 @@ import {
 } from '../lib/operator/index';
 import { getDomainPackById } from '../lib/projects/domainPacks';
 import { getPipelineTemplateById } from '../lib/pipeline/templates';
+import { DesktopControlPanel } from './DesktopControlPanel';
+import { FinalVerificationCenter } from './FinalVerificationCenter';
+import type { BuiltInBehaviorProfileId } from '../lib/brain/types';
 
 interface MissionControlViewProps {
   unifiedSnap: UnifiedRuntimeSnapshot;
@@ -104,7 +103,6 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
   const [planning, setPlanning] = useState(false);
   const [running, setRunning] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
-  const [registryOpen, setRegistryOpen] = useState(false);
 
   const pausedRef = useRef(false);
   const cancelledRef = useRef(false);
@@ -941,56 +939,29 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
           </>
         )}
 
-        {/* Persistent Final Verification Registry (Phases 9–15) */}
-        <div className="rounded-lg border border-amber-500/30 bg-[#11100c]">
-          <button
-            type="button"
-            onClick={() => setRegistryOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold text-amber-200"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-amber-400" />
-              <span>
-                Final Verification Registry (Phases 9–17 —{' '}
-                {unifiedSnap.verificationRegistry.filter((v) => v.status === 'pending' || v.status === 'deferred').length} pending deferred checks)
-              </span>
-            </div>
-            {registryOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </button>
-          {registryOpen && (
-            <div className="border-t border-amber-500/20 p-3">
-              <div className="grid gap-2 md:grid-cols-2">
-                {unifiedSnap.verificationRegistry.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded border border-[#2a2618] bg-[#0d0c09] p-2 text-[10.5px]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-100">
-                        {item.phase}: {item.title}
-                      </span>
-                      {item.status === 'reported_passed' || item.status === 'verified' ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
-                          <CheckCircle2 className="h-2.5 w-2.5" /> {item.status === 'verified' ? 'verified' : 'reported passed'}
-                        </span>
-                      ) : (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-amber-200">
-                          <XCircle className="h-2.5 w-2.5" /> {item.status}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-zinc-400">{item.detail}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[9.5px] text-zinc-500">
-                      <span>layer: {item.verificationLayer.replace(/_/g, ' ')}</span>
-                      <span>·</span>
-                      <span>updated: {item.lastUpdatedAt}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Phase 22 — Universal Desktop Control & Windows GUI Automation */}
+        <DesktopControlPanel
+          bridge={bridge}
+          brainProfileId={
+            (['gpt_inspired', 'gemini_inspired', 'claude_inspired', 'tricode_hybrid'].includes(
+              unifiedSnap.brainConfig.behaviorProfileId
+            )
+              ? unifiedSnap.brainConfig.behaviorProfileId
+              : 'tricode_hybrid') as BuiltInBehaviorProfileId
+          }
+          activeModelId={unifiedSnap.brainConfig.selectedModel || ''}
+          onLaunchPipelineTemplate={onLaunchPipelineTemplate}
+          onToast={onToast}
+        />
+
+        {/* Phase 23 — Final Verification Center (Phases 9–23) */}
+        <FinalVerificationCenter
+          registry={unifiedSnap.verificationRegistry}
+          bridge={bridge}
+          providers={providers}
+          statuses={statuses}
+          onToast={onToast}
+        />
       </div>
     </div>
   );

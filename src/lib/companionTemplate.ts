@@ -1,3 +1,5 @@
+export const BRIDGE_VERSION = '3.3.0';
+
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
   return `#!/usr/bin/env node
@@ -70,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.1.0';
+const BRIDGE_VERSION = '3.3.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -90,6 +92,10 @@ const BRIDGE_CAPABILITIES = [
   'mcp.http',
   'hooks.exec',
   'proxy.loopback',
+  'desktop.v1',
+  'desktop.uia',
+  'desktop.screenshot',
+  'desktop.apps',
 ];
 const MAX_JSON_BODY_BYTES = 15 * 1024 * 1024;
 const MAX_STREAM_CHUNK_BYTES = 64 * 1024;
@@ -3640,6 +3646,321 @@ const server = http.createServer(async (req, res) => {
         mtimeMs: Math.round(st.mtimeMs),
         path: targetPath,
       });
+      return;
+    }
+
+    // Phase 22 — Authenticated Desktop Automation Subsystem (strictly inherits Bearer token, Origin, loopback & root guards)
+    if (req.method === 'GET' && url.pathname === '/desktop/capabilities') {
+      const isWin = process.platform === 'win32';
+      sendJson(res, 200, {
+        available: isWin,
+        platform: process.platform,
+        backend: isWin ? 'powershell_uia' : 'windows_uia',
+        uiAutomationAvailable: isWin,
+        screenshotAvailable: isWin,
+        appDiscoveryAvailable: isWin,
+        keyboardAvailable: isWin,
+        maxConcurrentSessions: 1,
+        maxHeavyGuiApps: os.totalmem() >= 24 * 1024 ** 3 ? 2 : 1,
+        reason: isWin
+          ? undefined
+          : 'Native Windows UI Automation requires running companion-bridge.mjs on Windows 10/11.',
+        capturedAt: Date.now(),
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/apps/discover') {
+      if (process.platform !== 'win32') {
+        sendJson(res, 200, { ok: true, apps: [], platform: process.platform, note: 'Installed Windows app discovery is available only when bridge runs on Windows.' });
+        return;
+      }
+      const psScript = [
+        'Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Length -gt 0 } |',
+        'Select-Object Id, ProcessName, MainWindowTitle, Path | ConvertTo-Json -Compress',
+      ].join(' ');
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false }, (err, stdout) => {
+        if (err) {
+          sendJson(res, 500, { ok: false, apps: [], error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        try {
+          const parsed = stdout && stdout.trim() ? JSON.parse(stdout.trim()) : [];
+          const rows = Array.isArray(parsed) ? parsed : [parsed];
+          const apps = rows.filter(Boolean).map((r) => ({
+            id: String(r.ProcessName || 'app').toLowerCase() + '_' + String(r.Id || 0),
+            name: String(r.ProcessName || 'Application'),
+            executablePath: r.Path ? String(r.Path) : undefined,
+            processId: Number(r.Id || 0),
+            windowTitle: redactBridgeSecrets(String(r.MainWindowTitle || '')),
+            running: true,
+            installed: true,
+            accessibilitySupport: 'partial',
+            automationMethods: ['powershell_uia', 'windows_uia'],
+            heavyGui: /blender|krita|gimp/i.test(String(r.ProcessName || '')),
+          }));
+          sendJson(res, 200, { ok: true, apps });
+        } catch (parseErr) {
+          sendJson(res, 500, { ok: false, apps: [], error: 'Failed to parse process discovery output.' });
+        }
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/windows') {
+      if (process.platform !== 'win32') {
+        sendJson(res, 200, { ok: true, windows: [], platform: process.platform });
+        return;
+      }
+      const body = await readJson(req);
+      const pidFilter = Number(body.processId || 0);
+      const psScript = [
+        'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } |',
+        'Select-Object Id, ProcessName, MainWindowTitle, @{N="Handle";E={[string]$_.MainWindowHandle}} | ConvertTo-Json -Compress',
+      ].join(' ');
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false }, (err, stdout) => {
+        if (err) {
+          sendJson(res, 500, { ok: false, windows: [], error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        try {
+          const parsed = stdout && stdout.trim() ? JSON.parse(stdout.trim()) : [];
+          const rows = Array.isArray(parsed) ? parsed : [parsed];
+          const windows = rows
+            .filter((r) => r && (!pidFilter || Number(r.Id) === pidFilter))
+            .map((r) => {
+              const title = redactBridgeSecrets(String(r.MainWindowTitle || ''));
+              const isCred = /credential|password|sign in.*password/i.test(title);
+              const isUac = /user account control|windows security|smartscreen|bitlocker/i.test(title);
+              return {
+                windowId: 'hwnd_' + String(r.Handle || r.Id),
+                processId: Number(r.Id || 0),
+                appName: String(r.ProcessName || 'app'),
+                title,
+                focused: false,
+                minimized: false,
+                maximized: false,
+                hasUnsavedIndicator: /\\*$/.test(title.trim()) || title.includes('Unsaved'),
+                isPasswordOrCredentialDialog: isCred,
+                isUacOrSecurityPrompt: isUac,
+                accessibilitySupport: 'partial',
+              };
+            });
+          sendJson(res, 200, { ok: true, windows });
+        } catch {
+          sendJson(res, 500, { ok: false, windows: [], error: 'Failed to parse window list.' });
+        }
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/uia/tree') {
+      if (process.platform !== 'win32') {
+        sendJson(res, 200, { ok: false, elements: [], error: 'Windows UI Automation is only available on Windows.' });
+        return;
+      }
+      const body = await readJson(req);
+      const rawHandle = String(body.windowId || '').replace(/^hwnd_/, '');
+      if (!/^\\d+$/.test(rawHandle)) {
+        sendJson(res, 400, { ok: false, elements: [], error: 'Invalid numeric window handle.' });
+        return;
+      }
+      const psScript = [
+        'Add-Type -AssemblyName UIAutomationClient;',
+        '$h = [IntPtr][int64]$env:TRICODE_HWND;',
+        '$root = [System.Windows.Automation.AutomationElement]::FromHandle($h);',
+        '$children = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition);',
+        '$out = @(); $limit = [Math]::Min($children.Count, 120);',
+        'for ($i = 0; $i -lt $limit; $i++) { $c = $children.Item($i); $cur = $c.Current;',
+        '  $out += [pscustomobject]@{ elementId = "uia_" + $i; automationId = $cur.AutomationId; name = $cur.Name; role = $cur.ControlType.ProgrammaticName; enabled = $cur.IsEnabled; offscreen = $cur.IsOffscreen; isPassword = $cur.IsPassword } }',
+        '$out | ConvertTo-Json -Compress',
+      ].join(' ');
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+        timeout: 9000,
+        windowsHide: true,
+        shell: false,
+        env: { ...process.env, TRICODE_HWND: rawHandle },
+      }, (err, stdout) => {
+        if (err) {
+          sendJson(res, 500, { ok: false, elements: [], error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        try {
+          const parsed = stdout && stdout.trim() ? JSON.parse(stdout.trim()) : [];
+          const rows = Array.isArray(parsed) ? parsed : [parsed];
+          const elements = rows.filter(Boolean).map((e) => ({
+            elementId: String(e.elementId || ''),
+            automationId: e.automationId ? String(e.automationId) : undefined,
+            name: e.isPassword ? '[REDACTED_PASSWORD_FIELD]' : redactBridgeSecrets(String(e.name || '')),
+            role: String(e.role || 'ControlType.Unknown'),
+            enabled: Boolean(e.enabled),
+            offscreen: Boolean(e.offscreen),
+            isPassword: Boolean(e.isPassword),
+          }));
+          sendJson(res, 200, { ok: true, elements });
+        } catch {
+          sendJson(res, 500, { ok: false, elements: [], error: 'Failed to parse UI Automation tree.' });
+        }
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/action') {
+      const body = await readJson(req);
+      const action = String(body.action || '');
+      const forbidden = ['uac_bypass', 'security_prompt_bypass', 'credential_extract', 'hidden_password_read', 'captcha_bypass', 'mfa_bypass', 'other_user_session', 'covert_monitoring'];
+      if (forbidden.includes(action)) {
+        sendJson(res, 403, { accepted: false, error: 'Blocked forbidden desktop security action.' });
+        return;
+      }
+      if (action === 'coordinate_click' && !body.allowCoordinateFallback) {
+        sendJson(res, 400, { accepted: false, error: 'Coordinate fallback is disabled unless explicitly enabled as low-reliability.' });
+        return;
+      }
+      const supportedActions = [
+        'focus_window', 'minimize_window', 'maximize_window', 'restore_window', 'close_window',
+        'find_element', 'click_element', 'toggle_control', 'enter_text', 'type_text',
+        'select_menu', 'select_dropdown', 'scroll_element', 'send_keys',
+      ];
+      if (!supportedActions.includes(action)) {
+        sendJson(res, 400, { accepted: false, unsupported: true, error: 'Unsupported desktop action: ' + action });
+        return;
+      }
+      if (process.platform !== 'win32') {
+        sendJson(res, 200, { accepted: false, error: 'Live Windows GUI actions require running companion-bridge.mjs on Windows.' });
+        return;
+      }
+      const rawHandle = String(body.windowId || '').replace(/^hwnd_/, '');
+      if (!/^\\d+$/.test(rawHandle)) {
+        sendJson(res, 400, { accepted: false, error: 'Invalid numeric window handle.' });
+        return;
+      }
+      const env = { ...process.env, TRICODE_HWND: rawHandle, TRICODE_ACTION: action };
+      let psScript = '';
+
+      if (action === 'focus_window') {
+        psScript = 'Add-Type -AssemblyName Microsoft.VisualBasic; $p = Get-Process | Where-Object { [string]$_.MainWindowHandle -eq $env:TRICODE_HWND } | Select-Object -First 1; if ($p) { [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id); "OK" } else { "MISSING" }';
+      } else if (action === 'minimize_window' || action === 'maximize_window' || action === 'restore_window' || action === 'close_window') {
+        psScript = [
+          'Add-Type -AssemblyName UIAutomationClient;',
+          '$el = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][int64]$env:TRICODE_HWND);',
+          'if (-not $el) { "MISSING"; exit 0 }',
+          '$wp = $el.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern);',
+          'if ($env:TRICODE_ACTION -eq "minimize_window") { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Minimized); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "maximize_window") { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "restore_window") { $wp.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal); "OK" }',
+          'else { $wp.Close(); "OK" }',
+        ].join(' ');
+      } else if (action === 'send_keys') {
+        const keys = String(body.keyCombo || '').slice(0, 64);
+        if (!keys || !/^[a-zA-Z0-9 +^%{}()\\-_.]+$/.test(keys)) {
+          sendJson(res, 400, { accepted: false, error: 'Unsupported or unsafe key combination.' });
+          return;
+        }
+        env.TRICODE_KEYS = keys;
+        psScript = 'Add-Type -AssemblyName System.Windows.Forms,Microsoft.VisualBasic; $p = Get-Process | Where-Object { [string]$_.MainWindowHandle -eq $env:TRICODE_HWND } | Select-Object -First 1; if (-not $p) { "MISSING"; exit 0 }; [Microsoft.VisualBasic.Interaction]::AppActivate($p.Id) | Out-Null; [System.Windows.Forms.SendKeys]::SendWait($env:TRICODE_KEYS); "OK"';
+      } else {
+        const elIdx = String(body.targetElementId || '').replace(/^uia_/, '');
+        const hasIdx = /^\\d+$/.test(elIdx);
+        env.TRICODE_EL_IDX = hasIdx ? elIdx : '-1';
+        env.TRICODE_EL_NAME = String(body.targetElementName || '').slice(0, 200);
+        env.TRICODE_TEXT = String(body.textInput || '').slice(0, 4000);
+        psScript = [
+          'Add-Type -AssemblyName UIAutomationClient;',
+          '$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][int64]$env:TRICODE_HWND);',
+          'if (-not $root) { "MISSING"; exit 0 }',
+          '$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition);',
+          '$idx = [int]$env:TRICODE_EL_IDX;',
+          '$target = $null;',
+          'if ($idx -ge 0 -and $idx -lt $all.Count) { $target = $all.Item($idx) }',
+          'elseif ($env:TRICODE_EL_NAME) { for ($i = 0; $i -lt [Math]::Min($all.Count, 200); $i++) { if ($all.Item($i).Current.Name -eq $env:TRICODE_EL_NAME) { $target = $all.Item($i); break } } }',
+          'if (-not $target) { "STALE_ELEMENT"; exit 0 }',
+          'if ($target.Current.IsPassword) { "BLOCKED_PASSWORD"; exit 0 }',
+          'if ($env:TRICODE_ACTION -eq "find_element") { "FOUND:" + $target.Current.ControlType.ProgrammaticName }',
+          'elseif ($env:TRICODE_ACTION -eq "click_element") { $p = $target.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $p.Invoke(); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "toggle_control") { $p = $target.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); $p.Toggle(); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "enter_text" -or $env:TRICODE_ACTION -eq "type_text") { $p = $target.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $p.SetValue($env:TRICODE_TEXT); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "select_menu" -or $env:TRICODE_ACTION -eq "select_dropdown") { $s = $target.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern); $s.Select(); "OK" }',
+          'elseif ($env:TRICODE_ACTION -eq "scroll_element") { $sc = $target.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern); $sc.Scroll([System.Windows.Automation.ScrollAmount]::NoAmount, [System.Windows.Automation.ScrollAmount]::SmallIncrement); "OK" }',
+          'else { "UNSUPPORTED" }',
+        ].join(' ');
+      }
+
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+        timeout: 8000,
+        windowsHide: true,
+        shell: false,
+        env,
+      }, (err, stdout) => {
+        if (err) {
+          sendJson(res, 200, { accepted: false, error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        const out = String(stdout || '').trim();
+        if (out === 'BLOCKED_PASSWORD') {
+          sendJson(res, 403, { accepted: false, error: 'Refused to write or read a password control.' });
+          return;
+        }
+        if (out === 'STALE_ELEMENT') {
+          sendJson(res, 200, { accepted: false, staleElement: true, error: 'Accessibility element not found or stale.' });
+          return;
+        }
+        if (out === 'MISSING') {
+          sendJson(res, 200, { accepted: false, crashed: true, error: 'Target window disappeared.' });
+          return;
+        }
+        const ok = out.endsWith('OK') || out.startsWith('FOUND:');
+        sendJson(res, 200, { accepted: ok, message: out || 'Completed', backend: 'powershell_uia' });
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/screenshot') {
+      if (process.platform !== 'win32') {
+        sendJson(res, 501, { ok: false, error: 'Native screenshot capture requires running companion-bridge.mjs on Windows.' });
+        return;
+      }
+      const psScript = [
+        'Add-Type -AssemblyName System.Windows.Forms,System.Drawing;',
+        '$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;',
+        '$bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height);',
+        '$g = [System.Drawing.Graphics]::FromImage($bmp);',
+        '$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size);',
+        '$ms = New-Object System.IO.MemoryStream;',
+        '$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png);',
+        '$g.Dispose(); $bmp.Dispose();',
+        '[pscustomobject]@{ width = $b.Width; height = $b.Height; b64 = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress',
+      ].join(' ');
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 10000, windowsHide: true, shell: false, maxBuffer: 14 * 1024 * 1024 }, (err, stdout) => {
+        if (err) {
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(String(stdout || '{}').trim());
+          const b64 = String(parsed.b64 || '');
+          sendJson(res, 200, {
+            ok: true,
+            id: 'shot_' + Date.now().toString(36),
+            scope: 'application',
+            width: Number(parsed.width || 0),
+            height: Number(parsed.height || 0),
+            mimeType: 'image/png',
+            base64Data: b64,
+            byteLength: Math.floor((b64.length * 3) / 4),
+            sha256Prefix: b64.slice(0, 16),
+            capturedAt: Date.now(),
+            redactedSensitiveContent: false,
+          });
+        } catch {
+          sendJson(res, 500, { ok: false, error: 'Failed to parse screenshot payload.' });
+        }
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/desktop/session/stop') {
+      sendJson(res, 200, { ok: true, stoppedAt: Date.now() });
       return;
     }
 

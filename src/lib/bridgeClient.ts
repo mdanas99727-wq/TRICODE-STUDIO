@@ -1198,6 +1198,225 @@ export async function bridgeGetResources(
   }
 }
 
+/**
+ * Phase 22 — Unified DesktopTransport backed by the authenticated Local Companion Bridge.
+ * Reuses existing Bearer pairing token, Origin checks, loopback confinement, and error redaction.
+ */
+export function createBridgeDesktopTransport(bridge: BridgeConfig) {
+  return {
+    backendId: 'powershell_uia' as const,
+    async getCapabilities() {
+      try {
+        const res = await fetch(`${bridgeBase(bridge)}/desktop/capabilities`, {
+          headers: bridgeHeaders(bridge),
+          signal: AbortSignal.timeout(5000),
+        });
+        const { data, error } = await safeBridgeJson<{
+          available?: boolean;
+          platform?: string;
+          backend?: 'windows_uia' | 'powershell_uia';
+          uiAutomationAvailable?: boolean;
+          screenshotAvailable?: boolean;
+          appDiscoveryAvailable?: boolean;
+          keyboardAvailable?: boolean;
+          maxConcurrentSessions?: number;
+          maxHeavyGuiApps?: number;
+          reason?: string;
+          capturedAt?: number;
+        }>(res, 'desktop/capabilities', bridge.token);
+        if (!res.ok || !data) {
+          return {
+            available: false,
+            platform: 'unknown',
+            backend: 'powershell_uia' as const,
+            uiAutomationAvailable: false,
+            screenshotAvailable: false,
+            appDiscoveryAvailable: false,
+            keyboardAvailable: false,
+            maxConcurrentSessions: 1,
+            maxHeavyGuiApps: 1,
+            reason: error || 'Companion Bridge desktop endpoint unavailable (update bridge to v3.2.0+).',
+            capturedAt: Date.now(),
+          };
+        }
+        return {
+          available: Boolean(data.available),
+          platform: data.platform || 'unknown',
+          backend: data.backend || 'powershell_uia',
+          uiAutomationAvailable: Boolean(data.uiAutomationAvailable),
+          screenshotAvailable: Boolean(data.screenshotAvailable),
+          appDiscoveryAvailable: Boolean(data.appDiscoveryAvailable),
+          keyboardAvailable: Boolean(data.keyboardAvailable),
+          maxConcurrentSessions: data.maxConcurrentSessions ?? 1,
+          maxHeavyGuiApps: data.maxHeavyGuiApps ?? 1,
+          reason: data.reason,
+          capturedAt: data.capturedAt || Date.now(),
+        };
+      } catch (err) {
+        return {
+          available: false,
+          platform: 'disconnected',
+          backend: 'powershell_uia' as const,
+          uiAutomationAvailable: false,
+          screenshotAvailable: false,
+          appDiscoveryAvailable: false,
+          keyboardAvailable: false,
+          maxConcurrentSessions: 1,
+          maxHeavyGuiApps: 1,
+          reason: redactSecrets(
+            err instanceof Error ? err.message : 'Companion Bridge unreachable.',
+            [bridge.token]
+          ),
+          capturedAt: Date.now(),
+        };
+      }
+    },
+    async discoverApplications() {
+      const res = await fetch(`${bridgeBase(bridge)}/desktop/apps/discover`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(9000),
+      });
+      const { data } = await safeBridgeJson<{ apps?: Array<Record<string, unknown>> }>(
+        res,
+        'desktop/apps/discover',
+        bridge.token
+      );
+      if (!res.ok || !Array.isArray(data?.apps)) return [];
+      return data.apps.map((a) => ({
+        id: String(a.id || ''),
+        name: String(a.name || 'Application'),
+        adapterId: 'generic_uia' as const,
+        executablePath: a.executablePath ? String(a.executablePath) : undefined,
+        processId: typeof a.processId === 'number' ? a.processId : undefined,
+        windowTitle: a.windowTitle ? String(a.windowTitle) : undefined,
+        running: Boolean(a.running),
+        installed: Boolean(a.installed),
+        accessibilitySupport: (a.accessibilitySupport as 'full' | 'partial' | 'unknown' | 'none') || 'partial',
+        automationMethods: ['powershell_uia' as const],
+        heavyGui: Boolean(a.heavyGui),
+      }));
+    },
+    async listWindows(opts?: { processId?: number }) {
+      const res = await fetch(`${bridgeBase(bridge)}/desktop/windows`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify({ processId: opts?.processId }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const { data } = await safeBridgeJson<{ windows?: Array<Record<string, unknown>> }>(
+        res,
+        'desktop/windows',
+        bridge.token
+      );
+      if (!res.ok || !Array.isArray(data?.windows)) return [];
+      return data.windows.map((w) => ({
+        windowId: String(w.windowId || ''),
+        processId: Number(w.processId || 0),
+        appName: String(w.appName || 'app'),
+        adapterId: 'generic_uia' as const,
+        title: String(w.title || ''),
+        focused: Boolean(w.focused),
+        minimized: Boolean(w.minimized),
+        maximized: Boolean(w.maximized),
+        hasUnsavedIndicator: Boolean(w.hasUnsavedIndicator),
+        isPasswordOrCredentialDialog: Boolean(w.isPasswordOrCredentialDialog),
+        isUacOrSecurityPrompt: Boolean(w.isUacOrSecurityPrompt),
+        accessibilitySupport: (w.accessibilitySupport as 'full' | 'partial' | 'unknown' | 'none') || 'partial',
+      }));
+    },
+    async inspectElementTree(windowId: string, maxDepth = 4) {
+      const res = await fetch(`${bridgeBase(bridge)}/desktop/uia/tree`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify({ windowId, maxDepth }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const { data } = await safeBridgeJson<{ elements?: Array<Record<string, unknown>> }>(
+        res,
+        'desktop/uia/tree',
+        bridge.token
+      );
+      if (!res.ok || !Array.isArray(data?.elements)) return [];
+      return data.elements.map((e) => ({
+        elementId: String(e.elementId || ''),
+        automationId: e.automationId ? String(e.automationId) : undefined,
+        name: String(e.name || ''),
+        role: String(e.role || 'ControlType.Unknown'),
+        enabled: Boolean(e.enabled),
+        offscreen: Boolean(e.offscreen),
+        isPassword: Boolean(e.isPassword),
+      }));
+    },
+    async performAction(request: { action: string; windowId?: string; targetElementId?: string; textInput?: string; keyCombo?: string }) {
+      const res = await fetch(`${bridgeBase(bridge)}/desktop/action`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(10000),
+      });
+      const { data, error } = await safeBridgeJson<{
+        accepted?: boolean;
+        message?: string;
+        error?: string;
+        crashed?: boolean;
+      }>(res, 'desktop/action', bridge.token);
+      return {
+        accepted: Boolean(data?.accepted),
+        message: data?.message,
+        error: error || data?.error,
+        crashed: Boolean(data?.crashed),
+      };
+    },
+    async captureScreenshot(opts: { windowId?: string; scope: 'window' | 'region' | 'application' }) {
+      const res = await fetch(`${bridgeBase(bridge)}/desktop/screenshot`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify(opts),
+        signal: AbortSignal.timeout(12000),
+      });
+      const { data, error } = await safeBridgeJson<{
+        id?: string;
+        width?: number;
+        height?: number;
+        mimeType?: 'image/png' | 'image/jpeg';
+        base64Data?: string;
+        byteLength?: number;
+        sha256Prefix?: string;
+        capturedAt?: number;
+        redactedSensitiveContent?: boolean;
+        error?: string;
+      }>(res, 'desktop/screenshot', bridge.token);
+      if (!res.ok || !data?.base64Data) {
+        throw new Error(error || data?.error || 'Screenshot capture unavailable.');
+      }
+      return {
+        id: data.id || `shot_${Date.now().toString(36)}`,
+        scope: opts.scope,
+        windowId: opts.windowId,
+        width: data.width || 0,
+        height: data.height || 0,
+        mimeType: data.mimeType || 'image/png',
+        base64Data: data.base64Data,
+        byteLength: data.byteLength || 0,
+        sha256Prefix: data.sha256Prefix || '',
+        capturedAt: data.capturedAt || Date.now(),
+        redactedSensitiveContent: Boolean(data.redactedSensitiveContent),
+      };
+    },
+    async stopSession(sessionId: string) {
+      await fetch(`${bridgeBase(bridge)}/desktop/session/stop`, {
+        method: 'POST',
+        headers: bridgeHeaders(bridge),
+        body: JSON.stringify({ sessionId }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => {});
+    },
+  };
+}
+
+
 
 
 

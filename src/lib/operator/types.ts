@@ -285,7 +285,7 @@ export type VerificationLayer =
 
 export interface VerificationRegistryItem {
   id: string;
-  phase: 'Phase 9' | 'Phase 10' | 'Phase 11' | 'Phase 12' | 'Phase 13' | 'Phase 14' | 'Phase 15' | 'Phase 16' | 'Phase 17' | 'Phase 18' | 'Phase 19' | 'Phase 20' | 'Phase 21';
+  phase: 'Phase 9' | 'Phase 10' | 'Phase 11' | 'Phase 12' | 'Phase 13' | 'Phase 14' | 'Phase 15' | 'Phase 16' | 'Phase 17' | 'Phase 18' | 'Phase 19' | 'Phase 20' | 'Phase 21' | 'Phase 22' | 'Phase 23';
   title: string;
   status: VerificationStatus;
   detail: string;

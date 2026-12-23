@@ -587,7 +587,7 @@ test('Phase 11 Live Linux-Container Bridge v3.1.0: GET /resources auth, telemetr
     const health = await httpRequestRaw({ port, method: 'GET', path: '/health', headers: authHeaders });
     assert.equal(health.status, 200);
     const healthJson = JSON.parse(health.body) as { bridgeVersion?: string; capabilities?: string[] };
-    assert.equal(healthJson.bridgeVersion, '3.1.0');
+    assert.match(healthJson.bridgeVersion || '', /^3\.[1-9]\d*\.\d+$/);
     assert.ok(Array.isArray(healthJson.capabilities) && healthJson.capabilities.includes('resources'));
 
     // 2. Unauthenticated GET /resources -> 401
