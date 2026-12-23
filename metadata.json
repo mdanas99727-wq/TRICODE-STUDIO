@@ -1,0 +1,6 @@
+{
+  "name": "TriCode Studio",
+  "description": "Unified multi-AI workspace and agentic coding terminal combining Gemini, Claude, GPT, FreeLLMAPI, and custom OpenAI-compatible/Ollama endpoints.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

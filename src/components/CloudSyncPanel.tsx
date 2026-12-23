@@ -1,0 +1,620 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  KeyRound,
+  Laptop,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type {
+  CloudBackupRecord,
+  CloudDeviceRecord,
+  CloudKeyPoolMetaRecord,
+  CloudSyncState,
+  MigrationSummary,
+  SyncCategoryKey,
+  SyncCategoryToggles,
+  SyncConflictRecord,
+  VaultStatusInfo,
+} from '../lib/sync';
+import { ConfirmModal } from './ConfirmModal';
+
+export interface CloudSyncPanelProps {
+  userEmail: string | null;
+  userUid: string | null;
+  emailVerified: boolean;
+  syncState: CloudSyncState;
+  syncError: string | null;
+  lastSyncedAt: number | null;
+  autoSyncEnabled: boolean;
+  onToggleAutoSync: (enabled: boolean) => void;
+  categories: SyncCategoryToggles;
+  onToggleCategory: (key: SyncCategoryKey, enabled: boolean) => void;
+  vaultStatus: VaultStatusInfo | null;
+  vaultPassphraseSet: boolean;
+  onSaveVaultPassphrase: (passphrase: string) => void;
+  onClearVaultPassphrase: () => void;
+  needsPassphraseUnlock: boolean;
+  onUnlockCloudVault: (passphrase: string) => Promise<void>;
+  devices: CloudDeviceRecord[];
+  currentDeviceId: string;
+  onRevokeDevice: (deviceId: string) => Promise<void>;
+  keyPoolMeta: CloudKeyPoolMetaRecord[];
+  conflicts: SyncConflictRecord[];
+  backups: CloudBackupRecord[];
+  onCreateBackup: (label: string) => Promise<void>;
+  onRestoreBackup: (backup: CloudBackupRecord) => Promise<void>;
+  migrationSummary: MigrationSummary | null;
+  onConfirmMigrateAll: (includeSecrets: boolean, passphrase?: string) => Promise<void>;
+  onDismissMigration: () => void;
+  onSyncNow: () => Promise<void>;
+  onSignIn: () => void;
+  onDeleteCloudData: () => Promise<void>;
+  totalSyncedRecords: number;
+  offlineQueueCount: number;
+}
+
+const CATEGORY_LABELS: Array<{ key: SyncCategoryKey; label: string; desc: string; sensitive?: boolean }> = [
+  { key: 'keys', label: 'Encrypted API Keys', desc: 'Multi-provider keys via Vault', sensitive: true },
+  { key: 'providers', label: 'Providers & Routing', desc: 'Models, priorities, profiles' },
+  { key: 'memories', label: 'Unified Memory', desc: 'Phase 8 user/project notes' },
+  { key: 'extensions', label: 'Extensions', desc: 'Skills, agents, commands, MCP' },
+  { key: 'prompts', label: 'Prompt Library', desc: 'Saved templates & versions' },
+  { key: 'chats', label: 'Multi-AI Chats', desc: 'Conversation threads' },
+  { key: 'workspaces', label: 'Workspaces', desc: 'Metadata only (no OS paths)' },
+  { key: 'history', label: 'Task History', desc: 'Automatic CLI run logs' },
+];
+
+function stateMeta(state: CloudSyncState) {
+  switch (state) {
+    case 'synced':
+      return { label: 'Synced', cls: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/12', Icon: CheckCircle2 };
+    case 'syncing':
+      return { label: 'Syncing…', cls: 'text-sky-300 border-sky-500/40 bg-sky-500/12', Icon: Loader2 };
+    case 'offline':
+      return { label: 'Offline (queued)', cls: 'text-amber-300 border-amber-500/40 bg-amber-500/12', Icon: CloudOff };
+    case 'pending':
+      return { label: 'Pending changes', cls: 'text-amber-200 border-amber-500/35 bg-amber-500/10', Icon: Cloud };
+    case 'conflict':
+      return { label: 'Conflicts merged', cls: 'text-amber-200 border-amber-500/45 bg-amber-500/12', Icon: AlertTriangle };
+    case 'revoked':
+      return { label: 'Device revoked', cls: 'text-red-300 border-red-500/45 bg-red-500/15', Icon: ShieldAlert };
+    case 'error':
+      return { label: 'Sync error', cls: 'text-red-300 border-red-500/45 bg-red-500/15', Icon: AlertTriangle };
+    default:
+      return { label: 'Local only', cls: 'text-zinc-400 border-zinc-700 bg-zinc-800/70', Icon: CloudOff };
+  }
+}
+
+export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
+  userEmail,
+  userUid,
+  emailVerified,
+  syncState,
+  syncError,
+  lastSyncedAt,
+  autoSyncEnabled,
+  onToggleAutoSync,
+  categories,
+  onToggleCategory,
+  vaultStatus,
+  vaultPassphraseSet,
+  onSaveVaultPassphrase,
+  onClearVaultPassphrase,
+  needsPassphraseUnlock,
+  onUnlockCloudVault,
+  devices,
+  currentDeviceId,
+  onRevokeDevice,
+  keyPoolMeta,
+  conflicts,
+  backups,
+  onCreateBackup,
+  onRestoreBackup,
+  migrationSummary,
+  onConfirmMigrateAll,
+  onDismissMigration,
+  onSyncNow,
+  onSignIn,
+  onDeleteCloudData,
+  totalSyncedRecords,
+  offlineQueueCount,
+}) => {
+  const [passInput, setPassInput] = useState('');
+  const [unlockInput, setUnlockInput] = useState('');
+  const [backupLabel, setBackupLabel] = useState('');
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [migrateIncludeSecrets, setMigrateIncludeSecrets] = useState(false);
+  const [migratePass, setMigratePass] = useState('');
+
+  const meta = stateMeta(syncState);
+  const StatusIcon = meta.Icon;
+
+  const runAction = async (id: string, fn: () => Promise<void>) => {
+    setBusyAction(id);
+    try {
+      await fn();
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <section
+      id="cloud-sync-dashboard"
+      className="rounded-lg border border-emerald-500/20 bg-[#0d1014] p-5 space-y-4"
+    >
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Cloud className="h-4 w-4 text-emerald-400 shrink-0" />
+            <h2 className="text-sm font-semibold text-zinc-100">Cloud Account Sync &amp; Key Vault</h2>
+            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${meta.cls}`}>
+              <StatusIcon className={`h-3 w-3 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+              {meta.label}
+            </span>
+          </div>
+          <p className="text-[11px] text-zinc-400">
+            One account, one cloud-backed source of truth across devices. Device tokens and local OS paths stay strictly local.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {userUid ? (
+            <>
+              <label className="flex items-center gap-1.5 rounded border border-white/[0.09] bg-[#14171f] px-2.5 py-1.5 text-[11px] text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoSyncEnabled}
+                  onChange={(e) => onToggleAutoSync(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                <span>Auto-sync</span>
+              </label>
+              <button
+                type="button"
+                disabled={busyAction !== null || syncState === 'syncing' || syncState === 'revoked'}
+                onClick={() => runAction('sync', onSyncNow)}
+                className="inline-flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${busyAction === 'sync' ? 'animate-spin' : ''}`} />
+                <span>Sync Now</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="rounded border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+            >
+              Sign in with Google to Sync
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Signed-out view */}
+      {!userUid ? (
+        <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-4 text-xs text-zinc-400">
+          You are working in local-only mode. Sign in with Google to sync API keys (encrypted), provider routing, memories, prompts, chats, and eligible extensions automatically across all your devices.
+        </div>
+      ) : (
+        <>
+          {/* Account Summary Row */}
+          <div className="grid gap-2.5 sm:grid-cols-4">
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Account</div>
+              <div className="mt-1 truncate font-mono text-[11px] text-zinc-100">{userEmail || userUid}</div>
+              <div className={`mt-0.5 text-[10px] ${emailVerified ? 'text-emerald-400' : 'text-amber-300'}`}>
+                {emailVerified ? 'Verified owner' : 'Email unverified (read-only)'}
+              </div>
+            </div>
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Last Synced</div>
+              <div className="mt-1 font-mono text-[11px] tabular-nums text-zinc-100">
+                {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString() : 'Never yet'}
+              </div>
+              <div className="mt-0.5 text-[10px] text-zinc-500">
+                {offlineQueueCount > 0 ? `${offlineQueueCount} queued offline` : 'Queue clean'}
+              </div>
+            </div>
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Cloud Records</div>
+              <div className="mt-1 font-mono text-[11px] tabular-nums text-zinc-100">{totalSyncedRecords}</div>
+              <div className="mt-0.5 text-[10px] text-zinc-500">{keyPoolMeta.length} key pool metadata</div>
+            </div>
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Vault Mode</div>
+              <div className="mt-1 truncate font-mono text-[11px] text-zinc-100">
+                {vaultPassphraseSet
+                  ? 'Passphrase E2E'
+                  : vaultStatus?.persistentMasterKey
+                  ? 'Server Envelope'
+                  : 'Passphrase Only'}
+              </div>
+              <div className={`mt-0.5 text-[10px] ${vaultPassphraseSet || vaultStatus?.persistentMasterKey ? 'text-emerald-400' : 'text-amber-300'}`}>
+                {vaultPassphraseSet || vaultStatus?.persistentMasterKey ? 'Restart-persistent' : 'Set passphrase below'}
+              </div>
+            </div>
+          </div>
+
+          {syncError && (
+            <div className="flex items-start gap-2 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+              <span>{syncError}</span>
+            </div>
+          )}
+
+          {/* Unlock cloud passphrase prompt (Device B) */}
+          {needsPassphraseUnlock && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-amber-100">
+                <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+                <span>Unlock your synced API key vault on this device</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  value={unlockInput}
+                  onChange={(e) => setUnlockInput(e.target.value)}
+                  placeholder="Enter your Vault Passphrase"
+                  className="min-w-[200px] flex-1 rounded border border-amber-500/35 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!unlockInput.trim() || busyAction === 'unlock'}
+                  onClick={() =>
+                    runAction('unlock', async () => {
+                      await onUnlockCloudVault(unlockInput.trim());
+                      setUnlockInput('');
+                    })
+                  }
+                  className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
+                >
+                  {busyAction === 'unlock' ? 'Unlocking…' : 'Unlock Vault'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* First-login Migration Reconciliation Box */}
+          {migrationSummary && migrationSummary.hasLocalData && (
+            <div className="rounded-md border border-sky-500/35 bg-sky-500/[0.07] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-sky-100">
+                  <Upload className="h-3.5 w-3.5 text-sky-300" />
+                  <span>Local browser data detected — ready to sync to your account</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onDismissMigration}
+                  className="text-[11px] text-zinc-400 hover:text-zinc-200"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-300">
+                Found <strong>{migrationSummary.localSecretKeyCount}</strong> API key(s),{' '}
+                <strong>{migrationSummary.localMemoryCount}</strong> memories,{' '}
+                <strong>{migrationSummary.localExtensionCount}</strong> extensions,{' '}
+                <strong>{migrationSummary.localPromptCount}</strong> prompts, and{' '}
+                <strong>{migrationSummary.localChatCount}</strong> chat thread(s). Original local values stay intact until cloud write confirmation succeeds.
+              </p>
+              {migrationSummary.requiresSecretConfirmation && (
+                <div className="space-y-2 rounded border border-white/[0.08] bg-[#0a0c10] p-2.5">
+                  <label className="flex items-start gap-2 text-[11px] text-zinc-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={migrateIncludeSecrets}
+                      onChange={(e) => setMigrateIncludeSecrets(e.target.checked)}
+                      className="mt-0.5 accent-emerald-500"
+                    />
+                    <span>
+                      I explicitly confirm encrypting and uploading my local API keys to my private cloud vault.
+                    </span>
+                  </label>
+                  {migrateIncludeSecrets && !vaultPassphraseSet && !vaultStatus?.persistentMasterKey && (
+                    <input
+                      type="password"
+                      value={migratePass}
+                      onChange={(e) => setMigratePass(e.target.value)}
+                      placeholder="Set a Vault Passphrase (min 6 chars) for multi-device unlock"
+                      className="w-full rounded border border-white/[0.1] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+                    />
+                  )}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction === 'migrate'}
+                  onClick={() =>
+                    runAction('migrate', async () => {
+                      await onConfirmMigrateAll(migrateIncludeSecrets, migratePass.trim() || undefined);
+                      setMigratePass('');
+                    })
+                  }
+                  className="rounded border border-sky-400/50 bg-sky-500/20 px-3 py-1.5 text-[11px] font-medium text-sky-100 hover:bg-sky-500/30 disabled:opacity-50"
+                >
+                  {busyAction === 'migrate'
+                    ? 'Migrating…'
+                    : migrateIncludeSecrets
+                    ? 'Migrate & Sync (incl. Encrypted Keys)'
+                    : 'Sync Non-Secret Data Only'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Vault Passphrase Setup */}
+          <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Zero-Knowledge Vault Passphrase (optional, recommended)</span>
+              </div>
+              {vaultPassphraseSet && (
+                <button
+                  type="button"
+                  onClick={onClearVaultPassphrase}
+                  className="text-[10.5px] text-amber-300 hover:underline"
+                >
+                  Forget from session
+                </button>
+              )}
+            </div>
+            {!vaultStatus?.persistentMasterKey && (
+              <p className="text-[10.5px] text-amber-300/90">
+                Note: Server <code>VAULT_MASTER_KEY</code> (64-character hex / 32 bytes) is not configured or invalid in server Secrets, so server-side envelope encryption is disabled. Use a personal Vault Passphrase for zero-knowledge multi-device sync, or configure <code>VAULT_MASTER_KEY</code> in server Secrets.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : 'Set passphrase (min 6 chars) — never uploaded'}
+                className="min-w-[220px] flex-1 rounded border border-white/[0.08] bg-[#09090b] px-2.5 py-1.5 text-[11px] text-zinc-100 outline-none"
+              />
+              <button
+                type="button"
+                disabled={passInput.trim().length < 6}
+                onClick={() => {
+                  onSaveVaultPassphrase(passInput.trim());
+                  setPassInput('');
+                }}
+                className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+              >
+                Use Passphrase
+              </button>
+            </div>
+          </div>
+
+          {/* Sync Categories */}
+          <div className="space-y-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Synced Data Categories</h3>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {CATEGORY_LABELS.map((cat) => (
+                <label
+                  key={cat.key}
+                  className={`flex items-start gap-2 rounded-md border p-2.5 cursor-pointer transition-colors ${
+                    categories[cat.key]
+                      ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
+                      : 'border-white/[0.07] bg-[#0a0c10]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={categories[cat.key]}
+                    onChange={(e) => onToggleCategory(cat.key, e.target.checked)}
+                    className="mt-0.5 accent-emerald-500"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-zinc-100 truncate">
+                      {cat.label}
+                      {cat.sensitive && <span className="ml-1 text-[9px] text-amber-300">Vault</span>}
+                    </div>
+                    <div className="text-[10px] text-zinc-500 truncate">{cat.desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Connected Devices + Stored Credential Summary */}
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                  <Laptop className="h-3.5 w-3.5 text-sky-400" />
+                  Connected Devices ({devices.length})
+                </span>
+              </div>
+              {devices.length === 0 ? (
+                <p className="text-[11px] text-zinc-500">No devices registered yet.</p>
+              ) : (
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {devices.map((d) => {
+                    const isThis = d.id === currentDeviceId;
+                    const revoked = d.status === 'revoked';
+                    return (
+                      <div
+                        key={d.id}
+                        className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-[11px] font-medium text-zinc-100">
+                            {d.name}{' '}
+                            {isThis && <span className="font-mono text-[9px] text-emerald-400">(this)</span>}
+                          </div>
+                          <div className="font-mono text-[9.5px] text-zinc-500">
+                            {revoked ? 'Revoked' : `Active · ${new Date(d.lastActiveAt || d.updatedAt).toLocaleString()}`}
+                          </div>
+                        </div>
+                        {!revoked && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `rev_${d.id}`}
+                            onClick={() => runAction(`rev_${d.id}`, () => onRevokeDevice(d.id))}
+                            className="shrink-0 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 text-[10px] text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                  <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                  Synced Credential Metadata ({keyPoolMeta.length})
+                </span>
+                <span className="text-[10px] text-zinc-500">Masked only</span>
+              </div>
+              {keyPoolMeta.length === 0 ? (
+                <p className="text-[11px] text-zinc-500">No cloud key pool metadata synced yet.</p>
+              ) : (
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {keyPoolMeta.map((k) => (
+                    <div
+                      key={k.id}
+                      className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] text-zinc-100">
+                          {k.label} <span className="text-[10px] text-zinc-500">· {k.provider}</span>
+                        </div>
+                        <div className="font-mono text-[9.5px] text-zinc-400">
+                          {k.maskedKey || 'No key preview'} · {k.validationStatus || 'untested'}
+                        </div>
+                      </div>
+                      <span className={`font-mono text-[9.5px] ${k.active ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                        {k.active ? 'ON' : 'OFF'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Backups & Conflicts */}
+          <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <Archive className="h-3.5 w-3.5 text-violet-400" />
+                Cloud Snapshots &amp; Recovery ({backups.length})
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  value={backupLabel}
+                  onChange={(e) => setBackupLabel(e.target.value)}
+                  placeholder="Snapshot label…"
+                  className="w-40 rounded border border-white/[0.09] bg-[#09090b] px-2 py-1 text-[10.5px] text-zinc-100 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={busyAction === 'backup'}
+                  onClick={() =>
+                    runAction('backup', async () => {
+                      await onCreateBackup(backupLabel.trim() || `Snapshot ${new Date().toLocaleDateString()}`);
+                      setBackupLabel('');
+                    })
+                  }
+                  className="rounded border border-violet-500/40 bg-violet-500/12 px-2.5 py-1 text-[10.5px] font-medium text-violet-200 hover:bg-violet-500/20 disabled:opacity-50"
+                >
+                  Create Snapshot
+                </button>
+              </div>
+            </div>
+            {backups.length === 0 ? (
+              <p className="text-[10.5px] text-zinc-500">
+                No cloud backup snapshots yet. Snapshots store non-secret providers, memories, prompts, and eligible extensions.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {backups.map((b) => (
+                  <div
+                    key={b.id}
+                    className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[11px] text-zinc-100">{b.label}</div>
+                      <div className="font-mono text-[9.5px] text-zinc-500">
+                        {b.recordCount ?? 0} records · {new Date(b.updatedAt).toLocaleString()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyAction === `rst_${b.id}`}
+                      onClick={() => runAction(`rst_${b.id}`, () => onRestoreBackup(b))}
+                      className="shrink-0 rounded border border-white/[0.12] bg-[#171a24] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-emerald-500/40 disabled:opacity-50"
+                    >
+                      Restore
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {conflicts.length > 0 && (
+              <div className="border-t border-white/[0.07] pt-2">
+                <div className="text-[10.5px] font-medium text-amber-200 mb-1">
+                  Recent Reconciliations ({conflicts.length})
+                </div>
+                <div className="space-y-1 max-h-24 overflow-y-auto text-[10px] text-zinc-400">
+                  {conflicts.slice(0, 8).map((c) => (
+                    <div key={c.id} className="truncate">
+                      <span className="font-mono text-amber-300">{c.category}</span> · {c.label}: {c.reason}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Account deletion vs Sign out notice */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-zinc-500">
+            <span>Signing out keeps all cloud data intact for your next device.</span>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/[0.07] px-2 py-1 text-[10.5px] text-red-300 hover:bg-red-500/15"
+            >
+              <Trash2 className="h-3 w-3" />
+              Delete All Cloud Data
+            </button>
+          </div>
+        </>
+      )}
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Delete all cloud-synced data?"
+        description="This permanently removes your synced settings, key vault, memories, prompts, chats, devices, and snapshots from the cloud. Local browser data on this device will not be erased."
+        confirmLabel="Delete Cloud Data"
+        destructive
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => {
+          setConfirmDeleteOpen(false);
+          void runAction('deleteCloud', onDeleteCloudData);
+        }}
+      />
+    </section>
+  );
+};

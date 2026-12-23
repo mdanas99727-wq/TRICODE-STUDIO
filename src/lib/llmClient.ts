@@ -1,0 +1,2786 @@
+import {
+  AiRouterConfig,
+  BridgeConfig,
+  GeminiFailoverEvent,
+  GeminiKeyPoolConfig,
+  LLMStreamEvent,
+  LLMStreamRequest,
+  ModelCatalogEntry,
+  NormalizedToolCall,
+  ProviderConfig,
+  RouterFailoverEvent,
+  RouterKeyEntry,
+  RouterProviderId,
+  RouterRateHeaders,
+  TransportMode,
+} from '../shared/types';
+import {
+  buildAuthHeaders,
+  diagnoseProviderError,
+  getAuthModeBadge,
+  isAppHostedRemotely,
+  isLoopbackUrl,
+  normalizeProviderUrl,
+  sanitizeApiKey,
+} from './urlUtils';
+import {
+  extractFallbackToolCalls,
+  parseModelCatalogWithMeta,
+  repairAndParseJson,
+} from './toolFallback';
+import {
+  classifyGeminiKeyError,
+  formatCooldownRemaining,
+  formatGeminiExhaustedMessage,
+  getEarliestModelCooldown,
+  isModelOverloadError,
+  markKeyFailure,
+  markKeySuccess,
+  scrubPoolSecrets,
+  selectCandidateKeys,
+} from './geminiKeyPool';
+import { getClaudeBackendDisplay, isHarmlessClaudeCliNotice } from './autoCliEngine';
+import { serializeOpenAiCompatMessages } from './openAiCompat';
+import {
+  emitGeminiFailoverEvent,
+  getGlobalGeminiPool,
+  setGlobalGeminiPool,
+} from './geminiPoolStore';
+import {
+  classifyRouterError,
+  extractGeminiPoolFromRouter,
+  getRouterStatusSummary,
+  markRouterEntryFailure,
+  markRouterEntrySuccess,
+  normalizeMessagesForTargetProvider,
+  parseOpenRouterKeyQuota,
+  parseRateLimitHeaders,
+  parseRouterTarget,
+  scrubRouterSecrets,
+  selectRouterCandidates,
+  syncGeminiPoolUpdateIntoRouter,
+} from './aiRouter';
+import {
+  emitRouterFailoverEvent,
+  getGlobalAiRouter,
+  setGlobalAiRouter,
+} from './aiRouterStore';
+import {
+  CLOUDFLARE_10000_HINT,
+  filterActiveChatModels,
+  getRouterPreset,
+  resolveRouterBaseUrl,
+} from './routerProviders';
+import {
+  isFreeOnlyLockEnabled,
+  isModelAllowedUnderFreeLock,
+  resolveAutoModelForEntry,
+} from './freeCatalogEngine';
+import { formatHttpStatusMessage, redactSecrets, safeReadJson } from './security';
+import { recordDiagnostic } from './diagnostics';
+
+export interface StreamCallbacks {
+  onEvent: (event: LLMStreamEvent) => void;
+  signal?: AbortSignal;
+}
+
+export interface DispatchTestResult {
+  ok: boolean;
+  status?: number;
+  latencyMs: number;
+  modelCount?: number;
+  models?: string[];
+  catalog?: ModelCatalogEntry[];
+  error?: string;
+  diagnostic?: string;
+  transportUsed: TransportMode;
+  rateHeaders?: RouterRateHeaders;
+}
+
+export interface DispatchModelsResult {
+  ok: boolean;
+  models: string[];
+  catalog?: ModelCatalogEntry[];
+  error?: string;
+  diagnostic?: string;
+  transportUsed: TransportMode;
+}
+
+export interface DispatchOptions {
+  bridge?: BridgeConfig;
+  allProviders?: ProviderConfig[];
+  fetchImpl?: typeof fetch;
+  overrideTransport?: TransportMode;
+  signal?: AbortSignal;
+  /** Optional explicit Gemini pool override (primarily for isolated unit testing). */
+  geminiPool?: GeminiKeyPoolConfig;
+  /** Optional callback fired whenever key health, cooldowns, or round-robin pointer change. */
+  onGeminiPoolChange?: (next: GeminiKeyPoolConfig) => void;
+  /** Optional callback fired whenever failover switches keys or exhausts all keys. */
+  onGeminiFailover?: (event: GeminiFailoverEvent) => void;
+  /** Optional explicit AI Router override (primarily for isolated unit testing). */
+  aiRouter?: AiRouterConfig;
+  /** Optional callback fired whenever AI Router health, headers, usage, or round-robin pointer change. */
+  onAiRouterChange?: (next: AiRouterConfig) => void;
+  /** Optional callback fired whenever AI Router fails over between routes/providers. */
+  onAiRouterFailover?: (event: RouterFailoverEvent) => void;
+  /** Optional callback fired right before each AI Router upstream attempt starts. */
+  onAiRouterAttempt?: (info: {
+    providerId: RouterProviderId;
+    providerLabel: string;
+    model: string;
+    attemptIndex: number;
+  }) => void;
+  /** When true (e.g. structured JSON Brain calls), buffer text until completion so mid-stream failover resets cleanly. */
+  resetOnMidStreamFailover?: boolean;
+}
+
+function getEffectiveTransport(provider: ProviderConfig, override?: TransportMode): TransportMode {
+  if (provider.id === 'gemini') return 'proxy';
+  return override || provider.transport || (isLoopbackUrl(provider.baseUrl) ? 'bridge' : 'proxy');
+}
+
+/**
+ * Low-level HTTP transport honoring 'bridge' | 'direct' | 'proxy' strictly.
+ * - 'direct': executes fetch() strictly in the browser; NEVER hits /api/*
+ * - 'bridge': posts target request to ${bridge.url}/proxy with Bearer token
+ */
+async function performDirectOrBridgeFetch(
+  provider: ProviderConfig,
+  transport: 'bridge' | 'direct',
+  targetUrl: string,
+  init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: unknown },
+  bridge: BridgeConfig | undefined,
+  fetchFn: typeof fetch,
+  signal?: AbortSignal
+): Promise<Response> {
+  if (transport === 'bridge') {
+    if (!bridge?.url || !bridge?.token) {
+      throw new Error('Local Companion Bridge is not configured. Enter your pairing token and connect in Settings.');
+    }
+    const bridgeEndpoint = `${bridge.url.replace(/\/+$/, '')}/proxy`;
+    return fetchFn(bridgeEndpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bridge.token.trim()}`,
+      },
+      body: JSON.stringify({
+        url: targetUrl,
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+      }),
+      signal,
+    });
+  }
+
+  // Strictly browser-direct fetch
+  return fetchFn(targetUrl, {
+    method: init.method,
+    headers: init.headers,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    signal,
+  });
+}
+
+/**
+ * Unified request dispatcher across Test Connection, Fetch Models, and Streaming Chat/Arena/Terminal.
+ * Guarantees transport dropdown is ALWAYS honored.
+ */
+export async function dispatchProviderRequest(
+  kind: 'test',
+  provider: ProviderConfig,
+  payload: undefined,
+  options?: DispatchOptions
+): Promise<DispatchTestResult>;
+export async function dispatchProviderRequest(
+  kind: 'models',
+  provider: ProviderConfig,
+  payload: undefined,
+  options?: DispatchOptions
+): Promise<DispatchModelsResult>;
+export async function dispatchProviderRequest(
+  kind: 'stream',
+  provider: ProviderConfig,
+  payload: {
+    req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'>;
+    onEvent: (event: LLMStreamEvent) => void;
+  },
+  options?: DispatchOptions
+): Promise<void>;
+export async function dispatchProviderRequest(
+  kind: 'test' | 'models' | 'stream',
+  provider: ProviderConfig,
+  payload:
+    | undefined
+    | {
+        req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'>;
+        onEvent: (event: LLMStreamEvent) => void;
+      },
+  options: DispatchOptions = {}
+): Promise<DispatchTestResult | DispatchModelsResult | void> {
+  const fetchFn = options.fetchImpl || fetch;
+  const transport = getEffectiveTransport(provider, options.overrideTransport);
+  const cleanKey = sanitizeApiKey(provider.apiKey);
+  const start = Date.now();
+
+  // Multi-Provider AI Router (router:auto or single-provider pool like router:nvidia, router:gemini, etc.)
+  if (provider.id === 'router') {
+    const routerConfig = options.aiRouter ?? getGlobalAiRouter();
+    if (kind === 'test') {
+      const summary = getRouterStatusSummary(routerConfig);
+      return {
+        ok: summary.readyCount > 0 || (routerConfig.autoFallbackToFreeLlm && Boolean(options.allProviders?.some((p) => p.id === 'freellmapi' && p.enabled))),
+        status: summary.readyCount > 0 ? 200 : 429,
+        latencyMs: Date.now() - start,
+        modelCount: routerConfig.entries.filter((e) => e.enabled).length,
+        transportUsed: 'proxy',
+        error: summary.readyCount > 0 ? undefined : summary.summaryPill,
+        diagnostic: summary.summaryPill,
+      };
+    }
+    if (kind === 'models') {
+      const modelIds = Array.from(
+        new Set(['auto', ...routerConfig.entries.filter((e) => e.enabled).map((e) => e.providerId)])
+      );
+      return {
+        ok: true,
+        models: modelIds,
+        transportUsed: 'proxy',
+      };
+    }
+    if (kind === 'stream' && payload) {
+      await streamViaAiRouter(payload.req, payload.onEvent, options, fetchFn);
+      return;
+    }
+  }
+
+  // Official Local Claude CLI mode routes directly to Companion Bridge /claude-cli/run
+  if (kind === 'stream' && provider.id === 'claude' && provider.authMode === 'claude-cli' && payload) {
+    return streamClaudeCliViaBridge(provider, payload.req, payload.onEvent, options.bridge, options.signal, fetchFn);
+  }
+
+  if (kind === 'test' && provider.id === 'claude' && provider.authMode === 'claude-cli') {
+    const bridgeUrl = (options.bridge?.url || '').replace(/\/+$/, '');
+    if (!bridgeUrl || !options.bridge?.token) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        transportUsed: 'bridge',
+        error: 'Connect the Local Companion Bridge to detect your local `claude` CLI binary.',
+        diagnostic: 'Enter your pairing token in the Local Companion Bridge section below and click Connect.',
+      };
+    }
+    try {
+      const qs = provider.claudeConfigDir ? `?claudeConfigDir=${encodeURIComponent(provider.claudeConfigDir)}` : '';
+      const res = await fetchFn(`${bridgeUrl}/health${qs}`, {
+        headers: { Authorization: `Bearer ${options.bridge.token.trim()}` },
+        signal: options.signal,
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        claudeCliAvailable?: boolean;
+        claudeVersion?: string;
+        claudeError?: string;
+        claudeUsesCustomBaseUrl?: boolean;
+        claudeCustomBaseOrigin?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          latencyMs: Date.now() - start,
+          transportUsed: 'bridge',
+          error: json.error || `Bridge HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: Boolean(json.claudeCliAvailable),
+        status: 200,
+        latencyMs: Date.now() - start,
+        transportUsed: 'bridge',
+        error: json.claudeCliAvailable
+          ? undefined
+          : json.claudeError || 'Companion Bridge is connected, but `claude` CLI was not found on PATH.',
+        diagnostic: json.claudeCliAvailable
+          ? `Detected Claude CLI ${json.claudeVersion || ''}${json.claudeUsesCustomBaseUrl ? ` (custom ANTHROPIC_BASE_URL: ${json.claudeCustomBaseOrigin || 'configured'})` : ''}`
+          : 'Install official Claude Code CLI on your PC and verify `claude --version` works in PowerShell.',
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - start,
+        transportUsed: 'bridge',
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+
+  // ---- TEST CONNECTION ----
+  if (kind === 'test') {
+    if (transport === 'proxy') {
+      const isGemini = provider.id === 'gemini' || provider.protocol === 'gemini-interactions';
+      const activePool = options.geminiPool ?? getGlobalGeminiPool();
+      const effectiveGeminiKey =
+        cleanKey ||
+        (isGemini ? selectCandidateKeys(activePool).candidates[0]?.apiKey || '' : '');
+      if (isGemini && !effectiveGeminiKey) {
+        const msg =
+          "Connect your own free Gemini API key in Connected Accounts to use Gemini. The app owner's key is disabled so every user uses their own quota.";
+        return {
+          ok: false,
+          status: 401,
+          latencyMs: 0,
+          error: msg,
+          diagnostic: msg,
+          transportUsed: 'proxy',
+        };
+      }
+      try {
+        const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (isGemini && effectiveGeminiKey) {
+          reqHeaders['x-gemini-api-key'] = effectiveGeminiKey;
+        }
+        const res = await fetchFn('/api/llm/test', {
+          method: 'POST',
+          headers: reqHeaders,
+          body: JSON.stringify({
+            provider: provider.id,
+            protocol: provider.protocol,
+            baseUrl: provider.baseUrl,
+            ...(isGemini ? {} : { apiKey: cleanKey }),
+          }),
+          signal: options.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          status?: number;
+          latencyMs?: number;
+          modelCount?: number;
+          models?: string[];
+          error?: string;
+          hint?: string;
+        };
+        const latencyMs = typeof data.latencyMs === 'number' ? data.latencyMs : Date.now() - start;
+        if (!res.ok || !data.ok) {
+          const diag = diagnoseProviderError({
+            provider: provider.id,
+            protocol: provider.protocol,
+            transport: 'proxy',
+            baseUrl: provider.baseUrl,
+            status: data.status || res.status,
+            message: data.error || data.hint || res.statusText,
+          });
+          return {
+            ok: false,
+            status: data.status || res.status,
+            latencyMs,
+            error: diag,
+            diagnostic: diag,
+            transportUsed: 'proxy',
+          };
+        }
+        return {
+          ok: true,
+          status: data.status || 200,
+          latencyMs,
+          modelCount: data.modelCount ?? (Array.isArray(data.models) ? data.models.length : 0),
+          models: Array.isArray(data.models) ? data.models : undefined,
+          transportUsed: 'proxy',
+        };
+      } catch (e) {
+        const diag = diagnoseProviderError({
+          provider: provider.id,
+          protocol: provider.protocol,
+          transport: 'proxy',
+          baseUrl: provider.baseUrl,
+          message: e instanceof Error ? e.message : String(e),
+        });
+        return { ok: false, latencyMs: Date.now() - start, error: diag, diagnostic: diag, transportUsed: 'proxy' };
+      }
+    }
+
+    // bridge or direct
+    const modelsBase = normalizeProviderUrl(provider.baseUrl, 'openai', provider.id);
+    const targetUrl = `${modelsBase}/models`;
+    const headers = buildAuthHeaders(provider.id, provider.protocol, cleanKey);
+    delete headers['Content-Type'];
+    try {
+      const res = await performDirectOrBridgeFetch(
+        provider,
+        transport,
+        targetUrl,
+        { method: 'GET', headers },
+        options.bridge,
+        fetchFn,
+        options.signal
+      );
+      const latencyMs = Date.now() - start;
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        const diag = diagnoseProviderError({
+          provider: provider.id,
+          protocol: provider.protocol,
+          transport,
+          baseUrl: modelsBase,
+          status: res.status,
+          message: txt.slice(0, 260) || res.statusText,
+        });
+        return { ok: false, status: res.status, latencyMs, error: diag, diagnostic: diag, transportUsed: transport };
+      }
+      const json = await res.json().catch(() => ({}));
+      const { models, catalog } = parseModelCatalogWithMeta(json, provider.id === 'freellmapi');
+      return { ok: true, status: res.status, latencyMs, modelCount: models.length, models, catalog, transportUsed: transport };
+    } catch (e) {
+      const diag = diagnoseProviderError({
+        provider: provider.id,
+        protocol: provider.protocol,
+        transport,
+        baseUrl: modelsBase,
+        message: e instanceof Error ? e.message : String(e),
+      });
+      return { ok: false, latencyMs: Date.now() - start, error: diag, diagnostic: diag, transportUsed: transport };
+    }
+  }
+
+  // ---- FETCH MODELS ----
+  if (kind === 'models') {
+    if (transport === 'proxy') {
+      const isGemini = provider.id === 'gemini' || provider.protocol === 'gemini-interactions';
+      const activePool = options.geminiPool ?? getGlobalGeminiPool();
+      const effectiveGeminiKey =
+        cleanKey ||
+        (isGemini ? selectCandidateKeys(activePool).candidates[0]?.apiKey || '' : '');
+      if (isGemini && !effectiveGeminiKey) {
+        const msg =
+          "Connect your own free Gemini API key in Connected Accounts to fetch Gemini models. The app owner's key is disabled so every user uses their own quota.";
+        return { ok: false, models: [], error: msg, diagnostic: msg, transportUsed: 'proxy' };
+      }
+      try {
+        const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (isGemini && effectiveGeminiKey) {
+          reqHeaders['x-gemini-api-key'] = effectiveGeminiKey;
+        }
+        const res = await fetchFn('/api/llm/models', {
+          method: 'POST',
+          headers: reqHeaders,
+          body: JSON.stringify({
+            provider: provider.id,
+            protocol: provider.protocol,
+            baseUrl: provider.baseUrl,
+            ...(isGemini ? {} : { apiKey: cleanKey }),
+          }),
+          signal: options.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          models?: string[];
+          catalog?: ModelCatalogEntry[];
+          error?: string;
+          hint?: string;
+        };
+        if (!res.ok) {
+          const diag = diagnoseProviderError({
+            provider: provider.id,
+            protocol: provider.protocol,
+            transport: 'proxy',
+            baseUrl: provider.baseUrl,
+            status: res.status,
+            message: data.error || data.hint || res.statusText,
+          });
+          return { ok: false, models: [], error: diag, diagnostic: diag, transportUsed: 'proxy' };
+        }
+        return {
+          ok: true,
+          models: Array.isArray(data.models) ? data.models : [],
+          catalog: Array.isArray(data.catalog) ? data.catalog : undefined,
+          transportUsed: 'proxy',
+        };
+      } catch (e) {
+        const diag = diagnoseProviderError({
+          provider: provider.id,
+          protocol: provider.protocol,
+          transport: 'proxy',
+          baseUrl: provider.baseUrl,
+          message: e instanceof Error ? e.message : String(e),
+        });
+        return { ok: false, models: [], error: diag, diagnostic: diag, transportUsed: 'proxy' };
+      }
+    }
+
+    const modelsBase = normalizeProviderUrl(provider.baseUrl, 'openai', provider.id);
+    const targetUrl = `${modelsBase}/models`;
+    const headers = buildAuthHeaders(provider.id, provider.protocol, cleanKey);
+    delete headers['Content-Type'];
+    try {
+      const res = await performDirectOrBridgeFetch(
+        provider,
+        transport,
+        targetUrl,
+        { method: 'GET', headers },
+        options.bridge,
+        fetchFn,
+        options.signal
+      );
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        const diag = diagnoseProviderError({
+          provider: provider.id,
+          protocol: provider.protocol,
+          transport,
+          baseUrl: modelsBase,
+          status: res.status,
+          message: txt.slice(0, 260) || res.statusText,
+        });
+        return { ok: false, models: [], error: diag, diagnostic: diag, transportUsed: transport };
+      }
+      const json = await res.json().catch(() => ({}));
+      const { models, catalog } = parseModelCatalogWithMeta(json, provider.id === 'freellmapi');
+      return { ok: true, models, catalog, transportUsed: transport };
+    } catch (e) {
+      const diag = diagnoseProviderError({
+        provider: provider.id,
+        protocol: provider.protocol,
+        transport,
+        baseUrl: modelsBase,
+        message: e instanceof Error ? e.message : String(e),
+      });
+      return { ok: false, models: [], error: diag, diagnostic: diag, transportUsed: transport };
+    }
+  }
+
+  // ---- STREAM ----
+  if (!payload) return;
+  const { req, onEvent } = payload;
+  const fullReq: LLMStreamRequest = {
+    ...req,
+    provider: provider.id,
+    protocol: provider.protocol,
+    baseUrl: provider.baseUrl,
+    apiKey: cleanKey,
+  };
+
+  if (transport === 'proxy') {
+    const isGemini = provider.id === 'gemini' || provider.protocol === 'gemini-interactions';
+    if (isGemini) {
+      await streamGeminiWithPoolFailover(fullReq, cleanKey, onEvent, options, fetchFn);
+      return;
+    }
+
+    const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    const res = await fetchFn('/api/llm/stream', {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify(fullReq),
+      signal: options.signal,
+    });
+    if (!res.ok) {
+      const parsedErr = await safeReadJson<{ error?: string; message?: string }>(res);
+      const rawMsg =
+        parsedErr.data?.error ||
+        parsedErr.data?.message ||
+        parsedErr.parseError ||
+        res.statusText;
+      const cleanMsg = formatHttpStatusMessage(res.status, redactSecrets(rawMsg));
+      recordDiagnostic({
+        level: 'error',
+        source: 'llm.proxy.stream',
+        provider: provider.id,
+        model: req.model || provider.defaultModel,
+        status: res.status,
+        message: cleanMsg,
+      });
+      onEvent({ type: 'error', status: res.status, message: cleanMsg });
+      return;
+    }
+    await readServerSseStream(res, onEvent, options.signal);
+    return;
+  }
+
+  // Direct or Bridge SSE streaming (OpenAI-compatible or Anthropic Messages)
+  const isAnthropic = provider.protocol === 'anthropic';
+  const normalizedBase = normalizeProviderUrl(provider.baseUrl, provider.protocol, provider.id);
+  const targetUrl = isAnthropic ? `${normalizedBase}/v1/messages` : `${normalizedBase}/chat/completions`;
+  const headers = buildAuthHeaders(provider.id, provider.protocol, cleanKey);
+  const chosenModel = (req.model || provider.defaultModel || '').trim() || (provider.id === 'freellmapi' ? 'auto' : '');
+
+  if (!chosenModel) {
+    onEvent({
+      type: 'error',
+      status: 400,
+      message: `No model selected for ${provider.label}. Sync /v1/models or enter a custom model ID.`,
+    });
+    return;
+  }
+
+  const body: Record<string, unknown> = isAnthropic
+    ? {
+        model: chosenModel,
+        max_tokens: req.maxTokens || (req.effort === 'max' ? 8192 : req.effort === 'high' ? 4096 : 2048),
+        stream: true,
+        ...(req.systemInstruction ? { system: req.systemInstruction } : {}),
+        ...(req.tools?.length
+          ? {
+              tools: req.tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                input_schema: t.parameters,
+              })),
+            }
+          : {}),
+        messages: req.messages.map((m) => {
+          if (m.role === 'tool') {
+            return {
+              role: 'user',
+              content: [
+                {
+                  type: 'tool_result',
+                  tool_use_id: m.toolCallId || 'unknown',
+                  content: m.content,
+                },
+              ],
+            };
+          }
+          if (m.role === 'assistant' && m.toolCalls?.length) {
+            const blocks: Array<Record<string, unknown>> = [];
+            if (m.content) blocks.push({ type: 'text', text: m.content });
+            for (const call of m.toolCalls) {
+              blocks.push({
+                type: 'tool_use',
+                id: call.id,
+                name: call.name,
+                input: call.arguments,
+              });
+            }
+            return { role: 'assistant', content: blocks };
+          }
+          return { role: m.role, content: m.content || ' ' };
+        }),
+      }
+    : {
+        model: chosenModel,
+        stream: true,
+        ...(typeof req.temperature === 'number' ? { temperature: req.temperature } : {}),
+        ...(typeof req.maxTokens === 'number' ? { max_tokens: req.maxTokens } : {}),
+        messages: serializeOpenAiCompatMessages(req.messages, {
+          systemInstruction: req.systemInstruction,
+          model: chosenModel,
+          providerId: provider.id,
+        }),
+        ...(req.tools?.length
+          ? {
+              tools: req.tools.map((t) => ({
+                type: 'function',
+                function: { name: t.name, description: t.description, parameters: t.parameters },
+              })),
+            }
+          : {}),
+      };
+
+  let res: Response;
+  try {
+    res = await performDirectOrBridgeFetch(
+      provider,
+      transport,
+      targetUrl,
+      { method: 'POST', headers, body },
+      options.bridge,
+      fetchFn,
+      options.signal
+    );
+  } catch (e) {
+    if (options.signal?.aborted) return;
+    const diag = diagnoseProviderError({
+      provider: provider.id,
+      protocol: provider.protocol,
+      transport,
+      baseUrl: normalizedBase,
+      message: e instanceof Error ? e.message : String(e),
+    });
+    onEvent({ type: 'error', message: diag, hint: diag });
+    return;
+  }
+
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    const diag = diagnoseProviderError({
+      provider: provider.id,
+      protocol: provider.protocol,
+      transport,
+      baseUrl: normalizedBase,
+      status: res.status,
+      message: txt.slice(0, 300) || res.statusText,
+    });
+    onEvent({ type: 'error', status: res.status, message: diag, hint: diag });
+    return;
+  }
+
+  const servedModel =
+    res.headers.get('x-model') ||
+    res.headers.get('x-freellmapi-model') ||
+    chosenModel;
+
+  onEvent({
+    type: 'meta',
+    provider: provider.id,
+    model: servedModel,
+    authBadge: getAuthModeBadge(provider),
+  });
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    onEvent({ type: 'error', message: 'Empty stream response from provider.' });
+    return;
+  }
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let outputText = '';
+  const emittedToolCalls: NormalizedToolCall[] = [];
+  const oaiToolMap = new Map<number, { id: string; name: string; rawArgs: string }>();
+  const antToolMap = new Map<number, { id: string; name: string; json: string }>();
+
+  try {
+    while (!options.signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(data) as Record<string, unknown>;
+          if (isAnthropic) {
+            const type = String(parsed.type || '');
+            const idx = Number(parsed.index ?? 0);
+            if (type === 'content_block_start') {
+              const block = parsed.content_block as Record<string, unknown> | undefined;
+              if (block?.type === 'tool_use') {
+                antToolMap.set(idx, {
+                  id: String(block.id || `ant_call_${Date.now()}_${idx}`),
+                  name: String(block.name || ''),
+                  json: '',
+                });
+              }
+            } else if (type === 'content_block_delta') {
+              const delta = parsed.delta as Record<string, unknown> | undefined;
+              if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+                outputText += delta.text;
+                onEvent({ type: 'text', delta: delta.text });
+              } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {
+                onEvent({ type: 'thinking', delta: delta.thinking });
+              } else if (delta?.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
+                const tracked = antToolMap.get(idx);
+                if (tracked) tracked.json += delta.partial_json;
+              }
+            } else if (type === 'content_block_stop') {
+              const tracked = antToolMap.get(idx);
+              if (tracked && tracked.name) {
+                const call: NormalizedToolCall = {
+                  id: tracked.id,
+                  name: tracked.name,
+                  arguments: repairAndParseJson(tracked.json),
+                  rawArguments: tracked.json,
+                };
+                emittedToolCalls.push(call);
+                onEvent({ type: 'tool_call', call });
+                antToolMap.delete(idx);
+              }
+            } else if (type === 'message_delta') {
+              const usage = parsed.usage as Record<string, number> | undefined;
+              if (usage?.output_tokens !== undefined) {
+                onEvent({ type: 'usage', outputTokens: usage.output_tokens });
+              }
+            } else if (type === 'message_start') {
+              const msg = parsed.message as Record<string, unknown> | undefined;
+              const usage = msg?.usage as Record<string, number> | undefined;
+              if (usage?.input_tokens !== undefined) {
+                onEvent({ type: 'usage', inputTokens: usage.input_tokens });
+              }
+            }
+          } else {
+            if (parsed.usage && typeof parsed.usage === 'object') {
+              const u = parsed.usage as Record<string, number>;
+              onEvent({
+                type: 'usage',
+                inputTokens: u.prompt_tokens,
+                outputTokens: u.completion_tokens,
+              });
+            }
+            const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+            const first = choices[0] as { delta?: Record<string, unknown> } | undefined;
+            const delta = first?.delta;
+            if (!delta) continue;
+            if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+              onEvent({ type: 'thinking', delta: delta.reasoning_content });
+            }
+            if (typeof delta.content === 'string' && delta.content) {
+              outputText += delta.content;
+              onEvent({ type: 'text', delta: delta.content });
+            }
+            if (Array.isArray(delta.tool_calls)) {
+              for (const tc of delta.tool_calls) {
+                const item = tc as Record<string, unknown>;
+                const idx = Number(item.index ?? 0);
+                const fn = item.function as Record<string, unknown> | undefined;
+                const existing = oaiToolMap.get(idx) || {
+                  id: String(item.id || `oai_call_${Date.now()}_${idx}`),
+                  name: '',
+                  rawArgs: '',
+                };
+                if (typeof item.id === 'string' && item.id) existing.id = item.id;
+                if (fn && typeof fn.name === 'string' && fn.name) existing.name += fn.name;
+                if (fn && typeof fn.arguments === 'string') existing.rawArgs += fn.arguments;
+                oaiToolMap.set(idx, existing);
+              }
+            }
+          }
+        } catch {
+          // Ignore partial/malformed SSE chunk
+        }
+      }
+    }
+  } finally {
+    if (options.signal?.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released
+    }
+  }
+
+  for (const [, tc] of Array.from(oaiToolMap.entries()).sort((a, b) => a[0] - b[0])) {
+    if (tc.name) {
+      const normalized: NormalizedToolCall = {
+        id: tc.id,
+        name: tc.name,
+        arguments: repairAndParseJson(tc.rawArgs),
+        rawArguments: tc.rawArgs,
+      };
+      emittedToolCalls.push(normalized);
+      onEvent({ type: 'tool_call', call: normalized });
+    }
+  }
+
+  // Fallback XML/JSON tool-call parser for FreeLLMAPI/Ollama models without native tool schemas
+  if (emittedToolCalls.length === 0 && req.tools?.length && outputText) {
+    const allowedNames = req.tools.map((t) => t.name);
+    const extracted = extractFallbackToolCalls(outputText, allowedNames);
+    for (const call of extracted.calls) {
+      emittedToolCalls.push(call);
+      onEvent({ type: 'tool_call', call });
+    }
+  }
+
+  onEvent({ type: 'done', provider: provider.id, model: servedModel });
+}
+
+async function readServerSseStream(
+  res: Response,
+  onEvent: (event: LLMStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const reader = res.body?.getReader();
+  if (!reader) {
+    onEvent({ type: 'error', message: 'Server SSE stream was empty.' });
+    return;
+  }
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (!signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          onEvent(JSON.parse(payload) as LLMStreamEvent);
+        } catch {
+          // Ignore malformed frame
+        }
+      }
+    }
+  } finally {
+    if (signal?.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released
+    }
+  }
+}
+
+/**
+ * Execute a Gemini streaming request across the user's ordered BYOK key pool.
+ * - Sends strictly ONE key per request via `x-gemini-api-key` header (never sends the pool).
+ * - Never falls back to any server/owner key.
+ * - Rotates seamlessly on 429/quota/402/401/403/pre-stream 503/500/timeout.
+ * - Never rotates on non-key 400 (thought_signature, schema, safety, context length) or user abort.
+ */
+async function streamGeminiWithPoolFailover(
+  fullReq: LLMStreamRequest,
+  fallbackSingleKey: string,
+  onEvent: (event: LLMStreamEvent) => void,
+  options: DispatchOptions,
+  fetchFn: typeof fetch
+): Promise<void> {
+  const usingExternalPool = Boolean(options.geminiPool);
+  const routerHasGeminiKeys =
+    !usingExternalPool &&
+    getGlobalAiRouter().entries.some((e) => e.providerId === 'gemini');
+  let workingPool: GeminiKeyPoolConfig = options.geminiPool
+    ? options.geminiPool
+    : routerHasGeminiKeys
+    ? extractGeminiPoolFromRouter(getGlobalAiRouter())
+    : getGlobalGeminiPool();
+
+  const commitPool = (next: GeminiKeyPoolConfig) => {
+    workingPool = next;
+    if (usingExternalPool) {
+      options.onGeminiPoolChange?.(next);
+    } else if (routerHasGeminiKeys) {
+      const nextRouter = syncGeminiPoolUpdateIntoRouter(getGlobalAiRouter(), next);
+      setGlobalAiRouter(nextRouter, true, true);
+      options.onGeminiPoolChange?.(next);
+    } else {
+      setGlobalGeminiPool(next);
+      options.onGeminiPoolChange?.(next);
+    }
+  };
+
+  const emitFailover = (ev: GeminiFailoverEvent) => {
+    if (!usingExternalPool) {
+      emitGeminiFailoverEvent(ev);
+    }
+    options.onGeminiFailover?.(ev);
+  };
+
+  // Single-key compatibility path (e.g. direct caller with no pool populated yet)
+  if (workingPool.keys.length === 0) {
+    if (!fallbackSingleKey) {
+      onEvent({
+        type: 'error',
+        status: 401,
+        message:
+          "Connect your own free Gemini API key in Connected Accounts to use Gemini. The app owner's key is disabled so every user uses their own quota.",
+        hint: 'Click "Get Free Gemini API Key" to create one at aistudio.google.com, or switch to FreeLLMAPI / Ollama.',
+      });
+      return;
+    }
+    const res = await fetchFn('/api/llm/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-gemini-api-key': fallbackSingleKey,
+      },
+      body: JSON.stringify({ ...fullReq, apiKey: undefined }),
+      signal: options.signal,
+    });
+    if (!res.ok) {
+      const parsedErr = await safeReadJson<{ error?: string; message?: string }>(res);
+      const rawMsg =
+        parsedErr.data?.error ||
+        parsedErr.data?.message ||
+        parsedErr.parseError ||
+        res.statusText;
+      const cleanMsg = formatHttpStatusMessage(res.status, redactSecrets(rawMsg, [fallbackSingleKey]));
+      recordDiagnostic({
+        level: 'error',
+        source: 'llm.gemini.single',
+        provider: 'gemini',
+        model: fullReq.model,
+        status: res.status,
+        message: cleanMsg,
+      }, [fallbackSingleKey]);
+      onEvent({ type: 'error', status: res.status, message: cleanMsg });
+      return;
+    }
+    await readServerSseStream(res, onEvent, options.signal);
+    return;
+  }
+
+  const modelId = (fullReq.model || '').trim() || undefined;
+  const { candidates, refreshedPool } = selectCandidateKeys(workingPool, Date.now(), modelId);
+  if (refreshedPool !== workingPool) {
+    commitPool(refreshedPool);
+  }
+
+  const maybeTryFreeLlmFallback = async (reasonMsg: string): Promise<boolean> => {
+    if (!workingPool.autoFallbackToFreeLlm) return false;
+    const freeProvider = options.allProviders?.find(
+      (p) => p.id === 'freellmapi' && p.enabled
+    );
+    if (!freeProvider) return false;
+    onEvent({
+      type: 'meta',
+      provider: freeProvider.id,
+      model: freeProvider.defaultModel || 'auto',
+      fallbackFrom: 'gemini-pool-exhausted',
+      authBadge: 'Auto-Fallback · FreeLLMAPI',
+    });
+    onEvent({
+      type: 'thinking',
+      delta: `[Auto-Fallback] ${reasonMsg} Switched to FreeLLMAPI.\n`,
+    });
+    await dispatchProviderRequest(
+      'stream',
+      freeProvider,
+      {
+        req: {
+          model: freeProvider.defaultModel || 'auto',
+          systemInstruction: fullReq.systemInstruction,
+          messages: fullReq.messages,
+          tools: fullReq.tools,
+          effort: fullReq.effort,
+          temperature: fullReq.temperature,
+          maxTokens: fullReq.maxTokens,
+        },
+        onEvent,
+      },
+      {
+        bridge: options.bridge,
+        allProviders: options.allProviders,
+        fetchImpl: options.fetchImpl,
+        signal: options.signal,
+      }
+    );
+    return true;
+  };
+
+  if (candidates.length === 0) {
+    const nowMs = Date.now();
+    const cooldownStatus = getEarliestModelCooldown(workingPool, modelId, nowMs);
+    const waitStr =
+      cooldownStatus.earliestResetMs && cooldownStatus.earliestResetMs > nowMs
+        ? ` Earliest cooldown ends in ${formatCooldownRemaining(cooldownStatus.earliestResetMs, nowMs)}.`
+        : '';
+    const msg =
+      cooldownStatus.enabled === 0
+        ? 'No enabled Gemini API keys found. Add or enable a key in Connected Accounts.'
+        : cooldownStatus.isOverloadedOnly
+        ? formatGeminiExhaustedMessage({
+            eligibleCount: cooldownStatus.enabled,
+            modelId,
+            isOverload: true,
+            earliestResetMs: cooldownStatus.earliestResetMs,
+            nowMs,
+          })
+        : cooldownStatus.enabled === 1
+        ? `1/1 eligible Gemini key is currently cooling down for ${modelId || 'this model'}.${waitStr}`
+        : `All ${cooldownStatus.enabled} Gemini keys are currently cooling down for ${modelId || 'this model'}.${waitStr}`;
+    emitFailover({
+      timestamp: nowMs,
+      fromKeyId: 'pool',
+      fromLabel: 'Gemini Pool',
+      modelId,
+      reason: msg,
+      exhaustedAll: true,
+      isOverload: cooldownStatus.isOverloadedOnly,
+      earliestResetMs: cooldownStatus.earliestResetMs,
+    });
+    if (cooldownStatus.enabled > 0 && (await maybeTryFreeLlmFallback(msg))) {
+      return;
+    }
+    onEvent({
+      type: 'error',
+      status: cooldownStatus.enabled === 0 ? 401 : cooldownStatus.isOverloadedOnly ? 503 : 429,
+      message: msg,
+      hint: cooldownStatus.isOverloadedOnly
+        ? 'Switch to another Gemini model or switch to FreeLLMAPI.'
+        : 'Switch to another Gemini model, reset key cooldowns, or switch to FreeLLMAPI / Ollama.',
+    });
+    return;
+  }
+
+  const payloadToSend = { ...fullReq, apiKey: undefined };
+  let lastErrorMsg = '';
+  let lastStatus: number | undefined;
+  let lastHint: string | undefined;
+
+  for (let i = 0; i < candidates.length; i++) {
+    if (options.signal?.aborted) return;
+    const candidate = candidates[i];
+    const nextCandidate = candidates[i + 1];
+    const keyNum = candidate.priorityOrder + 1;
+    const nextKeyNum = nextCandidate ? nextCandidate.priorityOrder + 1 : undefined;
+    const keyDisplay = candidate.label || `Key #${keyNum}`;
+    const nextDisplay = nextCandidate ? nextCandidate.label || `Key #${nextKeyNum}` : undefined;
+
+    let emittedAnyVisible = false;
+    let attemptError: { message: string; status?: number; hint?: string; retryAfter?: string } | null = null;
+    const bufferedEvents: LLMStreamEvent[] = [];
+
+    const forwardOrBuffer = (ev: LLMStreamEvent) => {
+      if (ev.type === 'text' || ev.type === 'tool_call') {
+        emittedAnyVisible = true;
+      }
+      if (options.resetOnMidStreamFailover && (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')) {
+        bufferedEvents.push(ev);
+      } else {
+        onEvent(ev);
+      }
+    };
+
+    try {
+      const res = await fetchFn('/api/llm/stream', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-gemini-api-key': sanitizeApiKey(candidate.apiKey),
+        },
+        body: JSON.stringify(payloadToSend),
+        signal: options.signal,
+      });
+
+      if (!res.ok) {
+        const parsedErr = await safeReadJson<{ error?: string; hint?: string }>(res);
+        const msg = parsedErr.data?.error || parsedErr.parseError || formatHttpStatusMessage(res.status, res.statusText);
+        recordDiagnostic({
+          level: 'error',
+          source: 'llm:gemini',
+          provider: 'gemini',
+          model: fullReq.model,
+          status: res.status,
+          message: redactSecrets(msg, [candidate.apiKey]),
+        });
+        attemptError = {
+          status: res.status,
+          message: msg,
+          hint: parsedErr.data?.hint,
+          retryAfter: res.headers?.get?.('retry-after') || undefined,
+        };
+      } else {
+        await readServerSseStream(
+          res,
+          (ev) => {
+            if (ev.type === 'error') {
+              attemptError = {
+                status: ev.status,
+                message: ev.message,
+                hint: ev.hint,
+                retryAfter: ev.retryAfter,
+              };
+              return;
+            }
+            forwardOrBuffer(ev);
+          },
+          options.signal
+        );
+      }
+    } catch (e) {
+      if (options.signal?.aborted) return;
+      attemptError = {
+        message: e instanceof Error ? e.message : String(e),
+      };
+    }
+
+    if (options.signal?.aborted) return;
+
+    if (!attemptError) {
+      // Flush buffered Brain/JSON events once stream completed cleanly
+      for (const ev of bufferedEvents) {
+        onEvent(ev);
+      }
+      commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId));
+      return;
+    }
+
+    const scrubbedMsg = scrubPoolSecrets(attemptError.message, workingPool);
+    lastErrorMsg = scrubbedMsg;
+    lastStatus = attemptError.status;
+    lastHint = attemptError.hint;
+
+    const classification = classifyGeminiKeyError({
+      status: attemptError.status,
+      message: scrubbedMsg,
+      modelId,
+      aborted: options.signal?.aborted,
+      retryAfterHeader: attemptError.retryAfter,
+      priorFailCount: candidate.failCount,
+    });
+
+    // Non-key errors (400 thought_signature, invalid schema, safety, context length, user abort): DO NOT rotate!
+    if (!classification.rotate) {
+      if (options.resetOnMidStreamFailover) {
+        for (const ev of bufferedEvents) {
+          if (ev.type !== 'done') onEvent(ev);
+        }
+      }
+      onEvent({
+        type: 'error',
+        status: attemptError.status,
+        message: scrubbedMsg,
+        hint: attemptError.hint,
+      });
+      return;
+    }
+
+    // Rotate key: record failure & cooldown/status (scoped per modelId for 429/503)
+    commitPool(markKeyFailure(workingPool, candidate.id, classification, scrubbedMsg, attemptError.status, Date.now(), modelId));
+
+    // If normal stream already displayed partial text, preserve partial text intact (do not duplicate/stitch)
+    if (emittedAnyVisible && !options.resetOnMidStreamFailover) {
+      emitFailover({
+        timestamp: Date.now(),
+        fromKeyId: candidate.id,
+        fromLabel: keyDisplay,
+        toKeyId: nextCandidate?.id,
+        toLabel: nextDisplay,
+        status: attemptError.status,
+        reason: `${keyDisplay} dropped mid-stream (${classification.label}). Partial output preserved${nextDisplay ? `; next request will use ${nextDisplay}` : ''}.`,
+      });
+      onEvent({
+        type: 'error',
+        status: attemptError.status,
+        message: `Stream interrupted mid-response on ${keyDisplay} (${classification.label}). Partial output was preserved — click Retry to continue on ${nextDisplay || 'another key'}.`,
+        hint: classification.hint,
+      });
+      return;
+    }
+
+    if (nextCandidate) {
+      emitFailover({
+        timestamp: Date.now(),
+        fromKeyId: candidate.id,
+        fromLabel: keyDisplay,
+        toKeyId: nextCandidate.id,
+        toLabel: nextDisplay,
+        status: attemptError.status,
+        reason: `${keyDisplay} hit ${classification.label} → switched to ${nextDisplay}`,
+      });
+      continue;
+    }
+  }
+
+  // Every candidate in this pass failed with a rotatable error
+  const nowMs = Date.now();
+  const cooldownStatus = getEarliestModelCooldown(workingPool, modelId, nowMs);
+  const allOverloaded =
+    cooldownStatus.isOverloadedOnly || isModelOverloadError(lastStatus, lastErrorMsg);
+  const finalMsg = formatGeminiExhaustedMessage({
+    eligibleCount: candidates.length,
+    lastErrorMsg,
+    modelId,
+    isOverload: allOverloaded,
+    earliestResetMs: cooldownStatus.earliestResetMs,
+    nowMs,
+  });
+  emitFailover({
+    timestamp: nowMs,
+    fromKeyId: candidates[candidates.length - 1]?.id || 'pool',
+    fromLabel: candidates[candidates.length - 1]?.label || 'Gemini Pool',
+    status: lastStatus,
+    modelId,
+    reason: finalMsg,
+    exhaustedAll: true,
+    isOverload: allOverloaded,
+    earliestResetMs: cooldownStatus.earliestResetMs,
+  });
+
+  if (await maybeTryFreeLlmFallback(finalMsg)) {
+    return;
+  }
+
+  onEvent({
+    type: 'error',
+    status: lastStatus || (allOverloaded ? 503 : 429),
+    message: finalMsg,
+    hint:
+      lastHint ||
+      (allOverloaded
+        ? 'Switch to another Gemini model or switch to FreeLLMAPI.'
+        : 'Switch to another Gemini model, reset key cooldowns, or switch to FreeLLMAPI.'),
+  });
+}
+
+export async function streamClaudeCliViaBridge(
+  provider: ProviderConfig,
+  req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'> & { pluginDirs?: string[]; root?: string },
+  onEvent: (event: LLMStreamEvent) => void,
+  bridge?: BridgeConfig,
+  signal?: AbortSignal,
+  fetchFn: typeof fetch = fetch
+): Promise<void> {
+  if (!bridge?.url || !bridge?.token || !bridge.connected) {
+    onEvent({
+      type: 'error',
+      message: 'Local Companion Bridge is not connected. Start companion-bridge.mjs and connect in Settings to use your official local Claude Code CLI.',
+    });
+    return;
+  }
+  const lastUser = [...req.messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const endpoint = `${bridge.url.replace(/\/+$/, '')}/claude-cli/run`;
+  let res: Response;
+  try {
+    res = await fetchFn(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bridge.token.trim()}`,
+      },
+      body: JSON.stringify({
+        prompt: lastUser,
+        model: req.model || provider.defaultModel || undefined,
+        claudeConfigDir: provider.claudeConfigDir || undefined,
+        effort: req.effort,
+        root: req.root,
+        pluginDirs: req.pluginDirs,
+      }),
+      signal,
+    });
+  } catch (e) {
+    onEvent({ type: 'error', message: `Could not reach Bridge /claude-cli/run: ${e instanceof Error ? e.message : String(e)}` });
+    return;
+  }
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    onEvent({ type: 'error', status: res.status, message: txt || `Bridge HTTP ${res.status}` });
+    return;
+  }
+  const backendDisplay = getClaudeBackendDisplay(bridge);
+  onEvent({
+    type: 'meta',
+    provider: 'claude',
+    model: req.model || 'claude-cli',
+    authBadge: backendDisplay.isCustom
+      ? `Claude CLI (${bridge.claudeCustomBaseOrigin || 'custom'})`
+      : 'Claude CLI Account',
+  });
+  const reader = res.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let streamedAny = false;
+  try {
+    while (!signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const frame = JSON.parse(payload) as {
+            type?: string;
+            text?: string;
+            message?: string;
+            data?: Record<string, unknown>;
+          };
+          if (frame.type === 'error') {
+            if (!isHarmlessClaudeCliNotice(frame.message)) {
+              onEvent({ type: 'error', message: frame.message || 'Claude CLI error' });
+            }
+          } else if (frame.type === 'cli_text' && frame.text) {
+            streamedAny = true;
+            onEvent({ type: 'text', delta: frame.text + '\n' });
+          } else if (frame.type === 'cli_event' && frame.data) {
+            const ev = frame.data;
+            if (ev.type === 'stream_event') {
+              const inner = ev.event as { delta?: { type?: string; text?: string; thinking?: string } } | undefined;
+              if (inner?.delta?.type === 'text_delta' && inner.delta.text) {
+                streamedAny = true;
+                onEvent({ type: 'text', delta: inner.delta.text });
+              } else if (inner?.delta?.type === 'thinking_delta' && inner.delta.thinking) {
+                onEvent({ type: 'thinking', delta: inner.delta.thinking });
+              }
+            } else if (ev.type === 'assistant' && !streamedAny) {
+              const msg = ev.message as { content?: Array<{ type?: string; text?: string }> } | undefined;
+              for (const block of msg?.content || []) {
+                if (block.type === 'text' && block.text) {
+                  streamedAny = true;
+                  onEvent({ type: 'text', delta: block.text });
+                }
+              }
+            } else if (ev.type === 'result') {
+              if (ev.is_error) {
+                const resultStr = String(ev.result || 'Claude CLI returned an error.');
+                if (!isHarmlessClaudeCliNotice(resultStr)) {
+                  onEvent({ type: 'error', message: resultStr });
+                }
+              } else if (!streamedAny && typeof ev.result === 'string' && ev.result) {
+                onEvent({ type: 'text', delta: ev.result });
+              }
+              const usage = ev.usage as Record<string, number> | undefined;
+              if (usage) {
+                onEvent({
+                  type: 'usage',
+                  inputTokens: usage.input_tokens,
+                  outputTokens: usage.output_tokens,
+                });
+              }
+            }
+          }
+        } catch {
+          // Ignore unparseable line
+        }
+      }
+    }
+  } finally {
+    if (signal?.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released
+    }
+  }
+  onEvent({ type: 'done', provider: 'claude', model: req.model || 'claude-cli' });
+}
+
+/**
+ * Convenience wrapper used by MultiAIChat, CompareArena, and ClaudeCodeTerminal.
+ */
+export async function streamLLM(
+  providerConfig: ProviderConfig,
+  req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'>,
+  callbacks: StreamCallbacks,
+  options?: {
+    bridge?: BridgeConfig;
+    allProviders?: ProviderConfig[];
+    resetOnMidStreamFailover?: boolean;
+    onAiRouterFailover?: (event: RouterFailoverEvent) => void;
+    onAiRouterAttempt?: (info: {
+      providerId: RouterProviderId;
+      providerLabel: string;
+      model: string;
+      attemptIndex: number;
+    }) => void;
+  }
+): Promise<void> {
+  return dispatchProviderRequest(
+    'stream',
+    providerConfig,
+    { req, onEvent: callbacks.onEvent },
+    {
+      bridge: options?.bridge,
+      allProviders: options?.allProviders,
+      signal: callbacks.signal,
+      resetOnMidStreamFailover: options?.resetOnMidStreamFailover,
+      onAiRouterFailover: options?.onAiRouterFailover,
+      onAiRouterAttempt: options?.onAiRouterAttempt,
+    }
+  );
+}
+
+/**
+ * Probes transports in recommended order for FreeLLMAPI & Ollama:
+ * 1. Companion Bridge /proxy (if configured)
+ * 2. Server Proxy (only when app is running on localhost)
+ * 3. Browser Direct Fetch
+ */
+export async function autoDetectWorkingTransport(
+  provider: ProviderConfig,
+  bridge?: BridgeConfig
+): Promise<{
+  found: boolean;
+  transport?: TransportMode;
+  models: string[];
+  catalog?: ModelCatalogEntry[];
+  latencyMs?: number;
+  summary: string;
+}> {
+  const candidates: TransportMode[] = [];
+  if (bridge?.url && bridge?.token) candidates.push('bridge');
+  if (!isAppHostedRemotely() || !isLoopbackUrl(provider.baseUrl)) candidates.push('proxy');
+  candidates.push('direct');
+
+  const errors: string[] = [];
+  for (const transport of candidates) {
+    const res = await dispatchProviderRequest('test', provider, undefined, {
+      bridge,
+      overrideTransport: transport,
+    });
+    if (res.ok) {
+      let models = res.models || [];
+      let catalog = res.catalog;
+      if (models.length === 0) {
+        const fetched = await dispatchProviderRequest('models', provider, undefined, {
+          bridge,
+          overrideTransport: transport,
+        });
+        if (fetched.ok) {
+          models = fetched.models;
+          catalog = fetched.catalog;
+        }
+      }
+      return {
+        found: true,
+        transport,
+        models,
+        catalog,
+        latencyMs: res.latencyMs,
+        summary: `Connected via ${transport === 'bridge' ? 'Local Companion Bridge' : transport === 'direct' ? 'Browser Direct Fetch' : 'Server Proxy'} (${res.latencyMs}ms, ${models.length} models).`,
+      };
+    }
+    errors.push(`${transport}: ${res.error || 'failed'}`);
+  }
+
+  return {
+    found: false,
+    models: [],
+    summary: `No working transport detected. ${errors.join(' | ')}`,
+  };
+}
+
+/**
+ * Test a single AI Router entry using its exact authenticated endpoint:
+ * - Gemini: native /api/llm/test with x-gemini-api-key
+ * - Cloudflare Workers AI: GET /client/v4/accounts/{accountId}/ai/models/search (NOT GET /ai/v1/models which returns 7001!)
+ * - OpenRouter: GET /api/v1/key (NOT public /models!) and reads free_model_daily_requests
+ * - NVIDIA NIM: minimal 1-token POST /chat/completions probe distinguishing 401/403/404/410
+ * - Cohere: GET https://api.cohere.com/v1/models (preserving chat on api.cohere.ai/compatibility/v1)
+ * - Custom: direct HTTPS or Companion Bridge loopback /models
+ */
+function extractReadableErrorMessage(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: string | { message?: string }; message?: string; detail?: string };
+    if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim();
+    if (parsed.error && typeof parsed.error === 'object' && typeof parsed.error.message === 'string' && parsed.error.message.trim()) {
+      return parsed.error.message.trim();
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message.trim();
+    if (typeof parsed.detail === 'string' && parsed.detail.trim()) return parsed.detail.trim();
+  } catch {
+    // Non-JSON text body; return trimmed text as-is
+  }
+  return trimmed;
+}
+
+export async function testRouterEntry(
+  entry: RouterKeyEntry,
+  options?: {
+    bridge?: BridgeConfig;
+    fetchImpl?: typeof fetch;
+    signal?: AbortSignal;
+    probeMode?: 'catalog' | 'inference';
+  }
+): Promise<DispatchTestResult> {
+  const fetchFn = options?.fetchImpl || fetch;
+  const start = Date.now();
+  const preset = getRouterPreset(entry.providerId);
+  const cleanKey = sanitizeApiKey(entry.apiKey);
+
+  // Reject empty or corrupted/unreadable keys immediately without sending blank headers
+  if (entry.providerId !== 'custom' && !cleanKey) {
+    return {
+      ok: false,
+      status: 401,
+      latencyMs: 0,
+      error: `Saved key is empty or unreadable — re-enter key for ${preset.shortName}.`,
+      transportUsed: 'proxy',
+    };
+  }
+
+  if (entry.providerId === 'gemini') {
+    try {
+      const res = await fetchFn('/api/llm/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-gemini-api-key': cleanKey },
+        body: JSON.stringify({ provider: 'gemini', protocol: 'gemini-interactions', baseUrl: 'https://generativelanguage.googleapis.com' }),
+        signal: options?.signal,
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; status?: number; latencyMs?: number; modelCount?: number; models?: string[]; error?: string };
+      const status = json.status || res.status;
+      return {
+        ok: Boolean(res.ok && json.ok),
+        status,
+        latencyMs: json.latencyMs ?? Date.now() - start,
+        modelCount: json.modelCount,
+        models: json.models,
+        error: json.ok ? undefined : redactSecrets(json.error || res.statusText, [cleanKey]),
+        transportUsed: 'proxy',
+      };
+    } catch (e) {
+      return { ok: false, latencyMs: Date.now() - start, error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // Cloudflare Workers AI: GET /client/v4/accounts/{accountId}/ai/models/search
+  if (entry.providerId === 'cloudflare') {
+    const cleanAcc = (entry.accountId || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/.test(cleanAcc)) {
+      return {
+        ok: false,
+        status: 400,
+        latencyMs: 0,
+        error: 'Cloudflare Workers AI requires a valid 32-character lowercase hex Account ID.',
+        transportUsed: 'proxy',
+      };
+    }
+    try {
+      const searchPath = `/client/v4/accounts/${cleanAcc}/ai/models/search`;
+      const res = await fetchFn('/api/router/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-provider-api-key': cleanKey },
+        body: JSON.stringify({
+          providerId: 'cloudflare',
+          accountId: cleanAcc,
+          path: searchPath,
+          method: 'GET',
+        }),
+        signal: options?.signal,
+      });
+      const raw = await res.text().catch(() => '');
+      let json: Record<string, unknown> = {};
+      try {
+        json = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        // Non-JSON upstream error
+      }
+      const cfErrors = Array.isArray(json.errors) ? (json.errors as Array<{ code?: number; message?: string }>) : [];
+      const cfFailed = json.success === false || cfErrors.length > 0;
+      if (res.ok && !cfFailed) {
+        const resultList = Array.isArray(json.result) ? (json.result as Array<{ name?: string; id?: string }>) : [];
+        const models = resultList.map((r) => String(r?.name || r?.id || '').trim()).filter(Boolean);
+        return {
+          ok: true,
+          status: 200,
+          latencyMs: Date.now() - start,
+          modelCount: models.length,
+          models,
+          transportUsed: 'proxy',
+        };
+      }
+      // Optional 1-token chat fallback only if models/search endpoint itself is unavailable (404/405)
+      if (res.status === 404 || res.status === 405) {
+        const probeRes = await fetchFn('/api/router/proxy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-provider-api-key': cleanKey },
+          body: JSON.stringify({
+            providerId: 'cloudflare',
+            accountId: cleanAcc,
+            path: '/chat/completions',
+            method: 'POST',
+            body: {
+              model: entry.defaultModel || preset.defaultModel,
+              messages: [{ role: 'user', content: 'hi' }],
+              max_tokens: 1,
+              stream: false,
+            },
+          }),
+          signal: options?.signal,
+        });
+        if (probeRes.ok) {
+          return { ok: true, status: 200, latencyMs: Date.now() - start, transportUsed: 'proxy' };
+        }
+        const probeRaw = await probeRes.text().catch(() => '');
+        const probeMsg = extractReadableErrorMessage(probeRaw) || probeRes.statusText;
+        const cf10000Probe = /\b10000\b/.test(probeRaw) || /\b10000\b/.test(probeMsg) ? ` ${CLOUDFLARE_10000_HINT}` : '';
+        return {
+          ok: false,
+          status: probeRes.status,
+          latencyMs: Date.now() - start,
+          error: `${formatHttpStatusMessage(probeRes.status, redactSecrets(probeMsg.slice(0, 260), [cleanKey]))}${cf10000Probe}`,
+          transportUsed: 'proxy',
+        };
+      }
+      const cfErrText =
+        cfErrors.map((e) => `[${e.code ?? 'err'}] ${e.message || ''}`).join('; ') || raw.slice(0, 260);
+      const hasCf10000 = cfErrors.some((e) => e.code === 10000) || /\b10000\b/.test(cfErrText);
+      const cfStatus = res.ok ? (cfErrors[0]?.code === 7001 ? 400 : 400) : res.status;
+      return {
+        ok: false,
+        status: cfStatus,
+        latencyMs: Date.now() - start,
+        error: `${formatHttpStatusMessage(cfStatus, redactSecrets(cfErrText || res.statusText, [cleanKey]))}${hasCf10000 ? ` ${CLOUDFLARE_10000_HINT}` : ''}`,
+        transportUsed: 'proxy',
+      };
+    } catch (e) {
+      return { ok: false, latencyMs: Date.now() - start, error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // OpenRouter: MUST test authenticated GET /api/v1/key (public /models returns 200 without checking key!)
+  if (entry.providerId === 'openrouter') {
+    try {
+      const res = await fetchFn('/api/router/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-provider-api-key': cleanKey },
+        body: JSON.stringify({
+          providerId: 'openrouter',
+          path: '/api/v1/key',
+          method: 'GET',
+        }),
+        signal: options?.signal,
+      });
+      const raw = await res.text().catch(() => '');
+      let json: unknown = {};
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        // Non-JSON response
+      }
+      if (!res.ok) {
+        const readableErr = extractReadableErrorMessage(raw) || res.statusText;
+        const diagObj =
+          json && typeof json === 'object'
+            ? (json as { clientKeyPresent?: boolean; clientKeyLength?: number; hasSkOrPrefix?: boolean })
+            : {};
+        let diagHint = '';
+        if (res.status === 400 || res.status === 401) {
+          if (diagObj.clientKeyPresent === false) {
+            diagHint = ' Saved OpenRouter key is empty — edit and re-save key.';
+          } else if (typeof diagObj.clientKeyLength === 'number') {
+            diagHint = diagObj.hasSkOrPrefix
+              ? ` (Key sent to OpenRouter: length ${diagObj.clientKeyLength}, sk-or- prefix detected — verify the key is active on openrouter.ai/keys.)`
+              : ` (Key sent to OpenRouter: length ${diagObj.clientKeyLength}, missing sk-or- prefix — click Edit and paste a valid OpenRouter API key.)`;
+          }
+        }
+        return {
+          ok: false,
+          status: res.status,
+          latencyMs: Date.now() - start,
+          error: `${formatHttpStatusMessage(res.status, redactSecrets(readableErr.slice(0, 260), [cleanKey]))}${diagHint}`,
+          transportUsed: 'proxy',
+        };
+      }
+      const quota = parseOpenRouterKeyQuota(json);
+      return {
+        ok: true,
+        status: 200,
+        latencyMs: Date.now() - start,
+        rateHeaders: quota,
+        transportUsed: 'proxy',
+      };
+    } catch (e) {
+      return { ok: false, latencyMs: Date.now() - start, error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // NVIDIA NIM: quota-safe GET /models by default (zero POST spam during bulk/onboarding).
+  // Only sends a 1-token POST /chat/completions probe when probeMode === 'inference' explicitly.
+  if (entry.providerId === 'nvidia' && options?.probeMode === 'inference') {
+    const probeModel = (entry.defaultModel || preset.defaultModel).trim();
+    try {
+      const res = await fetchFn('/api/router/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-provider-api-key': cleanKey },
+        body: JSON.stringify({
+          providerId: 'nvidia',
+          path: '/chat/completions',
+          method: 'POST',
+          freeOnlyLock: true,
+          body: {
+            model: probeModel,
+            messages: [{ role: 'user', content: 'hi' }],
+            max_tokens: 1,
+            stream: false,
+          },
+        }),
+        signal: options?.signal,
+      });
+      if (!res.ok) {
+        const raw = await res.text().catch(() => '');
+        const readableErr = extractReadableErrorMessage(raw) || res.statusText;
+        const isRetired =
+          res.status === 410 ||
+          /has reached its end of life|end of life|\beol\b|model.*retired/i.test(readableErr);
+        const hint = isRetired
+          ? ' Model unavailable — auto-switching to next verified free model.'
+          : res.status === 404
+          ? ' Model unavailable — auto-switching to next verified free model.'
+          : res.status === 403 && preset.forbiddenHint403
+          ? ` ${preset.forbiddenHint403}`
+          : '';
+        return {
+          ok: false,
+          status: res.status,
+          latencyMs: Date.now() - start,
+          error: `${formatHttpStatusMessage(res.status, redactSecrets(readableErr.slice(0, 240), [cleanKey]))}${hint}`,
+          transportUsed: 'proxy',
+        };
+      }
+      const rateHeaders = parseRateLimitHeaders(res.headers);
+      return {
+        ok: true,
+        status: 200,
+        latencyMs: Date.now() - start,
+        rateHeaders,
+        transportUsed: 'proxy',
+      };
+    } catch (e) {
+      return { ok: false, latencyMs: Date.now() - start, error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // Cohere (uses authenticated GET https://api.cohere.com/v1/models), Kilo, Groq, Z.AI, Mistral, SiliconFlow, Custom
+  const fetched = await fetchRouterEntryModelsWithStatus(entry, options);
+  return {
+    ok: fetched.ok,
+    status: fetched.status ?? (fetched.ok ? 200 : undefined),
+    latencyMs: Date.now() - start,
+    modelCount: fetched.models.length,
+    models: fetched.models,
+    catalog: fetched.catalog,
+    error: fetched.error,
+    diagnostic: fetched.diagnostic,
+    transportUsed: fetched.transportUsed,
+  };
+}
+
+/**
+ * Fetch live model catalog for a single AI Router entry (preserving HTTP status for tests).
+ */
+export async function fetchRouterEntryModels(
+  entry: RouterKeyEntry,
+  options?: { bridge?: BridgeConfig; fetchImpl?: typeof fetch; signal?: AbortSignal }
+): Promise<DispatchModelsResult> {
+  const res = await fetchRouterEntryModelsWithStatus(entry, options);
+  return {
+    ok: res.ok,
+    models: res.models,
+    catalog: res.catalog,
+    error: res.error,
+    diagnostic: res.diagnostic,
+    transportUsed: res.transportUsed,
+  };
+}
+
+async function fetchRouterEntryModelsWithStatus(
+  entry: RouterKeyEntry,
+  options?: { bridge?: BridgeConfig; fetchImpl?: typeof fetch; signal?: AbortSignal }
+): Promise<DispatchModelsResult & { status?: number }> {
+  const fetchFn = options?.fetchImpl || fetch;
+  const preset = getRouterPreset(entry.providerId);
+  const cleanKey = sanitizeApiKey(entry.apiKey);
+
+  if (entry.providerId !== 'custom' && !cleanKey && !preset.supportsUnauthenticatedModels) {
+    return {
+      ok: false,
+      status: 401,
+      models: [],
+      error: `Saved key is empty or unreadable — re-enter key for ${preset.shortName}.`,
+      transportUsed: 'proxy',
+    };
+  }
+
+  if (entry.providerId === 'gemini') {
+    try {
+      const res = await fetchFn('/api/llm/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-gemini-api-key': cleanKey },
+        body: JSON.stringify({ provider: 'gemini', protocol: 'gemini-interactions', baseUrl: 'https://generativelanguage.googleapis.com' }),
+        signal: options?.signal,
+      });
+      const data = (await res.json().catch(() => ({}))) as { models?: string[]; error?: string };
+      if (!res.ok) {
+        return { ok: false, status: res.status, models: [], error: redactSecrets(data.error || res.statusText, [cleanKey]), transportUsed: 'proxy' };
+      }
+      return { ok: true, status: 200, models: Array.isArray(data.models) ? data.models : [], transportUsed: 'proxy' };
+    } catch (e) {
+      return { ok: false, models: [], error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // Custom endpoints NEVER use /api/router/proxy
+  if (entry.providerId === 'custom') {
+    const base = resolveRouterBaseUrl('custom', { baseUrl: entry.baseUrl });
+    if (!base) {
+      return { ok: false, status: 400, models: [], error: 'Enter a Base URL for your custom endpoint.', transportUsed: 'direct' };
+    }
+    const useBridge = isLoopbackUrl(base);
+    const transport: TransportMode = useBridge ? 'bridge' : 'direct';
+    const headers: Record<string, string> = {};
+    if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+    try {
+      const res = await performDirectOrBridgeFetch(
+        { id: 'custom', label: entry.label, enabled: true, protocol: 'openai', baseUrl: base, defaultModel: entry.defaultModel, models: [], transport, requiresKey: false },
+        transport,
+        `${base}/models`,
+        { method: 'GET', headers },
+        options?.bridge,
+        fetchFn,
+        options?.signal
+      );
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        return { ok: false, status: res.status, models: [], error: formatHttpStatusMessage(res.status, redactSecrets(txt.slice(0, 260), [cleanKey])), transportUsed: transport };
+      }
+      const json = await res.json().catch(() => ({}));
+      const { models, catalog } = parseModelCatalogWithMeta(json, false);
+      return { ok: true, status: 200, models, catalog, transportUsed: transport };
+    } catch (e) {
+      return { ok: false, models: [], error: redactSecrets(e, [cleanKey]), transportUsed: transport };
+    }
+  }
+
+  // Cloudflare Workers AI uses GET /client/v4/accounts/{accountId}/ai/models/search
+  if (entry.providerId === 'cloudflare') {
+    const cleanAcc = (entry.accountId || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{32}$/.test(cleanAcc)) {
+      return { ok: false, status: 400, models: [], error: 'Enter a valid 32-char lowercase hex Cloudflare Account ID.', transportUsed: 'proxy' };
+    }
+    try {
+      const res = await fetchFn('/api/router/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-provider-api-key': cleanKey },
+        body: JSON.stringify({
+          providerId: 'cloudflare',
+          accountId: cleanAcc,
+          path: `/client/v4/accounts/${cleanAcc}/ai/models/search`,
+          method: 'GET',
+        }),
+        signal: options?.signal,
+      });
+      const raw = await res.text().catch(() => '');
+      let json: Record<string, unknown> = {};
+      try {
+        json = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        // Non-JSON
+      }
+      const cfErrors = Array.isArray(json.errors) ? (json.errors as Array<{ code?: number; message?: string }>) : [];
+      if (!res.ok || json.success === false || cfErrors.length > 0) {
+        const msg = cfErrors.map((e) => `[${e.code ?? 'err'}] ${e.message || ''}`).join('; ') || raw.slice(0, 260);
+        const hasCf10000 = cfErrors.some((e) => e.code === 10000) || /\b10000\b/.test(msg);
+        return {
+          ok: false,
+          status: res.ok ? 400 : res.status,
+          models: [],
+          error: `${formatHttpStatusMessage(res.ok ? 400 : res.status, redactSecrets(msg, [cleanKey]))}${hasCf10000 ? ` ${CLOUDFLARE_10000_HINT}` : ''}`,
+          transportUsed: 'proxy',
+        };
+      }
+      const list = Array.isArray(json.result) ? (json.result as Array<{ name?: string; id?: string }>) : [];
+      const models = list.map((r) => String(r?.name || r?.id || '').trim()).filter(Boolean);
+      return { ok: true, status: 200, models, transportUsed: 'proxy' };
+    } catch (e) {
+      return { ok: false, models: [], error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+    }
+  }
+
+  // Built-in OpenAI-compatible presets route through SSRF-safe /api/router/proxy
+  const modelsPath = entry.providerId === 'cohere' ? '/v1/models' : '/models';
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (cleanKey) headers['x-provider-api-key'] = cleanKey;
+    const res = await fetchFn('/api/router/proxy', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        providerId: entry.providerId,
+        accountId: entry.accountId,
+        path: modelsPath,
+        method: 'GET',
+      }),
+      signal: options?.signal,
+    });
+    if (!res.ok) {
+      const raw = await res.text().catch(() => '');
+      const hint = res.status === 403 && preset.forbiddenHint403 ? ` ${preset.forbiddenHint403}` : '';
+      return {
+        ok: false,
+        status: res.status,
+        models: [],
+        error: `${formatHttpStatusMessage(res.status, redactSecrets(raw.slice(0, 260), [cleanKey]))}${hint}`,
+        transportUsed: 'proxy',
+      };
+    }
+    const json = await res.json().catch(() => ({}));
+    const { models, catalog } = parseModelCatalogWithMeta(json, false);
+    if (entry.providerId === 'nvidia') {
+      const filtered = filterActiveChatModels('nvidia', models);
+      const finalModels = filtered.length > 0 ? filtered : models;
+      const allowedSet = new Set(finalModels);
+      const finalCatalog = catalog?.filter((c) => allowedSet.has(c.id));
+      return { ok: true, status: 200, models: finalModels, catalog: finalCatalog, transportUsed: 'proxy' };
+    }
+    return { ok: true, status: 200, models, catalog, transportUsed: 'proxy' };
+  } catch (e) {
+    return { ok: false, models: [], error: redactSecrets(e, [cleanKey]), transportUsed: 'proxy' };
+  }
+}
+
+async function readOpenAiCompatSseStream(
+  res: Response,
+  meta: { providerId: string; model: string; routedVia: string; authBadge: string },
+  req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'>,
+  onEvent: (event: LLMStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<{ outputText: string; emittedAnyVisible: boolean; error?: { status?: number; message: string; retryAfter?: string } }> {
+  const reader = res.body?.getReader();
+  if (!reader) {
+    return { outputText: '', emittedAnyVisible: false, error: { message: 'Empty stream response from provider.' } };
+  }
+
+  onEvent({
+    type: 'meta',
+    provider: 'router',
+    model: meta.model,
+    authBadge: meta.authBadge,
+    routedVia: meta.routedVia,
+    servedByProvider: meta.providerId,
+    servedByModel: meta.model,
+  });
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let outputText = '';
+  let emittedAnyVisible = false;
+  let streamError: { status?: number; message: string; retryAfter?: string } | undefined;
+  const oaiToolMap = new Map<number, { id: string; name: string; rawArgs: string }>();
+  const emittedToolCalls: NormalizedToolCall[] = [];
+
+  try {
+    while (!signal?.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(data) as Record<string, unknown>;
+          if (parsed.error && typeof parsed.error === 'object') {
+            const errObj = parsed.error as { message?: string; code?: number };
+            streamError = {
+              status: typeof errObj.code === 'number' ? errObj.code : undefined,
+              message: String(errObj.message || 'Upstream stream error'),
+            };
+            continue;
+          }
+          if (parsed.usage && typeof parsed.usage === 'object') {
+            const u = parsed.usage as Record<string, number>;
+            onEvent({ type: 'usage', inputTokens: u.prompt_tokens, outputTokens: u.completion_tokens });
+          }
+          const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+          const first = choices[0] as { delta?: Record<string, unknown> } | undefined;
+          const delta = first?.delta;
+          if (!delta) continue;
+          if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+            onEvent({ type: 'thinking', delta: delta.reasoning_content });
+          }
+          if (typeof delta.content === 'string' && delta.content) {
+            outputText += delta.content;
+            emittedAnyVisible = true;
+            onEvent({ type: 'text', delta: delta.content });
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const item = tc as Record<string, unknown>;
+              const idx = Number(item.index ?? 0);
+              const fn = item.function as Record<string, unknown> | undefined;
+              const existing = oaiToolMap.get(idx) || {
+                id: String(item.id || `rt_call_${Date.now()}_${idx}`),
+                name: '',
+                rawArgs: '',
+              };
+              if (typeof item.id === 'string' && item.id) existing.id = item.id;
+              if (fn && typeof fn.name === 'string' && fn.name) existing.name += fn.name;
+              if (fn && typeof fn.arguments === 'string') existing.rawArgs += fn.arguments;
+              oaiToolMap.set(idx, existing);
+            }
+          }
+        } catch {
+          // Ignore partial SSE JSON frame
+        }
+      }
+    }
+  } finally {
+    if (signal?.aborted) {
+      await reader.cancel().catch(() => {});
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released
+    }
+  }
+
+  for (const [, tc] of Array.from(oaiToolMap.entries()).sort((a, b) => a[0] - b[0])) {
+    if (tc.name) {
+      const normalized: NormalizedToolCall = {
+        id: tc.id,
+        name: tc.name,
+        arguments: repairAndParseJson(tc.rawArgs),
+        rawArguments: tc.rawArgs,
+      };
+      emittedToolCalls.push(normalized);
+      emittedAnyVisible = true;
+      onEvent({ type: 'tool_call', call: normalized });
+    }
+  }
+
+  if (!streamError && emittedToolCalls.length === 0 && req.tools?.length && outputText) {
+    const extracted = extractFallbackToolCalls(outputText, req.tools.map((t) => t.name));
+    for (const call of extracted.calls) {
+      emittedToolCalls.push(call);
+      emittedAnyVisible = true;
+      onEvent({ type: 'tool_call', call });
+    }
+  }
+
+  if (!streamError) {
+    onEvent({
+      type: 'done',
+      provider: 'router',
+      model: meta.model,
+      authBadge: meta.authBadge,
+      routedVia: meta.routedVia,
+      servedByProvider: meta.providerId,
+      servedByModel: meta.model,
+    });
+  }
+
+  return { outputText, emittedAnyVisible, error: streamError };
+}
+
+/**
+ * Multi-Provider AI Router streaming orchestrator.
+ * - Supports `router:auto` (all enabled routes) and single-provider pools (`router:gemini`, `router:nvidia`, etc.)
+ * - Sends strictly ONE key per upstream request.
+ * - Normalizes message history cross-provider (stripping Gemini thoughtSignature for OpenAI-compatible targets).
+ * - Parses live Groq/OpenAI rate-limit headers & exact Retry-After durations (no 1h cap).
+ * - Supports optional FreeLLMAPI & Ollama final fallback hops.
+ */
+async function streamViaAiRouter(
+  req: Omit<LLMStreamRequest, 'provider' | 'protocol' | 'baseUrl' | 'apiKey'>,
+  onEvent: (event: LLMStreamEvent) => void,
+  options: DispatchOptions,
+  fetchFn: typeof fetch
+): Promise<void> {
+  const usingExternal = Boolean(options.aiRouter);
+  let workingRouter: AiRouterConfig = options.aiRouter ?? getGlobalAiRouter();
+
+  const commitRouter = (next: AiRouterConfig) => {
+    workingRouter = next;
+    if (usingExternal) {
+      options.onAiRouterChange?.(next);
+    } else {
+      setGlobalAiRouter(next);
+      options.onAiRouterChange?.(next);
+    }
+  };
+
+  const emitRouterFailover = (ev: RouterFailoverEvent) => {
+    if (!usingExternal) emitRouterFailoverEvent(ev);
+    options.onAiRouterFailover?.(ev);
+  };
+
+  const parsedTarget = parseRouterTarget(req.model);
+  const filterProviderId = parsedTarget.filterProviderId;
+  const pinnedModelId = parsedTarget.pinnedModelId;
+
+  const { candidates, refreshed } = selectRouterCandidates(workingRouter, {
+    nowMs: Date.now(),
+    filterProviderId,
+    targetModelId: pinnedModelId,
+    preferTools: Boolean(req.tools && req.tools.length > 0),
+  });
+  if (refreshed !== workingRouter) commitRouter(refreshed);
+
+  const tryLocalFallbacks = async (reasonMsg: string): Promise<boolean> => {
+    const hops: Array<'freellmapi' | 'ollama'> = [];
+    if (workingRouter.autoFallbackToFreeLlm) hops.push('freellmapi');
+    if (workingRouter.autoFallbackToOllama) hops.push('ollama');
+    for (const hopId of hops) {
+      const target = options.allProviders?.find((p) => p.id === hopId && p.enabled);
+      if (!target) continue;
+      const hopMessages = normalizeMessagesForTargetProvider(req.messages, hopId);
+      onEvent({
+        type: 'thinking',
+        delta: `[AI Router Fallback] ${reasonMsg} Trying ${target.label}.\n`,
+      });
+      emitRouterFailover({
+        timestamp: Date.now(),
+        fromEntryId: 'router',
+        fromProviderId: 'router',
+        fromLabel: 'AI Router',
+        toProviderId: hopId,
+        toLabel: target.label,
+        toModel: target.defaultModel || 'auto',
+        reason: `${reasonMsg} → fallback to ${target.label}`,
+      });
+      await dispatchProviderRequest(
+        'stream',
+        target,
+        {
+          req: {
+            ...req,
+            model: target.defaultModel || (hopId === 'freellmapi' ? 'auto' : ''),
+            messages: hopMessages,
+          },
+          onEvent: (ev) => {
+            if (ev.type === 'meta' || ev.type === 'done') {
+              onEvent({
+                ...ev,
+                routedVia: hopId === 'freellmapi' ? 'freellmapi-fallback' : 'ollama-fallback',
+                servedByProvider: hopId,
+                servedByModel: ev.model,
+              });
+            } else {
+              onEvent(ev);
+            }
+          },
+        },
+        { bridge: options.bridge, allProviders: options.allProviders, fetchImpl: fetchFn, signal: options.signal }
+      );
+      return true;
+    }
+    return false;
+  };
+
+  if (candidates.length === 0) {
+    const nowMs = Date.now();
+    const summary = getRouterStatusSummary(workingRouter, {
+      nowMs,
+      filterProviderId,
+      targetModelId: pinnedModelId,
+    });
+    const waitStr =
+      summary.earliestResetMs && summary.earliestResetMs > nowMs
+        ? ` Earliest cooldown ends in ${formatCooldownRemaining(summary.earliestResetMs, nowMs)}.`
+        : '';
+    const scopeLabel = filterProviderId
+      ? pinnedModelId
+        ? ` for ${filterProviderId}:${pinnedModelId}`
+        : ` for ${filterProviderId}`
+      : '';
+    const msg =
+      summary.enabledCount === 0
+        ? `No enabled AI Router routes${scopeLabel}. Add a provider key in Connected Accounts → AI Router.`
+        : `All ${summary.enabledCount} AI Router route${summary.enabledCount === 1 ? ' is' : 's are'} unavailable${scopeLabel} (${summary.summaryPill}).${waitStr}`;
+    if (summary.enabledCount > 0 && (await tryLocalFallbacks(msg))) {
+      return;
+    }
+    emitRouterFailover({
+      timestamp: nowMs,
+      fromEntryId: 'router',
+      fromProviderId: filterProviderId || 'router',
+      fromLabel: filterProviderId ? `AI Router (${filterProviderId})` : 'AI Router',
+      modelId: pinnedModelId,
+      reason: msg,
+      exhaustedAll: true,
+      earliestResetMs: summary.earliestResetMs,
+    });
+    onEvent({
+      type: 'error',
+      status: summary.enabledCount === 0 ? 401 : 429,
+      message: msg,
+      hint: 'Add another free-tier provider key in AI Router, reset cooldowns, or enable FreeLLMAPI/Ollama fallback.',
+    });
+    return;
+  }
+
+  let lastErrorMsg = '';
+  let lastStatus: number | undefined;
+  let lastHint: string | undefined;
+  const freeOnlyLock = isFreeOnlyLockEnabled(workingRouter);
+  const preferTools = Boolean(req.tools && req.tools.length > 0);
+  let blockedByFreeLockCount = 0;
+  let attemptsCount = 0;
+  const MAX_SAME_PROVIDER_MODEL_FAILOVERS = 3;
+  const modelRetriesByProvider = new Map<string, number>();
+  const triedModelsByProvider = new Map<string, Set<string>>();
+  const candidateQueue: Array<{ entry: (typeof candidates)[number]; forcedModel?: string }> =
+    candidates.map((entry) => ({ entry }));
+
+  for (let i = 0; i < candidateQueue.length; i++) {
+    if (options.signal?.aborted) return;
+    const item = candidateQueue[i];
+    const candidate = item.entry;
+    const nextCandidate = candidateQueue[i + 1]?.entry;
+    const preset = getRouterPreset(candidate.providerId);
+    const chosenModel =
+      pinnedModelId ||
+      item.forcedModel ||
+      resolveAutoModelForEntry(candidate, {
+        catalog: workingRouter.providerCatalogs?.[candidate.providerId],
+        healthCache: workingRouter.modelHealthCache,
+        freeOnlyLock,
+        preferTools,
+        nowMs: Date.now(),
+      }) ||
+      preset.defaultModel ||
+      'auto';
+
+    let triedSet = triedModelsByProvider.get(candidate.providerId);
+    if (!triedSet) {
+      triedSet = new Set<string>();
+      triedModelsByProvider.set(candidate.providerId, triedSet);
+    }
+    triedSet.add(chosenModel.toLowerCase());
+    attemptsCount++;
+
+    // Layer 3 fail-closed client guard: NEVER send a billable/unverified/retired request when Free-Only Lock is ON
+    if (freeOnlyLock) {
+      const lockCheck = isModelAllowedUnderFreeLock(candidate.providerId, chosenModel, {
+        catalog: workingRouter.providerCatalogs?.[candidate.providerId],
+        healthCache: workingRouter.modelHealthCache,
+        entry: candidate,
+        allowCuratedFallback: true,
+      });
+      if (!lockCheck.allowed) {
+        blockedByFreeLockCount++;
+        lastErrorMsg = lockCheck.reason || `Model "${chosenModel}" blocked by Free-Only Lock.`;
+        lastStatus = 403;
+        emitRouterFailover({
+          timestamp: Date.now(),
+          fromEntryId: candidate.id,
+          fromProviderId: candidate.providerId,
+          fromLabel: candidate.label,
+          fromModel: chosenModel,
+          toEntryId: nextCandidate?.id,
+          toProviderId: nextCandidate?.providerId,
+          toLabel: nextCandidate?.label,
+          status: 403,
+          blockedByFreeLock: true,
+          reason: `Free-Only Lock blocked ${preset.shortName} / ${chosenModel}.`,
+        });
+        if (nextCandidate) continue;
+        break;
+      }
+    }
+
+    const cleanKey = sanitizeApiKey(candidate.apiKey);
+    const normalizedMessages = normalizeMessagesForTargetProvider(req.messages, candidate.providerId);
+
+    if (candidate.providerId !== 'custom' && !cleanKey) {
+      const emptyErr = `Saved key is empty or unreadable — re-enter key for ${preset.shortName}.`;
+      const emptyCls = classifyRouterError({ providerId: candidate.providerId, status: 401, message: emptyErr });
+      commitRouter(
+        markRouterEntryFailure(workingRouter, candidate.id, emptyCls, emptyErr, 401, {
+          nowMs: Date.now(),
+          modelId: chosenModel,
+          isTestProbe: true,
+        })
+      );
+      lastErrorMsg = emptyErr;
+      lastStatus = 401;
+      if (nextCandidate) continue;
+      break;
+    }
+
+    const attemptStartMs = Date.now();
+    options.onAiRouterAttempt?.({
+      providerId: candidate.providerId,
+      providerLabel: preset.shortName,
+      model: chosenModel,
+      attemptIndex: attemptsCount - 1,
+    });
+    const baseAuthBadge = freeOnlyLock
+      ? `Served Free · ${preset.shortName} / ${chosenModel}`
+      : `Router · ${preset.shortName} / ${chosenModel}`;
+
+    let emittedAnyVisible = false;
+    let attemptError: { status?: number; message: string; retryAfter?: string } | null = null;
+    let rateHeaders: ReturnType<typeof parseRateLimitHeaders>;
+    const bufferedEvents: LLMStreamEvent[] = [];
+
+    const forwardOrBuffer = (ev: LLMStreamEvent) => {
+      if (ev.type === 'text' || ev.type === 'tool_call') emittedAnyVisible = true;
+      if (
+        options.resetOnMidStreamFailover &&
+        (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')
+      ) {
+        bufferedEvents.push(ev);
+      } else {
+        onEvent(ev);
+      }
+    };
+
+    let routedVia: 'proxy' | 'direct' | 'bridge' = 'proxy';
+
+    try {
+      if (candidate.providerId === 'gemini') {
+        routedVia = 'proxy';
+        const res = await fetchFn('/api/llm/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-gemini-api-key': cleanKey },
+          body: JSON.stringify({
+            provider: 'gemini',
+            protocol: 'gemini-interactions',
+            baseUrl: 'https://generativelanguage.googleapis.com',
+            model: chosenModel,
+            systemInstruction: req.systemInstruction,
+            messages: normalizedMessages,
+            tools: req.tools,
+            effort: req.effort,
+            temperature: req.temperature,
+            maxTokens: req.maxTokens,
+          }),
+          signal: options.signal,
+        });
+        rateHeaders = parseRateLimitHeaders(res.headers);
+        if (!res.ok) {
+          const parsedErr = await safeReadJson<{ error?: string }>(res);
+          attemptError = {
+            status: res.status,
+            message: parsedErr.data?.error || parsedErr.parseError || formatHttpStatusMessage(res.status, res.statusText),
+            retryAfter: res.headers?.get?.('retry-after') || undefined,
+          };
+        } else {
+          await readServerSseStream(
+            res,
+            (ev) => {
+              if (ev.type === 'error') {
+                attemptError = { status: ev.status, message: ev.message, retryAfter: ev.retryAfter };
+                return;
+              }
+              if (ev.type === 'meta' || ev.type === 'done') {
+                const elapsed = Math.max(1, Date.now() - attemptStartMs);
+                forwardOrBuffer({
+                  ...ev,
+                  provider: 'router',
+                  authBadge: ev.type === 'done' ? `${baseAuthBadge} · ${elapsed}ms` : baseAuthBadge,
+                  routedVia: `gemini:${chosenModel}`,
+                  servedByProvider: 'gemini',
+                  servedByModel: ev.model || chosenModel,
+                });
+              } else {
+                forwardOrBuffer(ev);
+              }
+            },
+            options.signal
+          );
+        }
+      } else {
+        const oaiBody: Record<string, unknown> = {
+          model: chosenModel,
+          stream: true,
+          ...(typeof req.temperature === 'number' ? { temperature: req.temperature } : {}),
+          ...(typeof req.maxTokens === 'number' ? { max_tokens: req.maxTokens } : {}),
+          messages: serializeOpenAiCompatMessages(normalizedMessages, {
+            systemInstruction: req.systemInstruction,
+            model: chosenModel,
+            providerId: candidate.providerId,
+          }),
+          ...(req.tools?.length && candidate.supportsTools !== false
+            ? {
+                tools: req.tools.map((t) => ({
+                  type: 'function',
+                  function: { name: t.name, description: t.description, parameters: t.parameters },
+                })),
+              }
+            : {}),
+        };
+
+        let res: Response;
+        if (candidate.providerId === 'custom') {
+          const base = resolveRouterBaseUrl('custom', { baseUrl: candidate.baseUrl });
+          const useBridge = isLoopbackUrl(base);
+          routedVia = useBridge ? 'bridge' : 'direct';
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+          res = await performDirectOrBridgeFetch(
+            { id: 'custom', label: candidate.label, enabled: true, protocol: 'openai', baseUrl: base, defaultModel: chosenModel, models: [], transport: routedVia, requiresKey: false },
+            routedVia,
+            `${base}/chat/completions`,
+            { method: 'POST', headers, body: oaiBody },
+            options.bridge,
+            fetchFn,
+            options.signal
+          );
+        } else {
+          routedVia = 'proxy';
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (cleanKey) headers['x-provider-api-key'] = cleanKey;
+          res = await fetchFn('/api/router/proxy', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              providerId: candidate.providerId,
+              accountId: candidate.accountId,
+              path: '/chat/completions',
+              method: 'POST',
+              freeOnlyLock,
+              body: oaiBody,
+            }),
+            signal: options.signal,
+          });
+        }
+
+        rateHeaders = parseRateLimitHeaders(res.headers);
+        if (!res.ok) {
+          const raw = await res.text().catch(() => '');
+          let msg = raw;
+          let blockedByFreeLockProxy = false;
+          try {
+            const parsed = JSON.parse(raw) as {
+              error?: string | { message?: string };
+              message?: string;
+              detail?: string;
+              blockedByFreeLock?: boolean;
+            };
+            blockedByFreeLockProxy = Boolean(parsed.blockedByFreeLock);
+            msg =
+              typeof parsed.error === 'string'
+                ? parsed.error
+                : parsed.error?.message || parsed.detail || parsed.message || raw;
+          } catch {
+            // Keep raw text snippet
+          }
+          attemptError = {
+            status: res.status,
+            message: blockedByFreeLockProxy
+              ? msg
+              : formatHttpStatusMessage(res.status, redactSecrets(msg.slice(0, 300), [cleanKey])),
+            retryAfter: res.headers?.get?.('retry-after') || undefined,
+          };
+          if (blockedByFreeLockProxy) {
+            blockedByFreeLockCount++;
+            emitRouterFailover({
+              timestamp: Date.now(),
+              fromEntryId: candidate.id,
+              fromProviderId: candidate.providerId,
+              fromLabel: candidate.label,
+              fromModel: chosenModel,
+              toEntryId: nextCandidate?.id,
+              toProviderId: nextCandidate?.providerId,
+              toLabel: nextCandidate?.label,
+              status: 403,
+              blockedByFreeLock: true,
+              reason: `Proxy Free-Only Lock blocked ${preset.shortName} / ${chosenModel}.`,
+            });
+            lastErrorMsg = msg;
+            lastStatus = 403;
+            if (nextCandidate) continue;
+            break;
+          }
+        } else {
+          const outcome = await readOpenAiCompatSseStream(
+            res,
+            {
+              providerId: candidate.providerId,
+              model: chosenModel,
+              routedVia: `${candidate.providerId}:${chosenModel}`,
+              authBadge: baseAuthBadge,
+            },
+            req,
+            (ev) => {
+              if (ev.type === 'done') {
+                const elapsed = Math.max(1, Date.now() - attemptStartMs);
+                forwardOrBuffer({
+                  ...ev,
+                  authBadge: `${baseAuthBadge} · ${elapsed}ms`,
+                });
+              } else {
+                forwardOrBuffer(ev);
+              }
+            },
+            options.signal
+          );
+          if (outcome.emittedAnyVisible) emittedAnyVisible = true;
+          if (outcome.error) {
+            attemptError = outcome.error;
+          }
+        }
+      }
+    } catch (e) {
+      if (options.signal?.aborted) return;
+      attemptError = { message: e instanceof Error ? e.message : String(e) };
+    }
+
+    if (options.signal?.aborted) return;
+
+    if (!attemptError) {
+      const latencyMs = Math.max(1, Date.now() - attemptStartMs);
+      for (const ev of bufferedEvents) onEvent(ev);
+      commitRouter(
+        markRouterEntrySuccess(workingRouter, candidate.id, {
+          nowMs: Date.now(),
+          modelId: chosenModel,
+          latencyMs,
+          usedTools: preferTools,
+          rateHeaders,
+          routedVia,
+        })
+      );
+      return;
+    }
+
+    const scrubbed = scrubRouterSecrets(attemptError.message, workingRouter);
+    lastErrorMsg = scrubbed;
+    lastStatus = attemptError.status;
+
+    const classification = classifyRouterError({
+      providerId: candidate.providerId,
+      status: attemptError.status,
+      message: scrubbed,
+      retryAfterHeader: attemptError.retryAfter,
+    });
+    lastHint = classification.hint;
+
+    if (!classification.rotate) {
+      if (options.resetOnMidStreamFailover) {
+        for (const ev of bufferedEvents) {
+          if (ev.type !== 'done') onEvent(ev);
+        }
+      }
+      onEvent({ type: 'error', status: attemptError.status, message: scrubbed, hint: classification.hint });
+      return;
+    }
+
+    commitRouter(
+      markRouterEntryFailure(workingRouter, candidate.id, classification, scrubbed, attemptError.status, {
+        nowMs: Date.now(),
+        modelId: chosenModel,
+        rateHeaders,
+      })
+    );
+
+    if (emittedAnyVisible && !options.resetOnMidStreamFailover) {
+      emitRouterFailover({
+        timestamp: Date.now(),
+        fromEntryId: candidate.id,
+        fromProviderId: candidate.providerId,
+        fromLabel: candidate.label,
+        fromModel: chosenModel,
+        toEntryId: nextCandidate?.id,
+        toProviderId: nextCandidate?.providerId,
+        toLabel: nextCandidate?.label,
+        toModel: nextCandidate?.defaultModel,
+        status: attemptError.status,
+        reason: `${preset.shortName} (${candidate.label}) dropped mid-stream (${classification.label}). Partial output preserved.`,
+      });
+      onEvent({
+        type: 'error',
+        status: attemptError.status,
+        message: `Stream interrupted mid-response on ${preset.shortName} (${classification.label}). Partial output preserved.`,
+        hint: classification.hint,
+      });
+      return;
+    }
+
+    // Transparently roll onto another healthy free model on the SAME provider
+    // when a model/deployment outage hits (even in single-provider pools like router:nvidia).
+    const isModelOutage =
+      !classification.globalBlock &&
+      (classification.kind === 'model_overload' ||
+        classification.kind === 'model_retired' ||
+        classification.kind === 'model_not_found');
+    const prevModelRetries = modelRetriesByProvider.get(candidate.providerId) || 0;
+    if (isModelOutage && !pinnedModelId && prevModelRetries < MAX_SAME_PROVIDER_MODEL_FAILOVERS) {
+      const altModel = resolveAutoModelForEntry(
+        { ...candidate, modelMode: 'auto' },
+        {
+          catalog: workingRouter.providerCatalogs?.[candidate.providerId],
+          healthCache: workingRouter.modelHealthCache,
+          freeOnlyLock,
+          preferTools,
+          nowMs: Date.now(),
+        }
+      );
+      const altAllowed =
+        Boolean(altModel) &&
+        !triedSet.has(altModel.toLowerCase()) &&
+        (!freeOnlyLock ||
+          isModelAllowedUnderFreeLock(candidate.providerId, altModel, {
+            catalog: workingRouter.providerCatalogs?.[candidate.providerId],
+            healthCache: workingRouter.modelHealthCache,
+            entry: candidate,
+            allowCuratedFallback: true,
+          }).allowed);
+      if (altAllowed) {
+        modelRetriesByProvider.set(candidate.providerId, prevModelRetries + 1);
+        const sameProviderNext = !nextCandidate || nextCandidate.providerId === candidate.providerId;
+        if (sameProviderNext) {
+          candidateQueue.splice(i + 1, 0, { entry: candidate, forcedModel: altModel });
+          emitRouterFailover({
+            timestamp: Date.now(),
+            fromEntryId: candidate.id,
+            fromProviderId: candidate.providerId,
+            fromLabel: candidate.label,
+            fromModel: chosenModel,
+            toEntryId: candidate.id,
+            toProviderId: candidate.providerId,
+            toLabel: candidate.label,
+            toModel: altModel,
+            status: attemptError.status,
+            reason: `${preset.shortName} (${chosenModel}) hit ${classification.label} → switched to ${altModel}`,
+          });
+          continue;
+        }
+        candidateQueue.push({ entry: candidate, forcedModel: altModel });
+      }
+    }
+
+    if (nextCandidate) {
+      const nextPreset = getRouterPreset(nextCandidate.providerId);
+      emitRouterFailover({
+        timestamp: Date.now(),
+        fromEntryId: candidate.id,
+        fromProviderId: candidate.providerId,
+        fromLabel: candidate.label,
+        fromModel: chosenModel,
+        toEntryId: nextCandidate.id,
+        toProviderId: nextCandidate.providerId,
+        toLabel: nextCandidate.label,
+        toModel: nextCandidate.defaultModel,
+        status: attemptError.status,
+        reason: `${preset.shortName} hit ${classification.label} → switched to ${nextPreset.shortName} (${nextCandidate.defaultModel})`,
+      });
+      continue;
+    }
+  }
+
+  const nowMs = Date.now();
+  const summary = getRouterStatusSummary(workingRouter, {
+    nowMs,
+    filterProviderId,
+    targetModelId: pinnedModelId,
+  });
+  const waitStr =
+    summary.earliestResetMs && summary.earliestResetMs > nowMs
+      ? ` Earliest cooldown ends in ${formatCooldownRemaining(summary.earliestResetMs, nowMs)}.`
+      : '';
+  const targetSuffix = pinnedModelId ? ` for ${pinnedModelId}` : filterProviderId ? ` for ${filterProviderId}` : '';
+  const n = Math.max(1, attemptsCount);
+  const finalMsg =
+    blockedByFreeLockCount > 0 && blockedByFreeLockCount === n
+      ? `Blocked by Free-Only Lock${targetSuffix}: ${lastErrorMsg.slice(0, 220)}`
+      : n === 1
+      ? `1/1 AI Router route failed${targetSuffix} (last: ${lastErrorMsg.slice(0, 220)}).${waitStr}`
+      : `All ${n} AI Router routes failed${targetSuffix} (last: ${lastErrorMsg.slice(0, 220)}).${waitStr}`;
+
+  if (await tryLocalFallbacks(finalMsg)) {
+    return;
+  }
+
+  const lastAttemptEntry = candidateQueue[candidateQueue.length - 1]?.entry || candidates[candidates.length - 1];
+  emitRouterFailover({
+    timestamp: nowMs,
+    fromEntryId: lastAttemptEntry?.id || 'router',
+    fromProviderId: filterProviderId || lastAttemptEntry?.providerId || 'router',
+    fromLabel: lastAttemptEntry?.label || 'AI Router',
+    modelId: pinnedModelId,
+    status: lastStatus,
+    blockedByFreeLock: blockedByFreeLockCount > 0 && blockedByFreeLockCount === n,
+    reason: finalMsg,
+    exhaustedAll: true,
+    isOverload: lastStatus === 503,
+    earliestResetMs: summary.earliestResetMs,
+  });
+
+  onEvent({
+    type: 'error',
+    status: lastStatus || 429,
+    message: finalMsg,
+    hint: lastHint || 'Add another provider key in AI Router, reset cooldowns, or enable FreeLLMAPI/Ollama fallback.',
+  });
+}

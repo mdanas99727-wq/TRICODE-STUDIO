@@ -1,0 +1,362 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and non-sensitive studio preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "defaultProvider": { "type": "string", "maxLength": 64 },
+        "defaultModel": { "type": "string", "maxLength": 160 },
+        "syncKeysOptIn": { "type": "boolean" },
+        "autoSyncEnabled": { "type": "boolean" },
+        "syncCategoriesJson": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Virtual coding workspace metadata and file manifest (no device-local paths).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "mode": { "type": "string", "enum": ["virtual", "local"] },
+        "fileCount": { "type": "integer" },
+        "version": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Persisted Multi-AI Chat conversation metadata and recent messages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 160 },
+        "systemPrompt": { "type": "string", "maxLength": 8000 },
+        "messagesJson": { "type": "string", "maxLength": 450000 },
+        "version": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "updatedAt"]
+    },
+    "ComparisonRun": {
+      "title": "ComparisonRun",
+      "description": "Side-by-side Compare Arena run and winner preference vote.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "prompt": { "type": "string", "maxLength": 16000 },
+        "winnerModel": { "type": "string", "maxLength": 160 },
+        "winnerProvider": { "type": "string", "maxLength": 64 },
+        "columnsJson": { "type": "string", "maxLength": 450000 },
+        "synthesis": { "type": "string", "maxLength": 32000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "prompt", "updatedAt"]
+    },
+    "PromptTemplate": {
+      "title": "PromptTemplate",
+      "description": "Reusable prompt template with variable chips and version number.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 24000 },
+        "version": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "body", "updatedAt"]
+    },
+    "TerminalSession": {
+      "title": "TerminalSession",
+      "description": "Claude Code Terminal session snapshot metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 160 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 160 },
+        "goal": { "type": "string", "maxLength": 1000 },
+        "entryCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "label", "updatedAt"]
+    },
+    "EncryptedSecret": {
+      "title": "EncryptedSecret",
+      "description": "Envelope-encrypted BYOK credential record (never plaintext).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ciphertext": { "type": "string", "maxLength": 200000 },
+        "iv": { "type": "string", "maxLength": 256 },
+        "wrappedDek": { "type": "string", "maxLength": 1024 },
+        "dekIv": { "type": "string", "maxLength": 256 },
+        "keyVersion": { "type": "integer" },
+        "version": { "type": "integer" },
+        "encryptionMode": { "type": "string", "enum": ["server-envelope-v1", "client-passphrase-v1", "client-legacy-v1"] },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "maskedPreview": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ciphertext", "iv", "updatedAt"]
+    },
+    "DeviceRecord": {
+      "title": "DeviceRecord",
+      "description": "Registered browser/desktop device authorized for account sync.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "browser": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "revokedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "status", "updatedAt"]
+    },
+    "ProviderSetting": {
+      "title": "ProviderSetting",
+      "description": "Non-secret AI routing profile, provider preferences, and model settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "payloadJson": { "type": "string", "maxLength": 200000 },
+        "version": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "payloadJson", "version", "updatedAt"]
+    },
+    "KeyPoolMetadata": {
+      "title": "KeyPoolMetadata",
+      "description": "Non-secret metadata for API key pools (labels, masked preview, active flag, routing order, stats). NEVER contains raw keys.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 120 },
+        "maskedKey": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "priorityOrder": { "type": "integer" },
+        "validationStatus": { "type": "string", "maxLength": 64 },
+        "endpoint": { "type": "string", "maxLength": 300 },
+        "modelsJson": { "type": "string", "maxLength": 16000 },
+        "statsJson": { "type": "string", "maxLength": 8000 },
+        "secretRefId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "provider", "label", "maskedKey", "version", "updatedAt"]
+    },
+    "MemoryRecord": {
+      "title": "MemoryRecord",
+      "description": "Phase 8 redacted user/project/knowledge memory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["user", "project", "session", "task", "knowledge"] },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 240 },
+        "payloadJson": { "type": "string", "maxLength": 120000 },
+        "pinned": { "type": "boolean" },
+        "version": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "scope", "title", "payloadJson", "version", "updatedAt"]
+    },
+    "ExtensionRecord": {
+      "title": "ExtensionRecord",
+      "description": "Eligible synced extension record (skills, agents, commands, hooks, rules, mcp, plugins, marketplaces) stripped of bridge tokens and local secrets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["bundle", "skill", "agent", "command", "hook", "rule", "mcp", "plugin", "marketplace"] },
+        "payloadJson": { "type": "string", "maxLength": 450000 },
+        "version": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "kind", "payloadJson", "version", "updatedAt"]
+    },
+    "TaskHistoryRecord": {
+      "title": "TaskHistoryRecord",
+      "description": "Automatic CLI run history summary (no secrets or raw tokens).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "goal": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "maxLength": 64 },
+        "payloadJson": { "type": "string", "maxLength": 200000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "goal", "status", "updatedAt"]
+    },
+    "SyncStateRecord": {
+      "title": "SyncStateRecord",
+      "description": "Per-category revision tracking and conflict summary metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "revision": { "type": "integer" },
+        "recordCount": { "type": "integer" },
+        "lastDeviceId": { "type": "string", "maxLength": 128 },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "revision", "updatedAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Versioned non-secret cloud backup snapshot metadata for recovery.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 64 },
+        "summaryJson": { "type": "string", "maxLength": 450000 },
+        "recordCount": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "label", "summaryJson", "updatedAt"]
+    },
+    "UniversalProjectRecord": {
+      "title": "UniversalProjectRecord",
+      "description": "Phase 13 account-scoped universal project metadata (device-local binary paths & thumbnails stripped).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "domainId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "integer" },
+        "payloadJson": { "type": "string", "maxLength": 450000 },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "domainId", "version", "payloadJson", "updatedAt"]
+    },
+    "CustomDomainPackRecord": {
+      "title": "CustomDomainPackRecord",
+      "description": "Phase 13 validated user-defined custom domain pack configuration (no executable code).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "payloadJson": { "type": "string", "maxLength": 64000 },
+        "version": { "type": "integer" },
+        "sourceDeviceId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "payloadJson", "version", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and studio preferences."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "User virtual workspaces metadata."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "User Multi-AI chat threads."
+    },
+    "/users/{userId}/comparisons/{comparisonId}": {
+      "schema": { "$ref": "#/entities/ComparisonRun" },
+      "description": "User Compare Arena runs and preference votes."
+    },
+    "/users/{userId}/prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/PromptTemplate" },
+      "description": "User Prompt Library templates."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TerminalSession" },
+      "description": "User Claude Code Terminal session summaries."
+    },
+    "/users/{userId}/secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/EncryptedSecret" },
+      "description": "Envelope-encrypted BYOK credentials."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRecord" },
+      "description": "Registered authorized devices for this account."
+    },
+    "/users/{userId}/providerSettings/{configId}": {
+      "schema": { "$ref": "#/entities/ProviderSetting" },
+      "description": "Non-secret AI routing & provider settings."
+    },
+    "/users/{userId}/keyPools/{poolId}": {
+      "schema": { "$ref": "#/entities/KeyPoolMetadata" },
+      "description": "Non-secret API key pool metadata (never raw keys)."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryRecord" },
+      "description": "Phase 8 unified memory records (secret-redacted)."
+    },
+    "/users/{userId}/extensions/{extId}": {
+      "schema": { "$ref": "#/entities/ExtensionRecord" },
+      "description": "Eligible synced extensions (no bridge tokens or local paths)."
+    },
+    "/users/{userId}/taskHistory/{runId}": {
+      "schema": { "$ref": "#/entities/TaskHistoryRecord" },
+      "description": "Automatic CLI run history summaries."
+    },
+    "/users/{userId}/syncState/{docId}": {
+      "schema": { "$ref": "#/entities/SyncStateRecord" },
+      "description": "Per-category revision tracking."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Versioned non-secret backup snapshots."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/UniversalProjectRecord" },
+      "description": "Phase 13 account-scoped universal projects metadata (no local binary assets)."
+    },
+    "/users/{userId}/domainPacks/{packId}": {
+      "schema": { "$ref": "#/entities/CustomDomainPackRecord" },
+      "description": "Phase 13 validated custom domain pack configurations."
+    }
+  }
+}

@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-ide-canvas: #09090b;
+  --color-ide-panel: #0f1014;
+  --color-ide-surface: #16181f;
+  --color-ide-elevated: #1c1f28;
+  --color-ide-border: rgba(255, 255, 255, 0.07);
+  --color-ide-border-strong: rgba(255, 255, 255, 0.14);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #09090b;
+  color: #f4f4f5;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+.font-mono,
+code,
+pre,
+kbd {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dense developer IDE scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2e2e38 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #2e2e38;
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #424250;
+}
+
+/* Focus visibility for accessibility */
+:focus-visible {
+  outline: 1.5px solid #10b981;
+  outline-offset: 1px;
+}
+
+@keyframes tricode-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.shimmer {
+  background: linear-gradient(90deg, #16181f 25%, #20242e 50%, #16181f 75%);
+  background-size: 200% 100%;
+  animation: tricode-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Terminal markdown styling */
+.ide-prose {
+  font-size: 0.84rem;
+  line-height: 1.58;
+  color: #e4e4e7;
+}
+.ide-prose p {
+  margin: 0.45rem 0;
+}
+.ide-prose h1,
+.ide-prose h2,
+.ide-prose h3,
+.ide-prose h4 {
+  color: #fafafa;
+  font-weight: 600;
+  margin: 0.75rem 0 0.35rem;
+  letter-spacing: -0.01em;
+}
+.ide-prose h1 { font-size: 1.1rem; }
+.ide-prose h2 { font-size: 1rem; }
+.ide-prose h3 { font-size: 0.92rem; }
+.ide-prose ul,
+.ide-prose ol {
+  margin: 0.35rem 0 0.5rem 1.25rem;
+}
+.ide-prose ul { list-style-type: disc; }
+.ide-prose ol { list-style-type: decimal; }
+.ide-prose li { margin: 0.18rem 0; }
+.ide-prose blockquote {
+  margin: 0.5rem 0;
+  padding: 0.35rem 0.75rem;
+  background: #141418;
+  border: 1px solid #26262e;
+  border-radius: 4px;
+  color: #a1a1aa;
+}
+.ide-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6rem 0;
+  font-size: 0.78rem;
+}
+.ide-prose th,
+.ide-prose td {
+  border: 1px solid #26262e;
+  padding: 0.35rem 0.55rem;
+  text-align: left;
+}
+.ide-prose th {
+  background: #141418;
+  color: #fafafa;
+  font-weight: 600;
+}
+.ide-prose a {
+  color: #34d399;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ide-prose :not(pre) > code {
+  background: #18181f;
+  border: 1px solid #272731;
+  border-radius: 3px;
+  padding: 0.08rem 0.32rem;
+  font-size: 0.79rem;
+  color: #a7f3d0;
+}

@@ -1,0 +1,491 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isDeviceNotRevoked(userId, deviceId) {
+      return !exists(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId))
+        || get(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId)).data.status != 'revoked';
+    }
+
+    function isIncomingDeviceAllowed(userId, data) {
+      return !('sourceDeviceId' in data)
+        || (data.sourceDeviceId is string && isValidId(data.sourceDeviceId) && isDeviceNotRevoked(userId, data.sourceDeviceId));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'defaultProvider', 'defaultModel', 'syncKeysOptIn', 'autoSyncEnabled', 'syncCategoriesJson', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && (!('email' in data) || (data.email is string && data.email.size() <= 320))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 160))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && (!('defaultProvider' in data) || (data.defaultProvider is string && data.defaultProvider.size() <= 64))
+        && (!('defaultModel' in data) || (data.defaultModel is string && data.defaultModel.size() <= 160))
+        && (!('syncKeysOptIn' in data) || data.syncKeysOptIn is bool)
+        && (!('autoSyncEnabled' in data) || data.autoSyncEnabled is bool)
+        && (!('syncCategoriesJson' in data) || (data.syncCategoriesJson is string && data.syncCategoriesJson.size() <= 2000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidWorkspace(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'mode', 'fileCount', 'version', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && (!('mode' in data) || data.mode in ['virtual', 'local'])
+        && (!('fileCount' in data) || (data.fileCount is int && data.fileCount >= 0 && data.fileCount <= 10000))
+        && (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 1000000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidChat(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'provider', 'model', 'systemPrompt', 'messagesJson', 'version', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('provider' in data) || (data.provider is string && data.provider.size() <= 64))
+        && (!('model' in data) || (data.model is string && data.model.size() <= 160))
+        && (!('systemPrompt' in data) || (data.systemPrompt is string && data.systemPrompt.size() <= 8000))
+        && (!('messagesJson' in data) || (data.messagesJson is string && data.messagesJson.size() <= 450000))
+        && (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 1000000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidComparison(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'prompt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'prompt', 'winnerModel', 'winnerProvider', 'columnsJson', 'synthesis', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 16000
+        && (!('winnerModel' in data) || (data.winnerModel is string && data.winnerModel.size() <= 160))
+        && (!('winnerProvider' in data) || (data.winnerProvider is string && data.winnerProvider.size() <= 64))
+        && (!('columnsJson' in data) || (data.columnsJson is string && data.columnsJson.size() <= 450000))
+        && (!('synthesis' in data) || (data.synthesis is string && data.synthesis.size() <= 32000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPrompt(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'body', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'category', 'body', 'version', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 24000
+        && (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 10000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSession(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'label', 'provider', 'model', 'goal', 'entryCount', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128))
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && (!('provider' in data) || (data.provider is string && data.provider.size() <= 64))
+        && (!('model' in data) || (data.model is string && data.model.size() <= 160))
+        && (!('goal' in data) || (data.goal is string && data.goal.size() <= 1000))
+        && (!('entryCount' in data) || (data.entryCount is int && data.entryCount >= 0 && data.entryCount <= 100000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSecret(data, userId) {
+      return data.keys().hasAll(['ownerId', 'ciphertext', 'iv', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'ciphertext', 'iv', 'wrappedDek', 'dekIv', 'keyVersion', 'version', 'encryptionMode', 'sourceDeviceId', 'maskedPreview', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 200000
+        && data.iv is string && data.iv.size() >= 1 && data.iv.size() <= 256
+        && (!('wrappedDek' in data) || (data.wrappedDek is string && data.wrappedDek.size() <= 1024))
+        && (!('dekIv' in data) || (data.dekIv is string && data.dekIv.size() <= 256))
+        && (!('keyVersion' in data) || (data.keyVersion is int && data.keyVersion >= 1 && data.keyVersion <= 1000))
+        && (!('version' in data) || (data.version is int && data.version >= 1 && data.version <= 1000000))
+        && (!('encryptionMode' in data) || data.encryptionMode in ['server-envelope-v1', 'client-passphrase-v1', 'client-legacy-v1'])
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && (!('maskedPreview' in data) || (data.maskedPreview is string && data.maskedPreview.size() <= 160))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidDevice(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'platform', 'browser', 'status', 'lastActiveAt', 'createdAt', 'revokedAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('platform' in data) || (data.platform is string && data.platform.size() <= 80))
+        && (!('browser' in data) || (data.browser is string && data.browser.size() <= 80))
+        && data.status in ['active', 'revoked']
+        && (!('lastActiveAt' in data) || (data.lastActiveAt is string && data.lastActiveAt.size() <= 64))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('revokedAt' in data) || (data.revokedAt is string && data.revokedAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProviderSetting(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'payloadJson', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 200000
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidKeyPoolMeta(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'provider', 'label', 'maskedKey', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'provider', 'label', 'maskedKey', 'active', 'priorityOrder', 'validationStatus', 'endpoint', 'modelsJson', 'statsJson', 'secretRefId', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 64
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.maskedKey is string && data.maskedKey.size() <= 64
+        && (!('active' in data) || data.active is bool)
+        && (!('priorityOrder' in data) || (data.priorityOrder is int && data.priorityOrder >= 0 && data.priorityOrder <= 10000))
+        && (!('validationStatus' in data) || (data.validationStatus is string && data.validationStatus.size() <= 64))
+        && (!('endpoint' in data) || (data.endpoint is string && data.endpoint.size() <= 300))
+        && (!('modelsJson' in data) || (data.modelsJson is string && data.modelsJson.size() <= 16000))
+        && (!('statsJson' in data) || (data.statsJson is string && data.statsJson.size() <= 8000))
+        && (!('secretRefId' in data) || (data.secretRefId is string && data.secretRefId.size() <= 128))
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && (!('deletedAt' in data) || (data.deletedAt is string && data.deletedAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidMemoryRecord(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'scope', 'title', 'payloadJson', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'scope', 'workspaceId', 'category', 'title', 'payloadJson', 'pinned', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.scope in ['user', 'project', 'session', 'task', 'knowledge']
+        && (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 64))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 120000
+        && (!('pinned' in data) || data.pinned is bool)
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && (!('deletedAt' in data) || (data.deletedAt is string && data.deletedAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidExtensionRecord(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'kind', 'payloadJson', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'kind', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.kind in ['bundle', 'skill', 'agent', 'command', 'hook', 'rule', 'mcp', 'plugin', 'marketplace']
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 450000
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTaskHistory(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'goal', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'goal', 'status', 'payloadJson', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128))
+        && data.goal is string && data.goal.size() >= 1 && data.goal.size() <= 2000
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 64
+        && (!('payloadJson' in data) || (data.payloadJson is string && data.payloadJson.size() <= 200000))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSyncState(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'revision', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'revision', 'recordCount', 'lastDeviceId', 'lastSyncedAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.revision is int && data.revision >= 0 && data.revision <= 10000000
+        && (!('recordCount' in data) || (data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1000000))
+        && (!('lastDeviceId' in data) || (data.lastDeviceId is string && data.lastDeviceId.size() <= 128))
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidBackup(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'summaryJson', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'category', 'summaryJson', 'recordCount', 'sourceDeviceId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && (!('category' in data) || (data.category is string && data.category.size() <= 64))
+        && data.summaryJson is string && data.summaryJson.size() >= 2 && data.summaryJson.size() <= 450000
+        && (!('recordCount' in data) || (data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1000000))
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProjectRecord(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'domainId', 'version', 'payloadJson', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'domainId', 'version', 'payloadJson', 'sourceDeviceId', 'deletedAt', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.domainId is string && data.domainId.size() >= 1 && data.domainId.size() <= 64
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 450000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && (!('deletedAt' in data) || (data.deletedAt is string && data.deletedAt.size() <= 64))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidDomainPackRecord(data, userId, docId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'payloadJson', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt'])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 64000
+        && data.version is int && data.version >= 1 && data.version <= 1000000
+        && (!('sourceDeviceId' in data) || (data.sourceDeviceId is string && data.sourceDeviceId.size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // Strict PII isolation: only the owner can read/write their own profile and subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isVerifiedOwner(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId) && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'defaultProvider', 'defaultModel', 'syncKeysOptIn', 'autoSyncEnabled', 'syncCategoriesJson', 'updatedAt']);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      match /workspaces/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId) && isValidWorkspace(incoming(), userId, workspaceId);
+        allow update: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId)
+          && isValidWorkspace(incoming(), userId, workspaceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'mode', 'fileCount', 'version', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId);
+      }
+
+      match /chats/{chatId} {
+        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId) && isValidChat(incoming(), userId, chatId);
+        allow update: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId)
+          && isValidChat(incoming(), userId, chatId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'provider', 'model', 'systemPrompt', 'messagesJson', 'version', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId);
+      }
+
+      match /comparisons/{comparisonId} {
+        allow get: if isValidId(userId) && isValidId(comparisonId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId) && isValidComparison(incoming(), userId, comparisonId);
+        allow update: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId)
+          && isValidComparison(incoming(), userId, comparisonId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['prompt', 'winnerModel', 'winnerProvider', 'columnsJson', 'synthesis', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId);
+      }
+
+      match /prompts/{promptId} {
+        allow get: if isValidId(userId) && isValidId(promptId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId) && isValidPrompt(incoming(), userId, promptId);
+        allow update: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId)
+          && isValidPrompt(incoming(), userId, promptId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'body', 'version', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isValidSession(incoming(), userId, sessionId);
+        allow update: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId)
+          && isValidSession(incoming(), userId, sessionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceId', 'label', 'provider', 'model', 'goal', 'entryCount', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+      }
+
+      match /secrets/{secretId} {
+        allow get: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isValidSecret(incoming(), userId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId)
+          && isValidSecret(incoming(), userId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ciphertext', 'iv', 'wrappedDek', 'dekIv', 'keyVersion', 'version', 'encryptionMode', 'sourceDeviceId', 'maskedPreview', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
+      }
+
+      match /devices/{deviceId} {
+        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId) && isValidDevice(incoming(), userId, deviceId);
+        allow update: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId)
+          && isValidDevice(incoming(), userId, deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'platform', 'browser', 'status', 'lastActiveAt', 'revokedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId);
+      }
+
+      match /providerSettings/{configId} {
+        allow get: if isValidId(userId) && isValidId(configId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId) && isValidProviderSetting(incoming(), userId, configId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId)
+          && isValidProviderSetting(incoming(), userId, configId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId);
+      }
+
+      match /keyPools/{poolId} {
+        allow get: if isValidId(userId) && isValidId(poolId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId) && isValidKeyPoolMeta(incoming(), userId, poolId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId)
+          && isValidKeyPoolMeta(incoming(), userId, poolId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'label', 'maskedKey', 'active', 'priorityOrder', 'validationStatus', 'endpoint', 'modelsJson', 'statsJson', 'secretRefId', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId);
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId) && isValidMemoryRecord(incoming(), userId, memoryId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId)
+          && isValidMemoryRecord(incoming(), userId, memoryId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['scope', 'workspaceId', 'category', 'title', 'payloadJson', 'pinned', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId);
+      }
+
+      match /extensions/{extId} {
+        allow get: if isValidId(userId) && isValidId(extId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId) && isValidExtensionRecord(incoming(), userId, extId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId)
+          && isValidExtensionRecord(incoming(), userId, extId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId);
+      }
+
+      match /taskHistory/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId) && isValidTaskHistory(incoming(), userId, runId);
+        allow update: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId)
+          && isValidTaskHistory(incoming(), userId, runId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceId', 'goal', 'status', 'payloadJson', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId);
+      }
+
+      match /syncState/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId) && isValidSyncState(incoming(), userId, docId);
+        allow update: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId)
+          && isValidSyncState(incoming(), userId, docId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'recordCount', 'lastDeviceId', 'lastSyncedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId);
+      }
+
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId) && isValidBackup(incoming(), userId, backupId);
+        allow update: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId)
+          && isValidBackup(incoming(), userId, backupId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'category', 'summaryJson', 'recordCount', 'sourceDeviceId', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId) && isValidProjectRecord(incoming(), userId, projectId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId)
+          && isValidProjectRecord(incoming(), userId, projectId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'domainId', 'version', 'payloadJson', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId);
+      }
+
+      match /domainPacks/{packId} {
+        allow get: if isValidId(userId) && isValidId(packId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId) && isValidDomainPackRecord(incoming(), userId, packId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId)
+          && isValidDomainPackRecord(incoming(), userId, packId)
+          && isIncomingDeviceAllowed(userId, incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}
