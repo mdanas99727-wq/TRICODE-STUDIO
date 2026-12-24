@@ -399,7 +399,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
               modelId={entry.modelId}
               onClearCooldown={() => {
                 onChangePool(clearSharedModelOverload(pool, entry.modelId));
-                onToast?.(`Cleared overload pause for ${entry.modelId}.`, 'info');
+                onToast?.(`Cleared overload pause for ${entry.modelId} (no test request was sent).`, 'info');
               }}
             />
           ))}

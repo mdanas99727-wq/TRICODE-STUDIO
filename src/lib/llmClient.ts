@@ -1485,9 +1485,8 @@ async function streamGeminiWithPoolFailover(
         for (const ev of bufferedEvents) {
           onEvent(ev);
         }
-        commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId), {
-          allowClearSharedOverload: true,
-        });
+        // Ordinary stream success must NOT erase a newer shared model cooldown recorded by a concurrent request.
+        commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId));
         return;
       }
 
@@ -1535,14 +1534,19 @@ async function streamGeminiWithPoolFailover(
         return;
       }
 
-      // Explicit Google model-capacity overload (503 high demand):
+      // Explicit Google HTTP 503 model-capacity overload (high demand):
       // Pause ONLY this model across the pool immediately, keep EVERY API key enabled & healthy,
       // and DO NOT rotate through additional keys.
-      if (classification.kind === 'model_overload' && classification.sharedModelScope && modelId) {
+      if (
+        classification.kind === 'model_overload' &&
+        classification.sharedModelScope &&
+        attemptError.status === 503 &&
+        modelId
+      ) {
         const nowMs = Date.now();
         const nextPool = recordSharedModelOverload(workingPool, {
           modelId,
-          status: attemptError.status ?? 503,
+          status: 503,
           message: scrubbedMsg,
           retryAfterHeader: attemptError.retryAfter || attemptError.diagnostic?.retryDelay,
           nowMs,

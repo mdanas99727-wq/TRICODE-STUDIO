@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, RotateCcw, X } from 'lucide-react';
 import { GeminiKeyPoolConfig } from '../shared/types';
 import {
   clearSharedModelOverload,
@@ -9,6 +9,45 @@ import {
   getEarliestModelCooldown,
 } from '../lib/geminiKeyPool';
 import { getGlobalGeminiPool, setGlobalGeminiPool } from '../lib/geminiPoolStore';
+
+export interface OverloadBannerActionMeta {
+  mode: 'retry' | 'clear_pause';
+  label: string;
+  disabled: boolean;
+  title: string;
+}
+
+/**
+ * Pure metadata helper ensuring the banner button honestly describes its real action:
+ * - "Retry ..." only when a real request retry callback is wired (e.g. Terminal).
+ * - "Clear pause" when the action only clears the shared overload pause (e.g. Settings).
+ */
+export function getOverloadBannerActionMeta(params: {
+  hasManualRetry: boolean;
+  isCooling: boolean;
+  displayName: string;
+  cooldownUntil: number;
+  nowMs: number;
+}): OverloadBannerActionMeta {
+  if (params.hasManualRetry) {
+    return {
+      mode: 'retry',
+      label: params.isCooling
+        ? `Retry in ${formatCooldownRemaining(params.cooldownUntil, params.nowMs)}`
+        : `Retry ${params.displayName}`,
+      disabled: params.isCooling,
+      title: params.isCooling
+        ? 'Automatic retries are paused until the cooldown expires.'
+        : `Retry your previous prompt on ${params.displayName}.`,
+    };
+  }
+  return {
+    mode: 'clear_pause',
+    label: 'Clear pause',
+    disabled: false,
+    title: 'Clear this shared model pause without sending a test request to Gemini.',
+  };
+}
 
 interface GeminiModelOverloadBannerProps {
   pool: GeminiKeyPoolConfig;
@@ -49,15 +88,26 @@ export const GeminiModelOverloadBanner: React.FC<GeminiModelOverloadBannerProps>
   const st = getEarliestModelCooldown(pool, modelId, nowMs);
   const healthyCount = st.healthyKeyCount ?? pool.keys.filter((k) => k.enabled && k.health !== 'invalid' && k.health !== 'needs_verification').length;
   const displayName = formatModelDisplayName(entry.modelId || modelId);
+  const hasManualRetry = Boolean(onManualRetry);
   const bannerMessage = isCooling
     ? formatSharedOverloadBannerMessage({
         modelId: entry.modelId || modelId,
         healthyKeyCount: healthyCount,
         cooldownUntil: entry.cooldownUntil,
       })
-    : `${displayName} cooldown ended. Your ${healthyCount} API ${healthyCount === 1 ? 'key remains' : 'keys remain'} available for manual retry.`;
+    : hasManualRetry
+    ? `${displayName} cooldown ended. Your ${healthyCount} API ${healthyCount === 1 ? 'key remains' : 'keys remain'} available for manual retry.`
+    : `${displayName} cooldown ended. Your ${healthyCount} API ${healthyCount === 1 ? 'key remains' : 'keys remain'} available. Clear this pause or send a prompt in the terminal.`;
 
-  const handleManualRetry = () => {
+  const actionMeta = getOverloadBannerActionMeta({
+    hasManualRetry,
+    isCooling,
+    displayName,
+    cooldownUntil: entry.cooldownUntil,
+    nowMs,
+  });
+
+  const handleAction = () => {
     if (onClearCooldown) {
       onClearCooldown();
     } else {
@@ -100,12 +150,13 @@ export const GeminiModelOverloadBanner: React.FC<GeminiModelOverloadBannerProps>
 
         <button
           type="button"
-          onClick={handleManualRetry}
-          disabled={isCooling}
+          onClick={handleAction}
+          disabled={actionMeta.disabled}
+          title={actionMeta.title}
           className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-medium text-amber-100 transition hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <RotateCcw className="h-3 w-3" />
-          {isCooling ? `Retry in ${formatCooldownRemaining(entry.cooldownUntil, nowMs)}` : `Retry ${displayName}`}
+          {actionMeta.mode === 'retry' ? <RotateCcw className="h-3 w-3" /> : <X className="h-3 w-3" />}
+          {actionMeta.label}
         </button>
       </div>
     </div>

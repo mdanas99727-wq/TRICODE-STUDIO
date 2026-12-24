@@ -427,7 +427,8 @@ export function classifyGeminiKeyError(params: {
   }
 
   // 503 explicit model overload / high demand (shared across pool for this modelId only; preserves all keys!)
-  if (isExplicitModelOverloadMessage(msg)) {
+  // Strictly requires HTTP 503 so generic 500/504 errors containing "high demand" never create a shared cooldown.
+  if (status === 503 && isExplicitModelOverloadMessage(msg)) {
     const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
     const failCount = Math.max(0, params.priorFailCount || 0);
     const expBackoff = Math.min(
@@ -883,7 +884,8 @@ export function markKeySuccess(
   keyId: string,
   nowMs = Date.now(),
   advanceRoundRobin = true,
-  modelId?: string
+  modelId?: string,
+  options?: { clearSharedOverload?: boolean }
 ): GeminiKeyPoolConfig {
   const today = getPacificDayKey(nowMs);
   const normModel = modelId ? normalizeModelKey(modelId) : undefined;
@@ -913,9 +915,12 @@ export function markKeySuccess(
     (k) => k.enabled && k.health !== 'invalid' && k.health !== 'needs_verification'
   );
   const usedEligibleIdx = orderedEligible.findIndex((k) => k.id === keyId);
-  const cleared = modelId ? clearSharedModelOverload(pool, modelId) : pool;
+  // Preserve sharedModelOverloads on ordinary success so an older in-flight request completing
+  // cannot erase a newer shared cooldown recorded by a concurrent sibling request.
+  const basePool =
+    options?.clearSharedOverload && modelId ? clearSharedModelOverload(pool, modelId) : pool;
   return {
-    ...cleared,
+    ...basePool,
     keys,
     activeKeyId: keyId,
     lastRoundRobinIndex:
@@ -934,12 +939,12 @@ export function markKeyFailure(
   nowMs = Date.now(),
   modelId?: string
 ): GeminiKeyPoolConfig {
-  // Explicit Google model-capacity overload applies at the MODEL level across the whole pool.
+  // Explicit Google HTTP 503 model-capacity overload applies at the MODEL level across the whole pool.
   // Never disable, poison, cool down, or increment failCount on any individual API key.
-  if (classification.kind === 'model_overload' && classification.sharedModelScope && modelId) {
+  if (classification.kind === 'model_overload' && classification.sharedModelScope && status === 503 && modelId) {
     return recordSharedModelOverload(pool, {
       modelId,
-      status: status ?? 503,
+      status: 503,
       message: rawError,
       retryAfterHeader:
         classification.retryDelayMs !== undefined
