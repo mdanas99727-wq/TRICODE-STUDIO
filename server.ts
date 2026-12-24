@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -41,34 +42,38 @@ import { createVaultRouter } from './server/vaultRoutes.js';
 import { createIntegrationsRouter } from './server/integrationsRoutes.js';
 import { createLocalAiRouter } from './server/localAiRoutes.js';
 import { createDesktopRouter } from './server/desktopRoutes.js';
+import {
+  isSelfHostedEnabled,
+  parseTrustProxySetting,
+  requireAdminCaller,
+  resolveFreeLlmApiEnv,
+} from './server/security/adminAuth.js';
+import {
+  assertServerKeyDestination,
+  secureOutboundFetch,
+} from './server/security/outboundFetch.js';
+import {
+  buildProductionCspHeader,
+  generateCspNonce,
+  injectScriptNonceIntoHtml,
+} from './server/security/csp.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+app.set('trust proxy', parseTrustProxySetting());
 
-// Production HTTP security headers (compatible with Firebase Auth, Google Fonts, AI Studio iframe, and local bridge)
+// Production HTTP security headers with per-request cryptographic CSP nonce (NO 'unsafe-inline' in script-src)
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (process.env.NODE_ENV === 'production') {
-    res.setHeader(
-      'Content-Security-Policy',
-      [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https:",
-        "connect-src 'self' https: wss: http://127.0.0.1:* http://localhost:*",
-        "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://*.web.app",
-        "object-src 'none'",
-        "base-uri 'self'",
-      ].join('; ')
-    );
+    const nonce = generateCspNonce();
+    res.locals.cspNonce = nonce;
+    res.setHeader('Content-Security-Policy', buildProductionCspHeader(nonce));
   }
   next();
 });
@@ -119,38 +124,41 @@ app.use('/api/llm/test', createRateLimiter(60, 60_000), lightJson);
 app.use('/api/github/import', createRateLimiter(20, 60_000), lightJson);
 app.use('/api/webfetch', createRateLimiter(30, 60_000), lightJson);
 app.use('/api/mcp/inspect', createRateLimiter(30, 60_000), lightJson);
+app.use('/api/mcp/call', createRateLimiter(30, 60_000), lightJson);
 app.use('/api/vault', createRateLimiter(60, 60_000), lightJson, createVaultRouter());
 app.use('/api/integrations', createRateLimiter(45, 60_000), lightJson, createIntegrationsRouter());
 app.use('/api/local-ai', createRateLimiter(60, 60_000), lightJson, createLocalAiRouter());
 app.use('/api/desktop', createRateLimiter(60, 60_000), lightJson, createDesktopRouter());
 app.use(lightJson);
 
-// Health & server-configured provider availability (booleans only, never keys!)
+// Health & server-configured provider availability (booleans only, never keys or private internal URLs!)
 // Gemini NEVER uses a shared server/owner API key — every visitor brings their own Free Tier key.
 app.get('/api/health', (_req: Request, res: Response) => {
   const anthropicReady = Boolean(process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY.trim());
   const openaiReady = Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim());
-  const freellmapiReady = Boolean(process.env.FREELMMAPI_API_KEY && process.env.FREELMMAPI_API_KEY.trim());
+  const freeEnv = resolveFreeLlmApiEnv();
+  const freellmapiReady = Boolean(freeEnv.apiKey);
 
   res.json({
     ok: true,
+    selfHosted: isSelfHostedEnabled(),
     providers: {
       gemini: { configured: false, byokRequired: true, models: DEFAULT_GEMINI_MODELS },
       claude: {
         configured: anthropicReady,
-        baseUrl: process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com',
+        baseUrl: 'https://api.anthropic.com',
       },
       openai: {
         configured: openaiReady,
-        baseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+        baseUrl: 'https://api.openai.com/v1',
       },
       freellmapi: {
         configured: freellmapiReady,
-        baseUrl: process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:31415',
+        baseUrl: 'http://127.0.0.1:31415',
       },
       ollama: {
         configured: false,
-        baseUrl: process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1',
+        baseUrl: 'http://127.0.0.1:11434/v1',
       },
     },
   });
@@ -172,6 +180,46 @@ app.post('/api/llm/stream', async (req: Request, res: Response) => {
       error: GEMINI_BYOK_REQUIRED_MESSAGE,
     });
     return;
+  }
+
+  // Determine if this request would consume a server-managed env key (no caller BYOK key)
+  const callerApiKey = sanitizeApiKey(body.apiKey || '');
+  const freeEnv = resolveFreeLlmApiEnv();
+  const serverEnvKeyForProvider =
+    body.provider === 'freellmapi'
+      ? freeEnv.apiKey
+      : body.provider === 'claude'
+      ? sanitizeApiKey(process.env.ANTHROPIC_API_KEY || '')
+      : body.provider === 'openai'
+      ? sanitizeApiKey(process.env.OPENAI_API_KEY || '')
+      : '';
+  const needsServerEnvKey = !isGeminiReq && !callerApiKey && Boolean(serverEnvKeyForProvider);
+
+  let allowServerEnvKey = false;
+  if (needsServerEnvKey) {
+    const admin = await requireAdminCaller(req, res, {
+      featureLabel: `server-managed ${body.provider} API key`,
+    });
+    if (!admin) return;
+    const targetBase = normalizeProviderUrl(
+      body.baseUrl ||
+        (body.provider === 'freellmapi'
+          ? freeEnv.baseUrl || 'http://127.0.0.1:31415/v1'
+          : body.provider === 'claude'
+          ? process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com'
+          : process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'),
+      body.protocol === 'anthropic' ? 'anthropic' : 'openai',
+      body.provider
+    );
+    try {
+      assertServerKeyDestination(body.provider, targetBase);
+    } catch (destErr) {
+      res.status(403).json({
+        error: redactErrorMessage(destErr instanceof Error ? destErr.message : 'Unapproved destination for server API key.'),
+      });
+      return;
+    }
+    allowServerEnvKey = true;
   }
 
   // Build request strictly scoped to this caller's key (never read/log/echo shared owner key)
@@ -198,7 +246,10 @@ app.post('/api/llm/stream', async (req: Request, res: Response) => {
   };
 
   try {
-    await routeLLMStream(effectiveReq, emit, abortController.signal);
+    await routeLLMStream(effectiveReq, emit, abortController.signal, {
+      allowServerEnvKey,
+      allowLocal: isSelfHostedEnabled(),
+    });
   } catch (err) {
     const eObj = err as { status?: number; hint?: string; retryAfter?: string };
     const message = err instanceof Error ? err.message : String(err);
@@ -247,10 +298,11 @@ app.post('/api/llm/models', async (req: Request, res: Response) => {
     return;
   }
 
+  const freeEnv = resolveFreeLlmApiEnv();
   const rawBase =
     baseUrl ||
     (provider === 'freellmapi'
-      ? 'http://127.0.0.1:31415'
+      ? freeEnv.baseUrl || 'http://127.0.0.1:31415'
       : provider === 'ollama'
       ? 'http://127.0.0.1:11434/v1'
       : provider === 'claude'
@@ -258,24 +310,42 @@ app.post('/api/llm/models', async (req: Request, res: Response) => {
       : 'https://api.openai.com/v1');
 
   const normalized = normalizeProviderUrl(rawBase, 'openai', provider as 'openai' | 'claude' | 'freellmapi' | 'ollama');
+  const allowLocal = isSelfHostedEnabled();
   try {
-    validateEndpointUrl(normalized, { allowLocal: true });
+    validateEndpointUrl(normalized, { allowLocal });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid URL' });
+    res.status(400).json({ error: redactErrorMessage(err instanceof Error ? err.message : 'Invalid URL') });
     return;
   }
 
-  const effectiveKey = sanitizeApiKey(
-    apiKey ||
-      (provider === 'freellmapi'
-        ? process.env.FREELMMAPI_API_KEY
-        : provider === 'claude'
-        ? process.env.ANTHROPIC_API_KEY
-        : provider === 'openai'
-        ? process.env.OPENAI_API_KEY
-        : '') ||
-      ''
+  const callerKey = sanitizeApiKey(apiKey || '');
+  const envKeyForProvider = sanitizeApiKey(
+    (provider === 'freellmapi'
+      ? freeEnv.apiKey
+      : provider === 'claude'
+      ? process.env.ANTHROPIC_API_KEY
+      : provider === 'openai'
+      ? process.env.OPENAI_API_KEY
+      : '') || ''
   );
+
+  let effectiveKey = callerKey;
+  if (!callerKey && envKeyForProvider) {
+    // Only authorized admins may use server-managed API keys, and ONLY to pinned trusted origins.
+    const admin = await requireAdminCaller(req, res, {
+      featureLabel: `server-managed ${provider} API key`,
+    });
+    if (!admin) return;
+    try {
+      assertServerKeyDestination(String(provider || ''), normalized);
+    } catch (destErr) {
+      res.status(403).json({
+        error: redactErrorMessage(destErr instanceof Error ? destErr.message : 'Unapproved destination for server API key.'),
+      });
+      return;
+    }
+    effectiveKey = envKeyForProvider;
+  }
 
   const headers = buildAuthHeaders(
     (provider as 'openai' | 'claude' | 'freellmapi' | 'ollama') || 'openai',
@@ -287,11 +357,19 @@ app.post('/api/llm/models', async (req: Request, res: Response) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const upstream = await fetch(`${normalized}/models`, {
-      method: 'GET',
-      headers,
-      signal: controller.signal,
-    });
+    const upstream = await secureOutboundFetch(
+      `${normalized}/models`,
+      {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      },
+      {
+        allowLocal,
+        allowRedirects: false,
+        hasCredentials: Boolean(effectiveKey),
+      }
+    );
 
     if (!upstream.ok) {
       const txt = await upstream.text().catch(() => '');
@@ -365,10 +443,11 @@ app.post('/api/llm/test', async (req: Request, res: Response) => {
     'openai',
     provider as 'openai' | 'claude' | 'freellmapi' | 'ollama'
   );
+  const allowLocal = isSelfHostedEnabled();
   try {
-    validateEndpointUrl(normalized, { allowLocal: true });
+    validateEndpointUrl(normalized, { allowLocal });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Invalid URL' });
+    res.status(400).json({ ok: false, error: redactErrorMessage(err instanceof Error ? err.message : 'Invalid URL') });
     return;
   }
 
@@ -383,11 +462,19 @@ app.post('/api/llm/test', async (req: Request, res: Response) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
   try {
-    const upstream = await fetch(`${normalized}/models`, {
-      method: 'GET',
-      headers,
-      signal: controller.signal,
-    });
+    const upstream = await secureOutboundFetch(
+      `${normalized}/models`,
+      {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      },
+      {
+        allowLocal,
+        allowRedirects: false,
+        hasCredentials: Boolean(effectiveKey),
+      }
+    );
     const latencyMs = Date.now() - start;
 
     if (!upstream.ok) {
@@ -507,13 +594,21 @@ app.post('/api/router/proxy', async (req: Request, res: Response) => {
   });
 
   try {
-    const upstream = await fetch(validated.url, {
-      method: validated.method,
-      headers,
-      body: validated.method === 'POST' ? JSON.stringify(input.body ?? {}) : undefined,
-      redirect: 'manual',
-      signal: abortController.signal,
-    });
+    const upstream = await secureOutboundFetch(
+      validated.url,
+      {
+        method: validated.method,
+        headers,
+        body: validated.method === 'POST' ? JSON.stringify(input.body ?? {}) : undefined,
+        signal: abortController.signal,
+      },
+      {
+        allowLocal: false,
+        allowRedirects: false,
+        returnRedirectResponse: true,
+        hasCredentials: Boolean(singleKey),
+      }
+    );
 
     if (upstream.status >= 300 && upstream.status < 400) {
       res.status(502).json({
@@ -621,12 +716,20 @@ app.post('/api/github/import', async (req: Request, res: Response) => {
   }
   const owner = match[1];
   const repo = match[2];
+  if (owner === '.' || owner === '..' || owner.includes('..') || repo === '.' || repo === '..' || repo.includes('..')) {
+    res.status(400).json({ error: 'Invalid GitHub owner or repository name.' });
+    return;
+  }
 
   try {
-    const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TriCode-Studio' },
-      signal: AbortSignal.timeout(10000),
-    });
+    const repoRes = await secureOutboundFetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TriCode-Studio' },
+        signal: AbortSignal.timeout(10000),
+      },
+      { allowLocal: false, allowRedirects: true, maxRedirects: 3 }
+    );
     if (!repoRes.ok) {
       res.status(repoRes.status).json({ error: `GitHub API returned HTTP ${repoRes.status}. Ensure the repository is public.` });
       return;
@@ -635,12 +738,13 @@ app.post('/api/github/import', async (req: Request, res: Response) => {
     const repoMeta = repoParsed.data || {};
     const branch = repoMeta.default_branch || 'main';
 
-    const treeRes = await fetch(
+    const treeRes = await secureOutboundFetch(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
       {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'TriCode-Studio' },
         signal: AbortSignal.timeout(10000),
-      }
+      },
+      { allowLocal: false, allowRedirects: true, maxRedirects: 3 }
     );
     if (!treeRes.ok) {
       res.status(treeRes.status).json({ error: 'Could not read repository file tree.' });
@@ -673,9 +777,10 @@ app.post('/api/github/import', async (req: Request, res: Response) => {
     await Promise.all(
       candidates.map(async (item) => {
         const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
-        const rawRes = await fetch(
+        const rawRes = await secureOutboundFetch(
           `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`,
-          { headers: { 'User-Agent': 'TriCode-Studio' }, signal: AbortSignal.timeout(8000) }
+          { headers: { 'User-Agent': 'TriCode-Studio' }, signal: AbortSignal.timeout(8000) },
+          { allowLocal: false, allowRedirects: true, maxRedirects: 3 }
         );
         if (rawRes.ok) {
           files[item.path] = await rawRes.text();
@@ -733,14 +838,22 @@ app.post('/api/mcp/inspect', async (req: Request, res: Response) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const parsed = validateEndpointUrl(rawUrl, { allowLocal: true });
-    const upstream = await fetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
-      signal: controller.signal,
-      redirect: 'manual',
-    });
+    const allowLocal = isSelfHostedEnabled();
+    const parsed = validateEndpointUrl(rawUrl, { allowLocal });
+    const upstream = await secureOutboundFetch(
+      parsed.toString(),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        signal: controller.signal,
+      },
+      {
+        allowLocal,
+        allowRedirects: false,
+        returnRedirectResponse: true,
+      }
+    );
     if (!upstream.ok) {
       res.status(200).json({
         ok: false,
@@ -793,18 +906,25 @@ app.post('/api/mcp/call', async (req: Request, res: Response) => {
       Accept: 'application/json, text/event-stream',
     };
     if (body.sessionId) headers['mcp-session-id'] = String(body.sessionId);
-    const upstream = await fetch(parsed.toString(), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: Math.floor(Math.random() * 1e6) + 1,
-        method: 'tools/call',
-        params: { name: toolName, arguments: body.args && typeof body.args === 'object' ? body.args : {} },
-      }),
-      signal: controller.signal,
-      redirect: 'manual',
-    });
+    const upstream = await secureOutboundFetch(
+      parsed.toString(),
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: Math.floor(Math.random() * 1e6) + 1,
+          method: 'tools/call',
+          params: { name: toolName, arguments: body.args && typeof body.args === 'object' ? body.args : {} },
+        }),
+        signal: controller.signal,
+      },
+      {
+        allowLocal: false,
+        allowRedirects: false,
+        returnRedirectResponse: true,
+      }
+    );
     if (!upstream.ok) {
       res.status(200).json({ ok: false, isError: true, error: `MCP endpoint responded with HTTP ${upstream.status}` });
       return;
@@ -857,9 +977,14 @@ async function start() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, '../dist');
-    app.use(express.static(distPath));
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    const rawIndexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+    // Serve static assets without auto-serving index.html so every HTML response receives a fresh CSP nonce
+    app.use(express.static(distPath, { index: false }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      const nonce = typeof res.locals.cspNonce === 'string' ? res.locals.cspNonce : '';
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(nonce ? injectScriptNonceIntoHtml(rawIndexHtml, nonce) : rawIndexHtml);
     });
   }
 

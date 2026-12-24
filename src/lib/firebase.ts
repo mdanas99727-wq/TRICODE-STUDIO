@@ -22,10 +22,15 @@ import {
   limit,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { registerAuthTokenGetter } from './authHeaderProvider';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+registerAuthTokenGetter(async () => {
+  if (!auth.currentUser) return null;
+  return auth.currentUser.getIdToken();
+});
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

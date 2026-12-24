@@ -31,6 +31,8 @@ import type {
   LocalRuntimeProbeResult,
 } from '../src/lib/localAi/types.js';
 import { redactErrorMessage } from './providers/utils.js';
+import { getLocalDestinationAllowlist, isSelfHostedEnabled } from './security/adminAuth.js';
+import { isUrlInLocalAllowlist, secureOutboundFetch } from './security/outboundFetch.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -124,13 +126,15 @@ export async function probeLocalRuntime(params: {
     };
   }
   const base = check.normalized.replace(/\/v1$/, '');
-  const f = params.fetchImpl || fetch;
+  const f = params.fetchImpl;
+  const allowLocal = params.fetchImpl ? true : isSelfHostedEnabled();
+  const allowPrivateLan = Boolean(params.allowAuthorizedLan && isSelfHostedEnabled());
 
   if (params.runtime === 'magpie') {
     const hello = await probeMagpieHello(base, {
       gatewayToken: params.gatewayToken,
-      allowAuthorizedLan: params.allowAuthorizedLan,
-      fetchImpl: f,
+      allowAuthorizedLan: allowPrivateLan,
+      fetchImpl: f || fetch,
     });
     if (!hello.ok) {
       return {
@@ -146,8 +150,8 @@ export async function probeLocalRuntime(params: {
     }
     const disc = await discoverMagpieModels(base, {
       gatewayToken: params.gatewayToken,
-      allowAuthorizedLan: params.allowAuthorizedLan,
-      fetchImpl: f,
+      allowAuthorizedLan: allowPrivateLan,
+      fetchImpl: f || fetch,
     });
     return {
       ok: true,
@@ -174,7 +178,17 @@ export async function probeLocalRuntime(params: {
     if (params.gatewayToken?.trim()) headers.Authorization = `Bearer ${params.gatewayToken.trim()}`;
 
     if (params.runtime === 'ollama') {
-      const res = await f(`${base}/api/tags`, { method: 'GET', headers, signal: controller.signal });
+      const res = await secureOutboundFetch(
+        `${base}/api/tags`,
+        { method: 'GET', headers, signal: controller.signal },
+        {
+          allowLocal,
+          allowPrivateLan,
+          allowRedirects: false,
+          hasCredentials: Boolean(params.gatewayToken?.trim()),
+          fetchImpl: f,
+        }
+      );
       if (!res.ok) {
         return {
           ok: false,
@@ -209,7 +223,17 @@ export async function probeLocalRuntime(params: {
     }
 
     // LM Studio / llama.cpp / FreeLLMAPI / generic OpenAI-compatible local gateway
-    const res = await f(`${base}/v1/models`, { method: 'GET', headers, signal: controller.signal });
+    const res = await secureOutboundFetch(
+      `${base}/v1/models`,
+      { method: 'GET', headers, signal: controller.signal },
+      {
+        allowLocal,
+        allowPrivateLan,
+        allowRedirects: false,
+        hasCredentials: Boolean(params.gatewayToken?.trim()),
+        fetchImpl: f,
+      }
+    );
     if (!res.ok) {
       return {
         ok: false,
@@ -289,10 +313,25 @@ export function createLocalAiRouter(): Router {
         ? req.headers['x-gateway-token'].trim()
         : undefined;
     const baseUrl = String(body.baseUrl || MAGPIE_DEFAULT_LOCAL_URL).trim();
+    const allowlist = getLocalDestinationAllowlist();
+    let isAllowlisted = false;
+    try {
+      isAllowlisted = isUrlInLocalAllowlist(new URL(baseUrl), allowlist);
+    } catch {
+      isAllowlisted = false;
+    }
+    const effectiveAllowLan = Boolean(body.allowAuthorizedLan && (isSelfHostedEnabled() || isAllowlisted));
+    if (body.allowAuthorizedLan && !effectiveAllowLan) {
+      res.status(403).json({
+        ok: false,
+        error: 'Private LAN probing is disabled unless SELF_HOSTED=true or the destination is in LOCAL_DESTINATION_ALLOWLIST.',
+      });
+      return;
+    }
 
     const hello = await probeMagpieHello(baseUrl, {
       gatewayToken: token,
-      allowAuthorizedLan: Boolean(body.allowAuthorizedLan),
+      allowAuthorizedLan: effectiveAllowLan,
     });
     if (!hello.ok || !body.discover) {
       res.json({ ok: hello.ok, hello });
@@ -302,12 +341,12 @@ export function createLocalAiRouter(): Router {
     const [discovery, quotas] = await Promise.all([
       discoverMagpieModels(hello.endpoint, {
         gatewayToken: token,
-        allowAuthorizedLan: Boolean(body.allowAuthorizedLan),
+        allowAuthorizedLan: effectiveAllowLan,
       }),
       body.includeQuotas
         ? fetchMagpieQuotas(hello.endpoint, {
             gatewayToken: token,
-            allowAuthorizedLan: Boolean(body.allowAuthorizedLan),
+            allowAuthorizedLan: effectiveAllowLan,
           })
         : Promise.resolve(undefined),
     ]);
@@ -326,6 +365,21 @@ export function createLocalAiRouter(): Router {
       res.status(400).json({ ok: false, error: 'Unsupported local runtime identifier.' });
       return;
     }
+    const allowlist = getLocalDestinationAllowlist();
+    let isAllowlisted = false;
+    try {
+      isAllowlisted = Boolean(body.baseUrl && isUrlInLocalAllowlist(new URL(body.baseUrl), allowlist));
+    } catch {
+      isAllowlisted = false;
+    }
+    const effectiveAllowLan = Boolean(body.allowAuthorizedLan && (isSelfHostedEnabled() || isAllowlisted));
+    if (body.allowAuthorizedLan && !effectiveAllowLan) {
+      res.status(403).json({
+        ok: false,
+        error: 'Private LAN probing is disabled unless SELF_HOSTED=true or the destination is in LOCAL_DESTINATION_ALLOWLIST.',
+      });
+      return;
+    }
     const token =
       typeof req.headers['x-gateway-token'] === 'string'
         ? req.headers['x-gateway-token'].trim()
@@ -334,7 +388,7 @@ export function createLocalAiRouter(): Router {
       runtime: body.runtime,
       baseUrl: body.baseUrl,
       gatewayToken: token,
-      allowAuthorizedLan: Boolean(body.allowAuthorizedLan),
+      allowAuthorizedLan: effectiveAllowLan,
     });
     res.json(probe);
   });
@@ -347,7 +401,11 @@ export function createLocalAiRouter(): Router {
     const timer = setTimeout(() => controller.abort(), 7000);
     try {
       const url = `https://huggingface.co/api/models?search=${encodeURIComponent(q)}&limit=${limit}&sort=downloads&direction=-1`;
-      const upstream = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal });
+      const upstream = await secureOutboundFetch(
+        url,
+        { method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal },
+        { allowLocal: false, allowRedirects: true, maxRedirects: 3 }
+      );
       if (!upstream.ok) {
         res.status(upstream.status).json({
           ok: false,
@@ -409,7 +467,15 @@ export function createLocalAiRouter(): Router {
       res.status(400).json({ ok: false, error: 'Model ID is required for inference testing.' });
       return;
     }
-    const check = validateGatewayUrl(baseUrl, { allowAuthorizedLan: Boolean(body.allowAuthorizedLan) });
+    const allowlist = getLocalDestinationAllowlist();
+    let isAllowlisted = false;
+    try {
+      isAllowlisted = isUrlInLocalAllowlist(new URL(baseUrl), allowlist);
+    } catch {
+      isAllowlisted = false;
+    }
+    const effectiveAllowLan = Boolean(body.allowAuthorizedLan && (isSelfHostedEnabled() || isAllowlisted));
+    const check = validateGatewayUrl(baseUrl, { allowAuthorizedLan: effectiveAllowLan });
     if (!check.ok || !check.normalized) {
       res.status(400).json({ ok: false, error: check.error });
       return;
@@ -446,17 +512,26 @@ export function createLocalAiRouter(): Router {
       const endpoint = check.normalized.endsWith('/v1')
         ? `${check.normalized}/chat/completions`
         : `${check.normalized}/v1/chat/completions`;
-      const upstream = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: 'Reply with the single word OK.' }],
-          max_tokens: 16,
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
+      const upstream = await secureOutboundFetch(
+        endpoint,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: 'Reply with the single word OK.' }],
+            max_tokens: 16,
+            stream: false,
+          }),
+          signal: controller.signal,
+        },
+        {
+          allowLocal: isSelfHostedEnabled(),
+          allowPrivateLan: effectiveAllowLan,
+          allowRedirects: false,
+          hasCredentials: Boolean(token),
+        }
+      );
       if (!upstream.ok) {
         res.status(upstream.status).json({
           ok: false,

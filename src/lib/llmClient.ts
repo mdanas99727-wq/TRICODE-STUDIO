@@ -28,6 +28,7 @@ import {
   parseModelCatalogWithMeta,
   repairAndParseJson,
 } from './toolFallback';
+import { attachOptionalBearerAuthHeader } from './authHeaderProvider';
 import {
   classifyGeminiKeyError,
   formatCooldownRemaining,
@@ -342,6 +343,8 @@ export async function dispatchProviderRequest(
         const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
         if (isGemini && effectiveGeminiKey) {
           reqHeaders['x-gemini-api-key'] = effectiveGeminiKey;
+        } else if (!isGemini) {
+          await attachOptionalBearerAuthHeader(reqHeaders);
         }
         const res = await fetchFn('/api/llm/test', {
           method: 'POST',
@@ -462,6 +465,8 @@ export async function dispatchProviderRequest(
         const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
         if (isGemini && effectiveGeminiKey) {
           reqHeaders['x-gemini-api-key'] = effectiveGeminiKey;
+        } else if (!isGemini) {
+          await attachOptionalBearerAuthHeader(reqHeaders);
         }
         const res = await fetchFn('/api/llm/models', {
           method: 'POST',
@@ -569,6 +574,7 @@ export async function dispatchProviderRequest(
     }
 
     const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    await attachOptionalBearerAuthHeader(reqHeaders);
     const res = await fetchFn('/api/llm/stream', {
       method: 'POST',
       headers: reqHeaders,

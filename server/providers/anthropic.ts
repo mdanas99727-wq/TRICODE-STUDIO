@@ -16,25 +16,39 @@ import {
   validateEndpointUrl,
 } from './utils.js';
 import { mapReasoningEffortForProvider } from '../../src/lib/brain/capabilityAdapters.js';
+import { isSelfHostedEnabled, resolveFreeLlmApiEnv } from '../security/adminAuth.js';
+import { assertServerKeyDestination, secureOutboundFetch } from '../security/outboundFetch.js';
+import type { ProviderStreamSecurityOptions } from './openai.js';
 
 export async function streamAnthropic(
   req: LLMStreamRequest,
   emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  secOpts?: ProviderStreamSecurityOptions
 ): Promise<{ outputText: string; toolCalls: NormalizedToolCall[]; finishReason?: string }> {
+  const freeEnv = resolveFreeLlmApiEnv();
+  const callerKey = sanitizeApiKey(req.apiKey || '');
   const envKey =
-    req.provider === 'freellmapi'
-      ? process.env.FREELMMAPI_API_KEY
-      : process.env.ANTHROPIC_API_KEY;
-  const apiKey = sanitizeApiKey(req.apiKey || envKey || '');
+    secOpts?.allowServerEnvKey === true
+      ? req.provider === 'freellmapi'
+        ? freeEnv.apiKey
+        : process.env.ANTHROPIC_API_KEY
+      : undefined;
+  const usingServerEnvKey = !callerKey && Boolean(sanitizeApiKey(envKey || ''));
+  const apiKey = callerKey || sanitizeApiKey(envKey || '');
   const baseInput =
     req.baseUrl ||
     (req.provider === 'freellmapi'
-      ? process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:31415'
+      ? freeEnv.baseUrl || 'http://127.0.0.1:31415'
       : process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com');
 
   const baseUrl = normalizeProviderUrl(baseInput, 'anthropic', req.provider);
-  validateEndpointUrl(baseUrl, { allowLocal: true });
+  const allowLocal = secOpts?.allowLocal ?? isSelfHostedEnabled();
+
+  if (usingServerEnvKey) {
+    assertServerKeyDestination(req.provider, baseUrl);
+  }
+  validateEndpointUrl(baseUrl, { allowLocal });
 
   if (!apiKey && req.provider === 'claude') {
     const err = new Error('Anthropic API key is missing. Add it in Settings & Providers.') as Error & {
@@ -135,12 +149,21 @@ export async function streamAnthropic(
   const url = `${baseUrl}/v1/messages`;
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal,
-    });
+    res = await secureOutboundFetch(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal,
+      },
+      {
+        allowLocal,
+        allowRedirects: false,
+        hasCredentials: Boolean(apiKey),
+        fetchImpl: secOpts?.fetchImpl,
+      }
+    );
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
     const diag = diagnoseProviderError({

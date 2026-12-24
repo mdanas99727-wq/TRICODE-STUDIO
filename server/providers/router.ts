@@ -4,7 +4,7 @@ import {
 } from '../../src/shared/types.js';
 import { streamGemini } from './gemini.js';
 import { streamAnthropic } from './anthropic.js';
-import { streamOpenAI } from './openai.js';
+import { streamOpenAI, type ProviderStreamSecurityOptions } from './openai.js';
 import { isRetryableStatus } from './utils.js';
 
 type StreamTarget = {
@@ -13,36 +13,50 @@ type StreamTarget = {
   baseUrl?: string;
   apiKey?: string;
   model: string;
+  isPrimary?: boolean;
 };
 
 async function runSingle(
   req: LLMStreamRequest,
   target: StreamTarget,
   emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  secOpts?: ProviderStreamSecurityOptions
 ) {
+  // Security invariant: fallback targets MUST NEVER inherit the primary target's
+  // apiKey or baseUrl, preventing cross-provider / cross-origin credential leakage.
+  const sameProvider = target.provider === req.provider;
   const merged: LLMStreamRequest = {
     ...req,
     provider: target.provider,
     protocol: target.protocol,
-    baseUrl: target.baseUrl ?? req.baseUrl,
-    apiKey: target.apiKey ?? req.apiKey,
+    baseUrl: target.isPrimary ? target.baseUrl ?? req.baseUrl : target.baseUrl,
+    apiKey: target.isPrimary ? target.apiKey ?? req.apiKey : target.apiKey,
     model: target.model,
+  };
+
+  // Only pass server-managed env key authorization to targets matching the authorized provider
+  const targetSecOpts: ProviderStreamSecurityOptions = {
+    ...secOpts,
+    allowServerEnvKey: Boolean(
+      secOpts?.allowServerEnvKey === true && (target.isPrimary || sameProvider) && !target.apiKey
+    ),
   };
 
   if (target.protocol === 'gemini-interactions' || target.provider === 'gemini') {
     return streamGemini(merged, emit, signal);
   }
   if (target.protocol === 'anthropic') {
-    return streamAnthropic(merged, emit, signal);
+    return streamAnthropic(merged, emit, signal, targetSecOpts);
   }
-  return streamOpenAI(merged, emit, signal);
+  return streamOpenAI(merged, emit, signal, targetSecOpts);
 }
 
 export async function routeLLMStream(
   req: LLMStreamRequest,
   emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  secOpts?: ProviderStreamSecurityOptions
 ): Promise<void> {
   const targets: StreamTarget[] = [
     {
@@ -51,8 +65,9 @@ export async function routeLLMStream(
       baseUrl: req.baseUrl,
       apiKey: req.apiKey,
       model: req.model,
+      isPrimary: true,
     },
-    ...(req.fallbackChain || []),
+    ...(req.fallbackChain || []).map((t) => ({ ...t, isPrimary: false })),
   ];
 
   let lastError: (Error & { status?: number; hint?: string }) | null = null;
@@ -75,7 +90,7 @@ export async function routeLLMStream(
     };
 
     try {
-      const result = await runSingle(req, target, wrappedEmit, signal);
+      const result = await runSingle(req, target, wrappedEmit, signal, secOpts);
       emit({
         type: 'done',
         provider: target.provider,

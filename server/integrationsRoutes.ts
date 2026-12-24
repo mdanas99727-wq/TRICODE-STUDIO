@@ -35,7 +35,14 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { safeReadJson } from '../src/lib/security.js';
 import { redactErrorMessage, validateEndpointUrl } from './providers/utils.js';
-import { verifyFirebaseIdToken } from './vaultCrypto.js';
+import {
+  loadFirebaseProjectId,
+  requireAdminCaller,
+  resolveFreeLlmApiEnv,
+  verifyCallerAuth,
+} from './security/adminAuth.js';
+import { secureOutboundFetch } from './security/outboundFetch.js';
+import type { JwkKey } from './vaultCrypto.js';
 import type {
   DeployProviderCheckResult,
   IntegrationCredentialSource,
@@ -56,18 +63,6 @@ const DISABLED_BY_DEFAULT_PROVIDERS = ['brave'];
 
 // Per-account (verified UID or IP fallback) UTC-day counter for admin-shared server keys
 const sharedSearchCounters = new Map<string, { day: string; count: number }>();
-
-function loadFirebaseProjectId(): string {
-  const fromEnv = String(process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
-  if (fromEnv) return fromEnv;
-  try {
-    const cfgPath = path.resolve(__dirname, '../firebase-applet-config.json');
-    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
-    return String(parsed.projectId || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
 
@@ -112,29 +107,32 @@ export function resetSharedQuotaForTests(): void {
   sharedSearchCounters.clear();
 }
 
-function extractBearerToken(req: Request): string {
-  const header = String(req.headers.authorization || '').trim();
-  if (!header.toLowerCase().startsWith('bearer ')) return '';
-  return header.slice(7).trim();
-}
-
-async function resolveCallerAccountKey(req: Request, res: Response): Promise<{ ok: boolean; key: string; uid?: string }> {
-  const bearer = extractBearerToken(req);
-  if (bearer) {
-    if (!FIREBASE_PROJECT_ID) {
-      res.status(503).json({ ok: false, error: 'Firebase project ID not configured for token verification.' });
-      return { ok: false, key: '' };
-    }
-    try {
-      const verified = await verifyFirebaseIdToken(bearer, FIREBASE_PROJECT_ID, { requireEmailVerified: true });
-      return { ok: true, key: `uid:${verified.uid}`, uid: verified.uid };
-    } catch {
-      res.status(401).json({ ok: false, error: 'Invalid or expired account token. Please sign in again.' });
-      return { ok: false, key: '' };
-    }
+async function resolveCallerContext(
+  req: Request,
+  res: Response,
+  options?: { jwks?: JwkKey[]; nowSec?: number; env?: NodeJS.ProcessEnv }
+): Promise<{ ok: boolean; key: string; uid?: string; isAdmin: boolean; authenticated: boolean }> {
+  const auth = await verifyCallerAuth(req, {
+    projectId: options?.env ? loadFirebaseProjectId(options.env) : FIREBASE_PROJECT_ID,
+    env: options?.env,
+    jwks: options?.jwks,
+    nowSec: options?.nowSec,
+  });
+  if (auth.status === 'invalid') {
+    res.status(auth.httpStatus).json({ ok: false, code: auth.code, error: auth.error });
+    return { ok: false, key: '', isAdmin: false, authenticated: false };
+  }
+  if (auth.status === 'authenticated') {
+    return {
+      ok: true,
+      key: `uid:${auth.user.uid}`,
+      uid: auth.user.uid,
+      isAdmin: auth.isAdmin,
+      authenticated: true,
+    };
   }
   const rawIp = String(req.ip || req.socket.remoteAddress || 'local').slice(0, 64);
-  return { ok: true, key: `ip:${rawIp}` };
+  return { ok: true, key: `ip:${rawIp}`, isAdmin: false, authenticated: false };
 }
 
 function hasEnv(name: string): boolean {
@@ -172,7 +170,7 @@ export async function detectServerIntegrationsStatus(accountKey?: string): Promi
     anthropic: hasEnv('ANTHROPIC_API_KEY'),
     // Reported strictly as informational flag — NEVER substituted for BYOK!
     geminiPlatformEnvIgnoredForByok: hasEnv('GEMINI_API_KEY'),
-    freellmapi: hasEnv('FREELMMAPI_BASE_URL') || hasEnv('FREELLMAPI_BASE_URL'),
+    freellmapi: Boolean(resolveFreeLlmApiEnv().baseUrl),
     firecrawl: hasEnv('FIRECRAWL_API_KEY'),
     braveSearch: hasEnv('BRAVE_SEARCH_API_KEY'),
     tavily: hasEnv('TAVILY_API_KEY'),
@@ -259,6 +257,8 @@ export async function executeSearchAdapter(params: {
   provider?: WebSearchProviderId;
   callerApiKey?: string;
   allowCardRequiredProvider?: boolean;
+  /** Must strictly be true ONLY after server-side ADMIN_UIDS verification on HTTP routes. */
+  allowServerEnvKey?: boolean;
   accountKey?: string;
   sharedDailyLimit?: number;
   limit?: number;
@@ -267,7 +267,7 @@ export async function executeSearchAdapter(params: {
   const startedAt = Date.now();
   const query = (params.query || '').trim().slice(0, 400);
   const limit = Math.min(10, Math.max(1, params.limit ?? 5));
-  const f = params.fetchImpl || fetch;
+  const f = params.fetchImpl;
 
   if (!query) {
     return {
@@ -299,21 +299,23 @@ export async function executeSearchAdapter(params: {
   }
 
   const callerKey = (params.callerApiKey || '').trim();
+  const allowServerEnv = params.allowServerEnvKey === true;
   const candidates: Array<{ id: WebSearchProviderId; key: string; source: IntegrationCredentialSource }> = [];
 
   if (params.provider) {
-    const envKey =
-      params.provider === 'firecrawl'
+    const envKey = allowServerEnv
+      ? params.provider === 'firecrawl'
         ? process.env.FIRECRAWL_API_KEY
         : params.provider === 'brave'
         ? process.env.BRAVE_SEARCH_API_KEY
-        : process.env.TAVILY_API_KEY;
+        : process.env.TAVILY_API_KEY
+      : undefined;
     if (callerKey) {
       candidates.push({ id: params.provider, key: callerKey, source: 'personal_byok' });
     } else if ((envKey || '').trim()) {
       candidates.push({ id: params.provider, key: envKey!.trim(), source: 'admin_shared_server' });
     }
-  } else {
+  } else if (allowServerEnv) {
     // Auto-select ONLY genuinely free no-card providers — NEVER Brave Search!
     if ((process.env.TAVILY_API_KEY || '').trim()) {
       candidates.push({ id: 'tavily', key: process.env.TAVILY_API_KEY!.trim(), source: 'admin_shared_server' });
@@ -375,15 +377,19 @@ export async function executeSearchAdapter(params: {
     let upstream: globalThis.Response;
 
     if (chosen.id === 'firecrawl') {
-      upstream = await f('https://api.firecrawl.dev/v1/search', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${chosen.key}`,
+      upstream = await secureOutboundFetch(
+        'https://api.firecrawl.dev/v1/search',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${chosen.key}`,
+          },
+          body: JSON.stringify({ query, limit }),
+          signal: controller.signal,
         },
-        body: JSON.stringify({ query, limit }),
-        signal: controller.signal,
-      });
+        { allowLocal: false, allowRedirects: false, hasCredentials: true, fetchImpl: f }
+      );
       if (!upstream.ok) {
         const exhausted = upstream.status === 402 || upstream.status === 429;
         return {
@@ -420,14 +426,18 @@ export async function executeSearchAdapter(params: {
       }));
     } else if (chosen.id === 'brave') {
       const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${limit}`;
-      upstream = await f(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'X-Subscription-Token': chosen.key,
+      upstream = await secureOutboundFetch(
+        url,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'X-Subscription-Token': chosen.key,
+          },
+          signal: controller.signal,
         },
-        signal: controller.signal,
-      });
+        { allowLocal: false, allowRedirects: false, hasCredentials: true, fetchImpl: f }
+      );
       if (!upstream.ok) {
         const exhausted = upstream.status === 402 || upstream.status === 429;
         return {
@@ -461,17 +471,21 @@ export async function executeSearchAdapter(params: {
         provider: 'brave',
       }));
     } else {
-      upstream = await f('https://api.tavily.com/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          api_key: chosen.key,
-          query,
-          max_results: limit,
-          include_answer: false,
-        }),
-        signal: controller.signal,
-      });
+      upstream = await secureOutboundFetch(
+        'https://api.tavily.com/search',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            api_key: chosen.key,
+            query,
+            max_results: limit,
+            include_answer: false,
+          }),
+          signal: controller.signal,
+        },
+        { allowLocal: false, allowRedirects: false, hasCredentials: true, fetchImpl: f }
+      );
       if (!upstream.ok) {
         const exhausted = upstream.status === 402 || upstream.status === 429 || upstream.status === 432;
         return {
@@ -546,11 +560,13 @@ export async function executeSearchAdapter(params: {
 export async function checkDeploymentProviderAuth(params: {
   target: string;
   callerToken?: string;
+  /** Must strictly be true ONLY after server-side ADMIN_UIDS verification on HTTP routes. */
+  allowServerEnvToken?: boolean;
   fetchImpl?: typeof fetch;
 }): Promise<DeployProviderCheckResult> {
   const now = Date.now();
   const target = (params.target || '').trim().toLowerCase();
-  const f = params.fetchImpl || fetch;
+  const f = params.fetchImpl;
 
   const envMap: Record<string, string> = {
     vercel: 'VERCEL_TOKEN',
@@ -578,7 +594,7 @@ export async function checkDeploymentProviderAuth(params: {
   }
 
   const callerTok = (params.callerToken || '').trim();
-  const envTok = (process.env[envName] || '').trim();
+  const envTok = params.allowServerEnvToken === true ? (process.env[envName] || '').trim() : '';
   const token = callerTok || envTok;
   const credentialSource: IntegrationCredentialSource = callerTok
     ? 'personal_byok'
@@ -653,7 +669,11 @@ export async function checkDeploymentProviderAuth(params: {
       };
     }
 
-    const upstream = await f(url, { method: 'GET', headers, signal: controller.signal });
+    const upstream = await secureOutboundFetch(
+      url,
+      { method: 'GET', headers, signal: controller.signal },
+      { allowLocal: false, allowRedirects: false, hasCredentials: true, fetchImpl: f }
+    );
     if (!upstream.ok) {
       return {
         ok: false,
@@ -741,7 +761,7 @@ export async function verifyDeploymentUrlLive(params: {
   fetchImpl?: typeof fetch;
 }): Promise<LiveUrlVerifyResult> {
   const startedAt = Date.now();
-  const f = params.fetchImpl || fetch;
+  const f = params.fetchImpl;
   let parsedUrl: URL;
   try {
     parsedUrl = validateEndpointUrl((params.url || '').trim(), { allowLocal: false });
@@ -759,11 +779,16 @@ export async function verifyDeploymentUrlLive(params: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await f(parsedUrl.toString(), {
-      method: 'GET',
-      redirect: 'manual',
-      signal: controller.signal,
-    });
+    const res = await secureOutboundFetch(
+      parsedUrl.toString(),
+      { method: 'GET', signal: controller.signal },
+      {
+        allowLocal: false,
+        allowRedirects: false,
+        returnRedirectResponse: true,
+        fetchImpl: f,
+      }
+    );
     const body = (await res.text()).slice(0, 64_000);
     const httpOk = res.status >= 200 && res.status < 400;
     const contentMatched = params.expectedContentSnippet
@@ -804,7 +829,11 @@ export async function verifyDeploymentUrlLive(params: {
   }
 }
 
-export function createIntegrationsRouter(): Router {
+export function createIntegrationsRouter(routerOptions?: {
+  jwks?: JwkKey[];
+  nowSec?: number;
+  env?: NodeJS.ProcessEnv;
+}): Router {
   const router = Router();
 
   // Never cache integration responses containing user-specific quota/status info
@@ -815,7 +844,7 @@ export function createIntegrationsRouter(): Router {
 
   router.get('/status', async (req: Request, res: Response) => {
     try {
-      const caller = await resolveCallerAccountKey(req, res);
+      const caller = await resolveCallerContext(req, res, routerOptions);
       if (!caller.ok) return;
       const status = await detectServerIntegrationsStatus(caller.key);
       res.json(status);
@@ -828,7 +857,7 @@ export function createIntegrationsRouter(): Router {
   });
 
   router.post('/search', async (req: Request, res: Response) => {
-    const caller = await resolveCallerAccountKey(req, res);
+    const caller = await resolveCallerContext(req, res, routerOptions);
     if (!caller.ok) return;
 
     const body = (req.body || {}) as {
@@ -846,10 +875,21 @@ export function createIntegrationsRouter(): Router {
         ? body.provider
         : undefined;
 
+    // Personal BYOK stays available to every caller independently.
+    // Server-owned search API keys require verified ADMIN_UIDS authorization.
+    if (!headerKey) {
+      const admin = await requireAdminCaller(req, res, {
+        ...routerOptions,
+        featureLabel: 'server-owned web search API keys',
+      });
+      if (!admin) return;
+    }
+
     const result = await executeSearchAdapter({
       query: String(body.query || ''),
       provider: allowedProvider,
       callerApiKey: headerKey,
+      allowServerEnvKey: !headerKey && caller.isAdmin,
       allowCardRequiredProvider: Boolean(body.allowCardRequiredProvider),
       accountKey: caller.key,
       limit: typeof body.limit === 'number' ? body.limit : 5,
@@ -858,7 +898,7 @@ export function createIntegrationsRouter(): Router {
   });
 
   router.post('/deploy/check', async (req: Request, res: Response) => {
-    const caller = await resolveCallerAccountKey(req, res);
+    const caller = await resolveCallerContext(req, res, routerOptions);
     if (!caller.ok) return;
 
     const body = (req.body || {}) as { target?: string };
@@ -866,9 +906,21 @@ export function createIntegrationsRouter(): Router {
       typeof req.headers['x-provider-token'] === 'string'
         ? req.headers['x-provider-token'].trim()
         : undefined;
+
+    // Personal BYOK deployment tokens stay isolated per caller.
+    // Server-owned deployment tokens require verified ADMIN_UIDS authorization.
+    if (!headerToken) {
+      const admin = await requireAdminCaller(req, res, {
+        ...routerOptions,
+        featureLabel: 'server-owned deployment tokens',
+      });
+      if (!admin) return;
+    }
+
     const result = await checkDeploymentProviderAuth({
       target: String(body.target || ''),
       callerToken: headerToken,
+      allowServerEnvToken: !headerToken && caller.isAdmin,
     });
     res.status(200).json(result);
   });

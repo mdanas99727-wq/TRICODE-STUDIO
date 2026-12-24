@@ -17,29 +17,51 @@ import {
 } from './utils.js';
 import { serializeOpenAiCompatMessages } from '../../src/lib/openAiCompat.js';
 import { buildSafeProviderParams } from '../../src/lib/brain/capabilityAdapters.js';
+import { isSelfHostedEnabled, resolveFreeLlmApiEnv } from '../security/adminAuth.js';
+import { assertServerKeyDestination, secureOutboundFetch } from '../security/outboundFetch.js';
+
+export interface ProviderStreamSecurityOptions {
+  /** Must ONLY be set to true by server route after cryptographic ADMIN_UIDS verification. */
+  allowServerEnvKey?: boolean;
+  /** Override SELF_HOSTED local-target check (primarily for unit tests). */
+  allowLocal?: boolean;
+  /** Injectable fetch for unit tests. */
+  fetchImpl?: typeof fetch;
+}
 
 export async function streamOpenAI(
   req: LLMStreamRequest,
   emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  secOpts?: ProviderStreamSecurityOptions
 ): Promise<{ outputText: string; toolCalls: NormalizedToolCall[]; finishReason?: string }> {
+  const freeEnv = resolveFreeLlmApiEnv();
   const defaultBase =
     req.provider === 'freellmapi'
-      ? process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:31415/v1'
+      ? freeEnv.baseUrl || 'http://127.0.0.1:31415/v1'
       : req.provider === 'ollama'
       ? process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1'
       : process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 
+  const callerKey = sanitizeApiKey(req.apiKey || '');
   const envKey =
-    req.provider === 'freellmapi'
-      ? process.env.FREELMMAPI_API_KEY
-      : req.provider === 'openai'
-      ? process.env.OPENAI_API_KEY
+    secOpts?.allowServerEnvKey === true
+      ? req.provider === 'freellmapi'
+        ? freeEnv.apiKey
+        : req.provider === 'openai'
+        ? process.env.OPENAI_API_KEY
+        : undefined
       : undefined;
 
-  const apiKey = sanitizeApiKey(req.apiKey || envKey || '');
+  const usingServerEnvKey = !callerKey && Boolean(sanitizeApiKey(envKey || ''));
+  const apiKey = callerKey || sanitizeApiKey(envKey || '');
   const baseUrl = normalizeProviderUrl(req.baseUrl || defaultBase, 'openai', req.provider);
-  validateEndpointUrl(baseUrl, { allowLocal: true });
+  const allowLocal = secOpts?.allowLocal ?? isSelfHostedEnabled();
+
+  if (usingServerEnvKey) {
+    assertServerKeyDestination(req.provider, baseUrl);
+  }
+  validateEndpointUrl(baseUrl, { allowLocal });
 
   if (!apiKey && req.provider === 'openai') {
     const err = new Error('OpenAI API key is missing. Add it in Settings & Providers.') as Error & {
@@ -106,12 +128,21 @@ export async function streamOpenAI(
   const url = `${baseUrl}/chat/completions`;
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal,
-    });
+    res = await secureOutboundFetch(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal,
+      },
+      {
+        allowLocal,
+        allowRedirects: false,
+        hasCredentials: Boolean(apiKey),
+        fetchImpl: secOpts?.fetchImpl,
+      }
+    );
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
     const diag = diagnoseProviderError({
@@ -135,12 +166,21 @@ export async function streamOpenAI(
     const txt = await res.text().catch(() => '');
     if (txt.toLowerCase().includes('stream_options') || txt.toLowerCase().includes('include_usage')) {
       delete body.stream_options;
-      res = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal,
-      });
+      res = await secureOutboundFetch(
+        url,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+          signal,
+        },
+        {
+          allowLocal,
+          allowRedirects: false,
+          hasCredentials: Boolean(apiKey),
+          fetchImpl: secOpts?.fetchImpl,
+        }
+      );
     } else {
       const err = new Error(`HTTP 400 from ${req.provider}: ${redactErrorMessage(txt.slice(0, 400), apiKey)}`) as Error & {
         status?: number;

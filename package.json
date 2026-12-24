@@ -9,7 +9,9 @@
     "start": "node dist-server/server.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-server",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test server/*.test.ts",
+    "security:test": "tsx --test server/phase25-security-hardening.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
