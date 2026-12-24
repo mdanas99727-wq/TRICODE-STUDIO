@@ -29,12 +29,13 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { Readable } from 'node:stream';
-import { getLocalDestinationAllowlist, resolveFreeLlmApiEnv } from './adminAuth.js';
+import { resolveFreeLlmApiEnv } from './adminAuth.js';
 import { redactUrlForLog } from './redact.js';
 
 export const BLOCKED_METADATA_HOSTS = new Set([
   '169.254.169.254',
   '100.100.100.200',
+  'fd00:ec2::254',
   'metadata.google.internal',
   'metadata.goog',
   'metadata.azure.com',
@@ -69,6 +70,11 @@ export type IpClassification = 'metadata' | 'link_local' | 'unspecified' | 'mult
 export interface OutboundValidationOptions {
   allowLocal?: boolean;
   allowPrivateLan?: boolean;
+  /**
+   * Explicitly pass an allowlist ONLY after authorizing the caller (e.g. ADMIN_UIDS).
+   * When omitted, LOCAL_DESTINATION_ALLOWLIST is NOT applied implicitly so anonymous
+   * callers can never reach allowlisted private/local endpoints.
+   */
   localAllowlist?: string[];
   dnsResolver?: DnsResolverFn;
 }
@@ -250,6 +256,19 @@ export function classifyIpAddress(rawIp: string): IpClassification | null {
     const d = v6[7] & 0xff;
     return classifyIpv4Octets(a, b, c, d);
   }
+  // AWS EC2 IPv6 Instance Metadata Service fd00:ec2::254 (MUST be blocked unconditionally as metadata, not private ULA)
+  if (
+    v6[0] === 0xfd00 &&
+    v6[1] === 0x0ec2 &&
+    v6[2] === 0 &&
+    v6[3] === 0 &&
+    v6[4] === 0 &&
+    v6[5] === 0 &&
+    v6[6] === 0 &&
+    v6[7] === 0x0254
+  ) {
+    return 'metadata';
+  }
   // Link-local fe80::/10
   if ((v6[0] & 0xffc0) === 0xfe80) return 'link_local';
   // Unique local fc00::/7
@@ -269,16 +288,46 @@ export function classifyIpAddress(rawIp: string): IpClassification | null {
   return 'public';
 }
 
+function getEffectivePort(parsed: URL): string {
+  if (parsed.port) return parsed.port;
+  return parsed.protocol === 'https:' ? '443' : '80';
+}
+
+/**
+ * Strict exact-origin allowlist matcher: requires matching scheme + normalized hostname + effective port.
+ * Rejects bare hostname-only entries (prevents wildcard port/scheme exposure), wildcards, paths,
+ * queries, fragments, and embedded credentials.
+ */
 export function isUrlInLocalAllowlist(parsed: URL, allowlist?: string[]): boolean {
-  const entries = allowlist ?? getLocalDestinationAllowlist();
+  const entries = allowlist !== undefined ? allowlist : [];
   if (!entries || entries.length === 0) return false;
-  const host = normalizeHostnameForChecks(parsed.hostname);
-  const hostWithPort = parsed.port ? `${host}:${parsed.port}` : host;
-  const origin = parsed.origin.toLowerCase();
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const targetProto = parsed.protocol.toLowerCase();
+  const targetHost = normalizeHostnameForChecks(parsed.hostname);
+  const targetPort = getEffectivePort(parsed);
+
   for (const raw of entries) {
-    const entry = raw.trim().toLowerCase().replace(/\/+$/, '');
+    const entry = String(raw || '').trim();
     if (!entry || entry.includes('*')) continue;
-    if (entry === origin || entry === hostWithPort || entry === host) {
+    // Require explicit http:// or https:// origin so scheme and port are unambiguous
+    if (!/^https?:\/\//i.test(entry)) continue;
+    let allowedUrl: URL;
+    try {
+      allowedUrl = new URL(entry);
+    } catch {
+      continue;
+    }
+    if (allowedUrl.protocol !== 'http:' && allowedUrl.protocol !== 'https:') continue;
+    if (allowedUrl.username || allowedUrl.password) continue;
+    if ((allowedUrl.pathname && allowedUrl.pathname !== '/') || allowedUrl.search || allowedUrl.hash) {
+      continue;
+    }
+    const allowedHost = normalizeHostnameForChecks(allowedUrl.hostname);
+    if (
+      allowedUrl.protocol.toLowerCase() === targetProto &&
+      allowedHost === targetHost &&
+      getEffectivePort(allowedUrl) === targetPort
+    ) {
       return true;
     }
   }
@@ -553,52 +602,102 @@ function performPinnedNodeRequest(
       ...(isHttps && !net.isIP(hostname) ? { servername: hostname } : {}),
     };
 
-    const req = transport.request(reqOpts, (res) => {
-      const webHeaders = new Headers();
-      for (const [k, v] of Object.entries(res.headers)) {
-        if (v === undefined) continue;
-        if (Array.isArray(v)) {
-          for (const item of v) webHeaders.append(k, item);
-        } else {
-          webHeaders.set(k, v);
-        }
-      }
-
-      const status = res.statusCode ?? 502;
-      const isNullBody = status === 204 || status === 205 || status === 304 || init.method === 'HEAD';
-      const streamBody = isNullBody
-        ? null
-        : (Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>);
-
-      const response = new Response(streamBody, {
-        status,
-        statusText: res.statusMessage || '',
-        headers: webHeaders,
-      });
-
-      // Clean up socket on abort
-      if (init.signal) {
-        const onAbort = () => {
-          res.destroy();
-          req.destroy();
-        };
-        if (init.signal.aborted) {
-          onAbort();
-        } else {
-          init.signal.addEventListener('abort', onAbort, { once: true });
-          res.once('close', () => init.signal?.removeEventListener('abort', onAbort));
-        }
-      }
-
-      resolve(response);
-    });
-
     let settled = false;
+    const resolveOnce = (resp: Response) => {
+      if (settled) return;
+      settled = true;
+      resolve(resp);
+    };
     const fail = (err: Error) => {
       if (settled) return;
       settled = true;
       reject(err);
     };
+
+    const req = transport.request(reqOpts, (res) => {
+      res.on('error', (err) => {
+        fail(err instanceof Error ? err : new Error(String(err)));
+      });
+
+      try {
+        const rawStatus = res.statusCode;
+        // Fetch Response constructor strictly requires integer status in [200, 599].
+        // Reject invalid, 1xx, or out-of-range status codes cleanly without crashing Node.
+        if (typeof rawStatus !== 'number' || !Number.isInteger(rawStatus) || rawStatus < 200 || rawStatus > 599) {
+          res.destroy();
+          req.destroy();
+          fail(
+            new OutboundSecurityError(
+              'INVALID_UPSTREAM_STATUS',
+              'Upstream returned an unsupported HTTP status code.',
+              502
+            )
+          );
+          return;
+        }
+
+        const webHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v === undefined) continue;
+          try {
+            if (Array.isArray(v)) {
+              for (const item of v) webHeaders.append(k, item);
+            } else {
+              webHeaders.set(k, v);
+            }
+          } catch {
+            // Skip malformed upstream header entries safely
+          }
+        }
+
+        const safeStatusText = String(res.statusMessage || '')
+          .replace(/[^\x20-\x7e]/g, '')
+          .slice(0, 128);
+        const isNullBody = rawStatus === 204 || rawStatus === 205 || rawStatus === 304 || init.method === 'HEAD';
+        const streamBody = isNullBody
+          ? null
+          : (Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>);
+
+        if (isNullBody) {
+          // Ensure socket closes cleanly when discarding body for null-body statuses
+          res.resume();
+        }
+
+        const response = new Response(streamBody, {
+          status: rawStatus,
+          statusText: safeStatusText,
+          headers: webHeaders,
+        });
+
+        // Clean up socket on abort
+        if (init.signal) {
+          const onAbort = () => {
+            res.destroy();
+            req.destroy();
+          };
+          if (init.signal.aborted) {
+            onAbort();
+          } else {
+            init.signal.addEventListener('abort', onAbort, { once: true });
+            res.once('close', () => init.signal?.removeEventListener('abort', onAbort));
+          }
+        }
+
+        resolveOnce(response);
+      } catch (err) {
+        res.destroy();
+        req.destroy();
+        fail(
+          err instanceof OutboundSecurityError
+            ? err
+            : new OutboundSecurityError(
+                'INVALID_UPSTREAM_RESPONSE',
+                'Upstream returned a malformed HTTP response.',
+                502
+              )
+        );
+      }
+    });
 
     if (init.timeoutMs && init.timeoutMs > 0) {
       req.setTimeout(init.timeoutMs, () => {
@@ -630,6 +729,89 @@ function performPinnedNodeRequest(
     }
     req.end();
   });
+}
+
+/**
+ * Streams a Response body with a strict byte ceiling, cancelling the underlying
+ * reader immediately once `maxBytes` is exceeded to prevent memory exhaustion.
+ */
+export async function readResponseTextWithLimit(
+  response: Response,
+  maxBytes: number
+): Promise<{ text: string; truncated: boolean; bytesRead: number }> {
+  const limit = Math.max(1, Math.floor(maxBytes));
+  if (!response.body) {
+    const raw = await response.text().catch(() => '');
+    const buf = Buffer.from(raw, 'utf8');
+    if (buf.byteLength > limit) {
+      return {
+        text: buf.subarray(0, limit).toString('utf8'),
+        truncated: true,
+        bytesRead: limit,
+      };
+    }
+    return { text: raw, truncated: false, bytesRead: buf.byteLength };
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let truncated = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      if (totalBytes + value.byteLength > limit) {
+        const remaining = limit - totalBytes;
+        if (remaining > 0) {
+          chunks.push(value.subarray(0, remaining));
+          totalBytes += remaining;
+        }
+        truncated = true;
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(value);
+      totalBytes += value.byteLength;
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released
+    }
+  }
+
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return {
+    text: new TextDecoder('utf-8', { fatal: false }).decode(merged),
+    truncated,
+    bytesRead: totalBytes,
+  };
+}
+
+/**
+ * Reads and parses JSON strictly within a maximum response byte limit.
+ */
+export async function readResponseJsonWithLimit<T = unknown>(
+  response: Response,
+  maxBytes: number
+): Promise<{ ok: boolean; data?: T; truncated?: boolean; error?: string }> {
+  const read = await readResponseTextWithLimit(response, maxBytes);
+  if (read.truncated) {
+    return { ok: false, truncated: true, error: `Response exceeded maximum allowed size (${maxBytes} bytes).` };
+  }
+  try {
+    return { ok: true, data: JSON.parse(read.text) as T };
+  } catch {
+    return { ok: false, error: 'Response was not valid JSON.' };
+  }
 }
 
 /**

@@ -232,7 +232,7 @@ test('Correction 6: Final Verification Registry stays intact and status exposes 
   const saved = process.env.TAVILY_API_KEY;
   process.env.TAVILY_API_KEY = 'tvly-NEVER-EXPOSE-999999';
   try {
-    const st = await detectServerIntegrationsStatus('uid:alice');
+    const st = await detectServerIntegrationsStatus('uid:alice', { includeSensitiveServerFlags: true });
     const serialized = JSON.stringify(st);
     assert.equal(serialized.includes('tvly-NEVER-EXPOSE-999999'), false);
     assert.equal(st.envConfigured.tavily, true);

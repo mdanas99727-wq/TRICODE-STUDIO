@@ -28,11 +28,26 @@ export async function streamAnthropic(
 ): Promise<{ outputText: string; toolCalls: NormalizedToolCall[]; finishReason?: string }> {
   const freeEnv = resolveFreeLlmApiEnv();
   const callerKey = sanitizeApiKey(req.apiKey || '');
+  const isServerAnthropicEligible = req.provider === 'claude';
+  if (
+    secOpts?.allowServerEnvKey === true &&
+    !callerKey &&
+    !isServerAnthropicEligible &&
+    req.provider !== 'freellmapi'
+  ) {
+    const err = new Error(`Refusing to send server-managed credentials for mismatched provider "${req.provider}" on Anthropic protocol.`) as Error & {
+      status?: number;
+    };
+    err.status = 403;
+    throw err;
+  }
   const envKey =
     secOpts?.allowServerEnvKey === true
       ? req.provider === 'freellmapi'
         ? freeEnv.apiKey
-        : process.env.ANTHROPIC_API_KEY
+        : isServerAnthropicEligible
+        ? process.env.ANTHROPIC_API_KEY
+        : undefined
       : undefined;
   const usingServerEnvKey = !callerKey && Boolean(sanitizeApiKey(envKey || ''));
   const apiKey = callerKey || sanitizeApiKey(envKey || '');

@@ -1,7 +1,4 @@
 import express, { Request, Response } from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import {
   decryptVaultEnvelope,
   encryptVaultEnvelope,
@@ -12,23 +9,7 @@ import {
   verifyFirebaseIdToken,
   VerifiedFirebaseToken,
 } from './vaultCrypto.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-function loadFirebaseProjectId(): string {
-  const fromEnv = String(process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
-  if (fromEnv) return fromEnv;
-  try {
-    const cfgPath = path.resolve(__dirname, '../firebase-applet-config.json');
-    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
-    return String(parsed.projectId || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-const PROJECT_ID = loadFirebaseProjectId();
+import { loadFirebaseProjectId } from './security/adminAuth.js';
 
 function extractBearerToken(req: Request): string {
   const header = String(req.headers.authorization || '').trim();
@@ -37,7 +18,8 @@ function extractBearerToken(req: Request): string {
 }
 
 async function requireVerifiedUser(req: Request, res: Response): Promise<VerifiedFirebaseToken | null> {
-  if (!PROJECT_ID) {
+  const projectId = loadFirebaseProjectId();
+  if (!projectId) {
     res.status(503).json({ error: 'Firebase project ID is not configured on the server.' });
     return null;
   }
@@ -47,7 +29,7 @@ async function requireVerifiedUser(req: Request, res: Response): Promise<Verifie
     return null;
   }
   try {
-    return await verifyFirebaseIdToken(token, PROJECT_ID, { requireEmailVerified: true });
+    return await verifyFirebaseIdToken(token, projectId, { requireEmailVerified: true });
   } catch (err) {
     res.status(401).json({
       error: err instanceof Error ? err.message : 'Invalid or expired authentication token.',
@@ -70,7 +52,7 @@ export function createVaultRouter(): express.Router {
     const status = getVaultMasterKeyStatus();
     res.json({
       ok: true,
-      projectConfigured: Boolean(PROJECT_ID),
+      projectConfigured: Boolean(loadFirebaseProjectId()),
       ...status,
     });
   });

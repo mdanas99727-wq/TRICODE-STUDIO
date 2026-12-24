@@ -41,7 +41,7 @@ import {
   resolveFreeLlmApiEnv,
   verifyCallerAuth,
 } from './security/adminAuth.js';
-import { secureOutboundFetch } from './security/outboundFetch.js';
+import { readResponseTextWithLimit, secureOutboundFetch } from './security/outboundFetch.js';
 import type { JwkKey } from './vaultCrypto.js';
 import type {
   DeployProviderCheckResult,
@@ -64,7 +64,7 @@ const DISABLED_BY_DEFAULT_PROVIDERS = ['brave'];
 // Per-account (verified UID or IP fallback) UTC-day counter for admin-shared server keys
 const sharedSearchCounters = new Map<string, { day: string; count: number }>();
 
-const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+// Resolved dynamically per request so dist-server bundle and runtime env updates always match.
 
 function utcDayKey(nowMs = Date.now()): string {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -113,7 +113,7 @@ async function resolveCallerContext(
   options?: { jwks?: JwkKey[]; nowSec?: number; env?: NodeJS.ProcessEnv }
 ): Promise<{ ok: boolean; key: string; uid?: string; isAdmin: boolean; authenticated: boolean }> {
   const auth = await verifyCallerAuth(req, {
-    projectId: options?.env ? loadFirebaseProjectId(options.env) : FIREBASE_PROJECT_ID,
+    projectId: loadFirebaseProjectId(options?.env ?? process.env),
     env: options?.env,
     jwks: options?.jwks,
     nowSec: options?.nowSec,
@@ -151,7 +151,11 @@ async function isCliAvailable(bin: string): Promise<boolean> {
   }
 }
 
-export async function detectServerIntegrationsStatus(accountKey?: string): Promise<ServerIntegrationsStatus> {
+export async function detectServerIntegrationsStatus(
+  accountKey?: string,
+  options?: { includeSensitiveServerFlags?: boolean }
+): Promise<ServerIntegrationsStatus> {
+  const showSensitive = options?.includeSensitiveServerFlags === true;
   const [firebase, vercel, netlify, wrangler, gh, glab, git, playwrightCli, node] =
     await Promise.all([
       isCliAvailable('firebase'),
@@ -165,36 +169,58 @@ export async function detectServerIntegrationsStatus(accountKey?: string): Promi
       isCliAvailable('node'),
     ]);
 
-  const envConfigured = {
-    openai: hasEnv('OPENAI_API_KEY'),
-    anthropic: hasEnv('ANTHROPIC_API_KEY'),
-    // Reported strictly as informational flag — NEVER substituted for BYOK!
-    geminiPlatformEnvIgnoredForByok: hasEnv('GEMINI_API_KEY'),
-    freellmapi: Boolean(resolveFreeLlmApiEnv().baseUrl),
-    firecrawl: hasEnv('FIRECRAWL_API_KEY'),
-    braveSearch: hasEnv('BRAVE_SEARCH_API_KEY'),
-    tavily: hasEnv('TAVILY_API_KEY'),
-    vercel: hasEnv('VERCEL_TOKEN'),
-    netlify: hasEnv('NETLIFY_AUTH_TOKEN'),
-    cloudflare: hasEnv('CLOUDFLARE_API_TOKEN'),
-    github: hasEnv('GITHUB_TOKEN'),
-    gitlab: hasEnv('GITLAB_TOKEN'),
-    firebaseToken: hasEnv('FIREBASE_TOKEN'),
-    vaultMasterKey: hasEnv('VAULT_MASTER_KEY'),
-  };
+  const envConfigured = showSensitive
+    ? {
+        openai: hasEnv('OPENAI_API_KEY'),
+        anthropic: hasEnv('ANTHROPIC_API_KEY'),
+        // Reported strictly as informational flag — NEVER substituted for BYOK!
+        geminiPlatformEnvIgnoredForByok: hasEnv('GEMINI_API_KEY'),
+        freellmapi: Boolean(resolveFreeLlmApiEnv().baseUrl),
+        firecrawl: hasEnv('FIRECRAWL_API_KEY'),
+        braveSearch: hasEnv('BRAVE_SEARCH_API_KEY'),
+        tavily: hasEnv('TAVILY_API_KEY'),
+        vercel: hasEnv('VERCEL_TOKEN'),
+        netlify: hasEnv('NETLIFY_AUTH_TOKEN'),
+        cloudflare: hasEnv('CLOUDFLARE_API_TOKEN'),
+        github: hasEnv('GITHUB_TOKEN'),
+        gitlab: hasEnv('GITLAB_TOKEN'),
+        firebaseToken: hasEnv('FIREBASE_TOKEN'),
+        vaultMasterKey: hasEnv('VAULT_MASTER_KEY'),
+      }
+    : {
+        // Non-admin / anonymous callers do not receive server secret configuration flags.
+        openai: false,
+        anthropic: false,
+        geminiPlatformEnvIgnoredForByok: false,
+        freellmapi: false,
+        firecrawl: false,
+        braveSearch: false,
+        tavily: false,
+        vercel: false,
+        netlify: false,
+        cloudflare: false,
+        github: false,
+        gitlab: false,
+        firebaseToken: false,
+        vaultMasterKey: false,
+      };
 
-  // Only free, no-credit-card search providers appear as ready by default!
+  // Only free, no-credit-card search providers appear as ready by default (admin view only)!
   const searchProvidersReady: WebSearchProviderId[] = [];
-  if (envConfigured.tavily) searchProvidersReady.push('tavily');
-  if (envConfigured.firecrawl) searchProvidersReady.push('firecrawl');
+  if (showSensitive) {
+    if (envConfigured.tavily) searchProvidersReady.push('tavily');
+    if (envConfigured.firecrawl) searchProvidersReady.push('firecrawl');
+  }
 
   const deploymentAdaptersEnvReady: string[] = [];
-  if (envConfigured.cloudflare) deploymentAdaptersEnvReady.push('cloudflare_pages');
-  if (envConfigured.vercel) deploymentAdaptersEnvReady.push('vercel');
-  if (envConfigured.netlify) deploymentAdaptersEnvReady.push('netlify');
-  if (envConfigured.firebaseToken) deploymentAdaptersEnvReady.push('firebase_hosting');
-  if (envConfigured.github) deploymentAdaptersEnvReady.push('github_pages', 'github_actions');
-  if (envConfigured.gitlab) deploymentAdaptersEnvReady.push('gitlab_ci');
+  if (showSensitive) {
+    if (envConfigured.cloudflare) deploymentAdaptersEnvReady.push('cloudflare_pages');
+    if (envConfigured.vercel) deploymentAdaptersEnvReady.push('vercel');
+    if (envConfigured.netlify) deploymentAdaptersEnvReady.push('netlify');
+    if (envConfigured.firebaseToken) deploymentAdaptersEnvReady.push('firebase_hosting');
+    if (envConfigured.github) deploymentAdaptersEnvReady.push('github_pages', 'github_actions');
+    if (envConfigured.gitlab) deploymentAdaptersEnvReady.push('gitlab_ci');
+  }
 
   return {
     ok: true,
@@ -202,24 +228,36 @@ export async function detectServerIntegrationsStatus(accountKey?: string): Promi
     freeOnlyPolicy: true,
     disabledByDefault: [...DISABLED_BY_DEFAULT_PROVIDERS],
     envConfigured,
-    cliInstalled: {
-      firebase,
-      vercel,
-      netlify,
-      wrangler,
-      gh,
-      glab,
-      git,
-      playwrightCli,
-      node,
-    },
+    cliInstalled: showSensitive
+      ? {
+          firebase,
+          vercel,
+          netlify,
+          wrangler,
+          gh,
+          glab,
+          git,
+          playwrightCli,
+          node,
+        }
+      : {
+          firebase: false,
+          vercel: false,
+          netlify: false,
+          wrangler: false,
+          gh: false,
+          glab: false,
+          git: false,
+          playwrightCli: false,
+          node: false,
+        },
     searchProvidersReady,
     deploymentAdaptersEnvReady,
     browserBackends: {
-      serverPlaywrightCli: playwrightCli,
+      serverPlaywrightCli: showSensitive ? playwrightCli : false,
       webfetchReadOnly: true,
     },
-    sharedServerUsage: accountKey ? getSharedQuotaSummary(accountKey) : undefined,
+    sharedServerUsage: showSensitive && accountKey ? getSharedQuotaSummary(accountKey) : undefined,
   };
 }
 
@@ -789,7 +827,8 @@ export async function verifyDeploymentUrlLive(params: {
         fetchImpl: f,
       }
     );
-    const body = (await res.text()).slice(0, 64_000);
+    const bounded = await readResponseTextWithLimit(res, 128_000);
+    const body = bounded.text.slice(0, 64_000);
     const httpOk = res.status >= 200 && res.status < 400;
     const contentMatched = params.expectedContentSnippet
       ? body.includes(params.expectedContentSnippet)
@@ -846,7 +885,9 @@ export function createIntegrationsRouter(routerOptions?: {
     try {
       const caller = await resolveCallerContext(req, res, routerOptions);
       if (!caller.ok) return;
-      const status = await detectServerIntegrationsStatus(caller.key);
+      const status = await detectServerIntegrationsStatus(caller.key, {
+        includeSensitiveServerFlags: caller.isAdmin,
+      });
       res.json(status);
     } catch (err) {
       res.status(500).json({

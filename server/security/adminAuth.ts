@@ -29,20 +29,36 @@ const UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 let cachedProjectId: string | null = null;
 
+export function resetFirebaseProjectIdCacheForTests(): void {
+  cachedProjectId = null;
+}
+
 export function loadFirebaseProjectId(env: NodeJS.ProcessEnv = process.env): string {
   const fromEnv = String(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || '').trim();
   if (fromEnv) return fromEnv;
-  if (cachedProjectId !== null && env === process.env) return cachedProjectId;
-  try {
-    const cfgPath = path.resolve(__dirname, '../../firebase-applet-config.json');
-    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
-    const id = String(parsed.projectId || '').trim();
-    if (env === process.env) cachedProjectId = id;
-    return id;
-  } catch {
-    if (env === process.env) cachedProjectId = '';
-    return '';
+  if (cachedProjectId && env === process.env) return cachedProjectId;
+
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(__dirname, '../firebase-applet-config.json'), // bundled dist-server/server.mjs
+    path.resolve(__dirname, '../../firebase-applet-config.json'), // source server/security/adminAuth.ts
+  ];
+  const seen = new Set<string>();
+  for (const cfgPath of candidates) {
+    if (seen.has(cfgPath)) continue;
+    seen.add(cfgPath);
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      const id = String(parsed.projectId || '').trim();
+      if (id) {
+        if (env === process.env) cachedProjectId = id;
+        return id;
+      }
+    } catch {
+      // Try next candidate path
+    }
   }
+  return '';
 }
 
 /**
@@ -201,16 +217,27 @@ export function isSelfHostedEnabled(env: NodeJS.ProcessEnv = process.env): boole
 }
 
 /**
- * Parses explicit comma-separated local/LAN destination allowlist entries
- * (supports exact hostnames, host:port, or full http/https origins).
+ * Parses explicit comma-separated local/LAN destination allowlist entries.
+ * Only full `http://host:port` or `https://host:port` origins are accepted
+ * (bare hostnames, wildcards, credentials, paths, and queries are rejected).
  */
 export function getLocalDestinationAllowlist(env: NodeJS.ProcessEnv = process.env): string[] {
   const raw = String(env.LOCAL_DESTINATION_ALLOWLIST || '').trim();
   if (!raw) return [];
-  return raw
-    .split(',')
-    .map((s) => s.trim().toLowerCase().replace(/\/+$/, ''))
-    .filter((s) => s.length > 0 && !s.includes('*'));
+  const out: string[] = [];
+  for (const part of raw.split(',')) {
+    const s = part.trim();
+    if (!s || s.includes('*') || !/^https?:\/\//i.test(s)) continue;
+    try {
+      const u = new URL(s);
+      if (u.username || u.password) continue;
+      if ((u.pathname && u.pathname !== '/') || u.search || u.hash) continue;
+      out.push(u.origin.toLowerCase());
+    } catch {
+      // Ignore malformed entry
+    }
+  }
+  return out;
 }
 
 /**

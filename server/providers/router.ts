@@ -46,6 +46,20 @@ async function runSingle(
   if (target.protocol === 'gemini-interactions' || target.provider === 'gemini') {
     return streamGemini(merged, emit, signal);
   }
+  if (target.provider === 'claude' && target.protocol === 'openai') {
+    const err = new Error('Provider/protocol mismatch: "claude" requires the Anthropic protocol.') as Error & {
+      status?: number;
+    };
+    err.status = 400;
+    throw err;
+  }
+  if (target.provider === 'openai' && target.protocol === 'anthropic') {
+    const err = new Error('Provider/protocol mismatch: "openai" requires the OpenAI protocol.') as Error & {
+      status?: number;
+    };
+    err.status = 400;
+    throw err;
+  }
   if (target.protocol === 'anthropic') {
     return streamAnthropic(merged, emit, signal, targetSecOpts);
   }

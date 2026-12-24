@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckSquare,
   Code2,
@@ -92,7 +92,23 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
       }));
   }, [baselineFiles, files]);
 
+  const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const previewHtml = useMemo(() => buildPreviewHtml(files), [files]);
+
+  useEffect(() => {
+    if (activeTab !== 'preview') return;
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== previewFrameRef.current?.contentWindow) return;
+      if (ev.data && (ev.data as { type?: string }).type === 'tricode-preview-ready') {
+        previewFrameRef.current?.contentWindow?.postMessage(
+          { type: 'tricode-preview-html', html: previewHtml },
+          '*'
+        );
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [activeTab, previewHtml, previewKey]);
 
   const handleSave = () => {
     if (!activeFile) return;
@@ -426,10 +442,11 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
               </button>
             </div>
             <iframe
+              ref={previewFrameRef}
               key={previewKey}
               title="Virtual Workspace Live Preview"
               sandbox="allow-scripts"
-              srcDoc={previewHtml}
+              src="/sandbox-preview"
               className="w-full flex-1 bg-[#09090b]"
             />
           </div>
