@@ -395,13 +395,21 @@ app.post('/api/llm/stream', asyncHandler(async (req: Request, res: Response) => 
       allowLocal: allowLocalForRequest,
     });
   } catch (err) {
-    const eObj = err as { status?: number; hint?: string; retryAfter?: string };
+    const eObj = err as {
+      status?: number;
+      code?: string;
+      hint?: string;
+      retryAfter?: string;
+      diagnostic?: Record<string, unknown>;
+    };
     const message = err instanceof Error ? err.message : String(err);
     emit({
       type: 'error',
       status: typeof eObj?.status === 'number' ? eObj.status : undefined,
+      ...(typeof eObj?.code === 'string' ? { code: eObj.code } : {}),
       hint: eObj?.hint,
       retryAfter: eObj?.retryAfter,
+      ...(eObj?.diagnostic && typeof eObj.diagnostic === 'object' ? { diagnostic: eObj.diagnostic } : {}),
       message: redactErrorMessage(message, isGeminiReq ? headerGeminiKey : body.apiKey),
     });
   } finally {

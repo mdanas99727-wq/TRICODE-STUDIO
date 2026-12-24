@@ -3,6 +3,7 @@ import {
   LLMStreamEvent,
   LLMStreamRequest,
   NormalizedToolCall,
+  UpstreamErrorDiagnostic,
 } from '../../src/shared/types.js';
 import {
   buildGeminiInputSteps,
@@ -10,6 +11,8 @@ import {
   hasCrossModelToolHistory,
 } from '../../src/lib/geminiHistory.js';
 import { redactErrorMessage } from './utils.js';
+
+export const DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS = 45_000;
 
 export const DEFAULT_GEMINI_MODELS = [
   'gemini-helium',
@@ -71,7 +74,8 @@ export function isGetClientReceiverError(err: unknown): boolean {
 export function resolveBoundInteractions(ai: GoogleGenAI | null | undefined): {
   interactions: GoogleGenAI['interactions'];
   create: (
-    params: Parameters<GoogleGenAI['interactions']['create']>[0]
+    params: Parameters<GoogleGenAI['interactions']['create']>[0],
+    options?: Parameters<GoogleGenAI['interactions']['create']>[1]
   ) => ReturnType<GoogleGenAI['interactions']['create']>;
 } | null {
   if (!ai) return null;
@@ -81,7 +85,7 @@ export function resolveBoundInteractions(ai: GoogleGenAI | null | undefined): {
   if (typeof maybeGetClient !== 'function') return null;
   return {
     interactions,
-    create: (params) => interactions.create.call(interactions, params),
+    create: (params, options) => interactions.create.call(interactions, params, options),
   };
 }
 
@@ -192,7 +196,7 @@ export async function testGeminiConnection(
       : redactErrorMessage(rawMsg, cleanKey);
     return {
       ok: false,
-      status: status ?? (isGetClientReceiverError(err) ? 503 : undefined),
+      status: status ?? (isGetClientReceiverError(err) ? 500 : undefined),
       latencyMs: Date.now() - start,
       modelCount: 0,
       error: safeMsg,
@@ -250,43 +254,178 @@ function isMissingThoughtSignatureError(err: unknown): boolean {
   return /thought_signature|thoughtSignature|missing.*signature/i.test(msg);
 }
 
+/**
+ * Redact API keys, bearer tokens, and Google Cloud project IDs/numbers from
+ * upstream Gemini diagnostic text without obscuring the real error reason.
+ */
+export function redactGeminiUpstreamText(msg: string, secret?: string): string {
+  let out = redactErrorMessage(String(msg || ''), secret);
+  out = out.replace(/\bprojects\/[a-zA-Z0-9._:-]+/gi, 'projects/[redacted]');
+  out = out.replace(/\b(project[_\s-]?number|project[_\s-]?id)\s*[:=]\s*["']?[a-zA-Z0-9._-]+["']?/gi, '$1=[redacted]');
+  out = out.replace(/\bconsumers\/\d+/gi, 'consumers/[redacted]');
+  out = out.replace(/\bAIza[0-9A-Za-z_-]{10,}/g, '[redacted-key]');
+  return out;
+}
+
+function getResponseHeader(err: unknown, names: string[]): string | undefined {
+  const obj = err as {
+    headers?: Record<string, string | string[] | undefined> | { get?: (k: string) => string | null };
+    response?: { headers?: { get?: (k: string) => string | null } };
+    rawResponse?: { headers?: { get?: (k: string) => string | null } };
+    httpMeta?: { response?: { headers?: { get?: (k: string) => string | null } } };
+  } | null;
+  if (!obj) return undefined;
+  for (const name of names) {
+    const directHeaders = obj.headers as { get?: (k: string) => string | null } | undefined;
+    const fromResp =
+      obj.response?.headers?.get?.(name) ||
+      obj.rawResponse?.headers?.get?.(name) ||
+      obj.httpMeta?.response?.headers?.get?.(name) ||
+      directHeaders?.get?.(name);
+    if (fromResp && String(fromResp).trim()) return String(fromResp).trim();
+    if (obj.headers && typeof obj.headers === 'object' && typeof directHeaders?.get !== 'function') {
+      for (const [k, v] of Object.entries(obj.headers)) {
+        if (k.toLowerCase() === name.toLowerCase()) {
+          const val = Array.isArray(v) ? v[0] : v;
+          if (val && String(val).trim()) return String(val).trim();
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+function parseEmbeddedErrorPayload(err: unknown, rawMsg: string): Record<string, unknown> | null {
+  const obj = err as { body?: unknown; error?: unknown; data?: unknown } | null;
+  const direct = obj?.error || obj?.data;
+  if (direct && typeof direct === 'object' && !Array.isArray(direct)) {
+    return direct as Record<string, unknown>;
+  }
+  if (typeof obj?.body === 'string' && obj.body.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(obj.body) as Record<string, unknown>;
+      if (parsed.error && typeof parsed.error === 'object') return parsed.error as Record<string, unknown>;
+      return parsed;
+    } catch {
+      // ignore non-JSON bodies
+    }
+  }
+  const braceIdx = rawMsg.indexOf('{');
+  if (braceIdx >= 0) {
+    const slice = rawMsg.slice(braceIdx);
+    try {
+      const parsed = JSON.parse(slice) as Record<string, unknown>;
+      if (parsed.error && typeof parsed.error === 'object') return parsed.error as Record<string, unknown>;
+      return parsed;
+    } catch {
+      // ignore truncated JSON embedded in message
+    }
+  }
+  return null;
+}
+
+function extractRetryDelayFromPayload(payload: Record<string, unknown> | null, rawMsg: string): string | undefined {
+  const details = Array.isArray(payload?.details) ? (payload.details as Array<Record<string, unknown>>) : [];
+  for (const d of details) {
+    if (d && typeof d.retryDelay === 'string' && d.retryDelay.trim()) {
+      return d.retryDelay.trim();
+    }
+  }
+  const m = rawMsg.match(/retryDelay["']?\s*[:=]\s*["']?([^"',}\s]+)/i);
+  if (m && m[1]) return m[1].trim();
+  return undefined;
+}
+
 function extractErrorStatus(err: unknown, message: string): number | undefined {
-  const obj = err as { status?: number; code?: number; statusCode?: number; response?: { status?: number } } | null;
+  const obj = err as {
+    status?: number;
+    code?: number;
+    statusCode?: number;
+    response?: { status?: number };
+    httpMeta?: { response?: { status?: number } };
+  } | null;
   if (obj && typeof obj.status === 'number') return obj.status;
   if (obj && typeof obj.statusCode === 'number') return obj.statusCode;
   if (obj && typeof obj.code === 'number' && obj.code >= 400 && obj.code < 600) return obj.code;
   if (obj?.response && typeof obj.response.status === 'number') return obj.response.status;
+  if (obj?.httpMeta?.response && typeof obj.httpMeta.response.status === 'number') {
+    return obj.httpMeta.response.status;
+  }
   if (/\b429\b|RESOURCE_EXHAUSTED|rate[_\s]?limit|quota[_\s]?exceeded/i.test(message)) return 429;
   if (/\b402\b|payment[_\s]?required/i.test(message)) return 402;
   if (/\b403\b|FREE_TIER_VERIFICATION_REQUIRED|PERMISSION_DENIED/i.test(message)) return 403;
   if (/\b401\b|API_KEY_INVALID|UNAUTHENTICATED|invalid api key/i.test(message)) return 401;
-  if (/\b503\b|UNAVAILABLE|overloaded/i.test(message)) return 503;
+  if (/\b503\b|UNAVAILABLE|overloaded|high demand/i.test(message)) return 503;
+  if (/\b504\b|DEADLINE_EXCEEDED/i.test(message)) return 504;
+  if (/\b502\b|BAD_GATEWAY/i.test(message)) return 502;
   if (/\b500\b|INTERNAL/i.test(message)) return 500;
   return undefined;
 }
 
 function extractRetryAfterFromError(err: unknown): string | undefined {
-  const obj = err as { headers?: Record<string, string>; response?: { headers?: { get?: (k: string) => string | null } } } | null;
-  const fromGet = obj?.response?.headers?.get?.('retry-after');
-  if (fromGet) return fromGet;
-  const fromObj = obj?.headers?.['retry-after'] || obj?.headers?.['Retry-After'];
-  if (fromObj) return fromObj;
-  return undefined;
+  return getResponseHeader(err, ['retry-after']);
 }
 
-async function executeGeminiStreamOnce(
-  ai: GoogleGenAI,
+export function extractGeminiUpstreamDiagnostic(
+  err: unknown,
+  opts: { model: string; phase: 'pre_stream' | 'mid_stream'; secret?: string; nowIso?: string }
+): UpstreamErrorDiagnostic {
+  const rawMsg = err instanceof Error ? err.message : String(err);
+  const payload = parseEmbeddedErrorPayload(err, rawMsg);
+  const obj = err as { code?: string | number; status?: string | number } | null;
+
+  const httpStatus = extractErrorStatus(err, rawMsg);
+  const rawCode =
+    payload && (typeof payload.code === 'string' || typeof payload.code === 'number')
+      ? payload.code
+      : obj && (typeof obj.code === 'string' || typeof obj.code === 'number')
+      ? obj.code
+      : undefined;
+  const rawGoogleStatus =
+    payload && typeof payload.status === 'string'
+      ? payload.status
+      : obj && typeof obj.status === 'string'
+      ? obj.status
+      : /\b(UNAVAILABLE|RESOURCE_EXHAUSTED|PERMISSION_DENIED|UNAUTHENTICATED|INVALID_ARGUMENT|DEADLINE_EXCEEDED|INTERNAL|NOT_FOUND)\b/.exec(rawMsg)?.[1];
+  const retryAfter = extractRetryAfterFromError(err);
+  const retryDelay = extractRetryDelayFromPayload(payload, rawMsg);
+  const rawReqId = getResponseHeader(err, [
+    'x-goog-request-id',
+    'x-request-id',
+    'request-id',
+    'x-cloud-trace-context',
+    'traceparent',
+  ]);
+  const requestId = rawReqId ? redactGeminiUpstreamText(rawReqId, opts.secret).slice(0, 128) : undefined;
+  const payloadMsg = payload && typeof payload.message === 'string' && payload.message.trim()
+    ? payload.message.trim()
+    : '';
+  const combinedMsg = payloadMsg && !rawMsg.includes(payloadMsg)
+    ? `${rawMsg} (${payloadMsg})`
+    : rawMsg;
+
+  return {
+    httpStatus,
+    googleErrorCode: rawCode,
+    googleErrorStatus: rawGoogleStatus,
+    message: redactGeminiUpstreamText(combinedMsg, opts.secret).slice(0, 1000),
+    ...(retryAfter ? { retryAfter } : {}),
+    ...(retryDelay ? { retryDelay } : {}),
+    ...(requestId ? { requestId } : {}),
+    model: opts.model,
+    phase: opts.phase,
+    timestamp: opts.nowIso || new Date().toISOString(),
+  };
+}
+
+/**
+ * Pure request-parameter builder exposed for Helium vs. Hydrogen payload comparison tests.
+ */
+export function buildGeminiStreamParams(
   model: string,
   req: LLMStreamRequest,
-  allowSkipValidatorFallback: boolean,
-  emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
-): Promise<{
-  outputText: string;
-  toolCalls: NormalizedToolCall[];
-  rawSteps: Array<Record<string, unknown>>;
-  finishReason?: string;
-}> {
+  allowSkipValidatorFallback = false
+): Record<string, unknown> {
   const inputSteps = buildGeminiInputSteps(req.messages, model, {
     allowSkipValidatorFallback,
   });
@@ -331,6 +470,25 @@ async function executeGeminiStreamOnce(
   if (Object.keys(generationConfig).length > 0) {
     params.generation_config = generationConfig;
   }
+  return params;
+}
+
+async function executeGeminiStreamOnce(
+  ai: GoogleGenAI,
+  model: string,
+  req: LLMStreamRequest,
+  allowSkipValidatorFallback: boolean,
+  emit: (event: LLMStreamEvent) => void,
+  signal: AbortSignal,
+  onPhaseChange?: (phase: 'pre_stream' | 'mid_stream') => void,
+  firstByteTimeoutMs = DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS
+): Promise<{
+  outputText: string;
+  toolCalls: NormalizedToolCall[];
+  rawSteps: Array<Record<string, unknown>>;
+  finishReason?: string;
+}> {
+  const params = buildGeminiStreamParams(model, req, allowSkipValidatorFallback);
 
   const bound = resolveBoundInteractions(ai);
   if (!bound) {
@@ -338,14 +496,57 @@ async function executeGeminiStreamOnce(
       status?: number;
       code?: string;
     };
-    err.status = 503;
+    err.status = 500;
     err.code = 'GEMINI_CLIENT_INIT_FAILED';
     throw err;
   }
 
-  const stream = (await bound.create(
-    params as unknown as Parameters<GoogleGenAI['interactions']['create']>[0]
-  )) as unknown as AsyncIterable<Record<string, unknown>>;
+  onPhaseChange?.('pre_stream');
+  const attemptController = new AbortController();
+  const onParentAbort = () => attemptController.abort(signal.reason);
+  if (signal.aborted) {
+    attemptController.abort(signal.reason);
+  } else {
+    signal.addEventListener('abort', onParentAbort, { once: true });
+  }
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined =
+    firstByteTimeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          attemptController.abort(new Error(`Gemini upstream timed out after ${Math.round(firstByteTimeoutMs / 1000)}s waiting for ${model}.`));
+        }, firstByteTimeoutMs)
+      : undefined;
+  const clearFirstByteTimer = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  let stream: AsyncIterable<Record<string, unknown>>;
+  try {
+    stream = (await bound.create(
+      params as unknown as Parameters<GoogleGenAI['interactions']['create']>[0],
+      {
+        maxRetries: 0,
+        timeout_ms: firstByteTimeoutMs,
+        fetch_options: { signal: attemptController.signal },
+      } as unknown as Parameters<GoogleGenAI['interactions']['create']>[1]
+    )) as unknown as AsyncIterable<Record<string, unknown>>;
+  } catch (createErr) {
+    clearFirstByteTimer();
+    signal.removeEventListener('abort', onParentAbort);
+    if (timedOut) {
+      const tErr = new Error(
+        `Timed out after ${Math.round(firstByteTimeoutMs / 1000)}s waiting for ${model} to respond.`
+      ) as Error & { status?: number; code?: string };
+      tErr.status = 504;
+      tErr.code = 'DEADLINE_EXCEEDED';
+      throw tErr;
+    }
+    throw createErr;
+  }
 
   let outputText = '';
   const toolCalls: NormalizedToolCall[] = [];
@@ -362,8 +563,15 @@ async function executeGeminiStreamOnce(
     }
   >();
   let lastStepId = '';
+  let receivedAnyEvent = false;
 
+  try {
   for await (const event of stream) {
+    if (!receivedAnyEvent) {
+      receivedAnyEvent = true;
+      clearFirstByteTimer();
+      onPhaseChange?.('mid_stream');
+    }
     if (signal.aborted) break;
     const ev = event as Record<string, unknown>;
     const eventType = String(ev.event_type || '');
@@ -492,6 +700,10 @@ async function executeGeminiStreamOnce(
       }
     }
   }
+  } finally {
+    clearFirstByteTimer();
+    signal.removeEventListener('abort', onParentAbort);
+  }
 
   for (const [id, tracked] of activeToolCalls.entries()) {
     if (tracked.name && !toolCalls.some((c) => c.id === id)) {
@@ -582,16 +794,22 @@ export async function streamGemini(
   emit({ type: 'meta', provider: 'gemini', model, authBadge: 'Own Gemini Key' });
 
   const hasCrossModel = hasCrossModelToolHistory(req.messages, model);
+  let currentPhase: 'pre_stream' | 'mid_stream' = 'pre_stream';
 
   try {
     let res;
     try {
-      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal);
+      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal, (p) => {
+        currentPhase = p;
+      });
     } catch (firstErr) {
       if (!isGetClientReceiverError(firstErr)) throw firstErr;
       ai = createGeminiClient(cleanKey);
       if (!ai || !resolveBoundInteractions(ai)) throw firstErr;
-      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal);
+      currentPhase = 'pre_stream';
+      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal, (p) => {
+        currentPhase = p;
+      });
     }
     return {
       outputText: res.outputText,
@@ -601,34 +819,64 @@ export async function streamGemini(
   } catch (err) {
     if (isMissingThoughtSignatureError(err)) {
       if (hasCrossModel) {
-        const retryRes = await executeGeminiStreamOnce(ai, model, req, true, emit, signal);
+        currentPhase = 'pre_stream';
+        const retryRes = await executeGeminiStreamOnce(ai, model, req, true, emit, signal, (p) => {
+          currentPhase = p;
+        });
         return {
           outputText: retryRes.outputText,
           toolCalls: retryRes.toolCalls,
           finishReason: retryRes.finishReason,
         };
       }
-      const wrapped = new Error(
-        redactErrorMessage(err instanceof Error ? err.message : String(err), cleanKey)
-      ) as Error & { status?: number; hint?: string };
+      const diagnostic = extractGeminiUpstreamDiagnostic(err, {
+        model,
+        phase: currentPhase,
+        secret: cleanKey,
+      });
+      const wrapped = new Error(diagnostic.message) as Error & {
+        status?: number;
+        code?: string;
+        hint?: string;
+        diagnostic?: UpstreamErrorDiagnostic;
+      };
       wrapped.status = 400;
+      wrapped.code = typeof diagnostic.googleErrorCode === 'string' ? diagnostic.googleErrorCode : 'INVALID_ARGUMENT';
       wrapped.hint =
         'Gemini rejected a replayed function call missing its thought signature. Click "Start fresh turn context" to continue cleanly without stale tool state.';
+      wrapped.diagnostic = diagnostic;
       throw wrapped;
     }
-    const rawMsg = err instanceof Error ? err.message : String(err);
     const isReceiverErr = isGetClientReceiverError(err);
-    const cleanErr = new Error(
-      isReceiverErr
-        ? 'Gemini client failed to initialize cleanly on this request. Please click Retry.'
-        : redactErrorMessage(rawMsg, cleanKey)
-    ) as Error & {
+    const diagnostic = isReceiverErr
+      ? {
+          httpStatus: 500,
+          googleErrorCode: 'GEMINI_CLIENT_INIT_FAILED',
+          googleErrorStatus: 'INTERNAL',
+          message: 'Gemini client failed to initialize cleanly on this request. Please click Retry.',
+          model,
+          phase: currentPhase,
+          timestamp: new Date().toISOString(),
+        }
+      : extractGeminiUpstreamDiagnostic(err, {
+          model,
+          phase: currentPhase,
+          secret: cleanKey,
+        });
+    const cleanErr = new Error(diagnostic.message) as Error & {
       status?: number;
+      code?: string;
       hint?: string;
       retryAfter?: string;
+      diagnostic?: UpstreamErrorDiagnostic;
     };
-    cleanErr.status = isReceiverErr ? 503 : extractErrorStatus(err, rawMsg);
-    cleanErr.retryAfter = extractRetryAfterFromError(err);
+    cleanErr.status = diagnostic.httpStatus;
+    cleanErr.code =
+      typeof diagnostic.googleErrorCode === 'string'
+        ? diagnostic.googleErrorCode
+        : diagnostic.googleErrorStatus;
+    cleanErr.retryAfter = diagnostic.retryAfter || diagnostic.retryDelay;
+    cleanErr.diagnostic = diagnostic;
     throw cleanErr;
   }
 }

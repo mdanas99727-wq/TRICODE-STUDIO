@@ -191,23 +191,35 @@ export function detectDuplicateProjectTags(keys: GeminiKeyEntry[]): Set<string> 
   return dups;
 }
 
-// Allow up to 32 days so daily (e.g. 21h45m52s) and monthly reset windows are NEVER clamped to 1 hour.
 const MAX_RETRY_AFTER_MS = 32 * 24 * 60 * 60 * 1000;
 const MODEL_OVERLOAD_BACKOFF_MS = 15 * 1000;
+const MAX_503_BACKOFF_MS = 60 * 60 * 1000;
 
 export function normalizeModelKey(modelId?: string): string {
   const clean = (modelId || '').trim().toLowerCase();
   return clean || '_default';
 }
 
-export function isModelOverloadError(status?: number, message?: string): boolean {
+/**
+ * Matches ONLY explicit upstream model-capacity / high-demand overload wording.
+ * Generic HTTP 503 "Service Unavailable" without overload text is classified separately.
+ */
+export function isExplicitModelOverloadMessage(message?: string): boolean {
   const lower = String(message || '').toLowerCase();
-  return (
-    status === 503 ||
-    /currently experiencing high demand|spikes in demand|temporarily overloaded|model is overloaded|service unavailable/i.test(
-      lower
-    )
+  return /currently experiencing high demand|spikes in demand|temporarily overloaded|model is overloaded|\boverloaded\b|\bhigh demand\b/i.test(
+    lower
   );
+}
+
+export function isServiceUnavailableError(status?: number, message?: string): boolean {
+  if (status === 503) return true;
+  const lower = String(message || '').toLowerCase();
+  return /\bservice unavailable\b|\bstatus["']?\s*[:=]\s*["']?unavailable\b|\b503\b/i.test(lower);
+}
+
+export function isModelOverloadError(status?: number, message?: string): boolean {
+  if (isExplicitModelOverloadMessage(message)) return true;
+  return status === 503 && isExplicitModelOverloadMessage(message);
 }
 
 /**
@@ -289,6 +301,7 @@ export interface KeyErrorClassification {
     | 'rate_limit'
     | 'daily_quota'
     | 'model_overload'
+    | 'service_unavailable'
     | 'no_credits'
     | 'invalid_key'
     | 'needs_verification'
@@ -299,6 +312,7 @@ export interface KeyErrorClassification {
   scope?: 'model' | 'global';
   health?: GeminiKeyHealth;
   cooldownUntil?: number;
+  retryDelayMs?: number;
   label: string;
   hint?: string;
 }
@@ -347,7 +361,7 @@ export function classifyGeminiKeyError(params: {
         hint: 'Check that the key is active in Google AI Studio. Newly created keys can take up to 1 minute to activate.',
       };
     }
-    return { rotate: false, kind: 'bad_request', label: 'Request Error (400)' };
+    return { rotate: false, kind: 'bad_request', label: 'Unsupported request parameter (400)' };
   }
 
   // 402 Payment Required / depleted prepay credits (global key failure)
@@ -373,7 +387,7 @@ export function classifyGeminiKeyError(params: {
       scope: 'global',
       kind: 'invalid_key',
       health: 'invalid',
-      label: 'Invalid 401',
+      label: 'Invalid API key (401)',
       hint: 'Key was rejected. Verify it in AI Studio (new keys may take ~1 min to activate).',
     };
   }
@@ -390,20 +404,42 @@ export function classifyGeminiKeyError(params: {
       scope: 'global',
       kind: 'needs_verification',
       health: 'needs_verification',
-      label: 'Verify 403',
-      hint: 'Open Google AI Studio (https://aistudio.google.com) to verify this project/key.',
+      label: 'Permission / verification required (403)',
+      hint: 'Open Google AI Studio (https://aistudio.google.com) to verify this project/key permissions.',
     };
   }
 
-  // 503 / high-demand spikes: transient model-level overload, never poison keys globally
-  if (isModelOverloadError(status, msg)) {
+  // 503 explicit model overload / high demand (scoped per modelId, respects Retry-After/RetryInfo)
+  if (isExplicitModelOverloadMessage(msg)) {
+    const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
+    const failCount = Math.max(0, params.priorFailCount || 0);
+    const expBackoff = Math.min(60 * 1000, MODEL_OVERLOAD_BACKOFF_MS * Math.pow(2, Math.min(2, failCount)));
+    const waitMs = parsedDelay !== null ? Math.min(MAX_503_BACKOFF_MS, Math.max(1000, parsedDelay)) : expBackoff;
     return {
       rotate: true,
       scope: 'model',
       kind: 'model_overload',
-      cooldownUntil: nowMs + MODEL_OVERLOAD_BACKOFF_MS,
-      label: 'Overloaded (503)',
-      hint: `Model ${modelLabel} is temporarily overloaded (503 high demand). Switch model or switch to FreeLLMAPI.`,
+      cooldownUntil: nowMs + waitMs,
+      retryDelayMs: waitMs,
+      label: 'Temporarily overloaded (503)',
+      hint: `Model ${modelLabel} is temporarily overloaded (503 high demand). Your API key is not exhausted — switch model or switch to FreeLLMAPI.`,
+    };
+  }
+
+  // 503 general service temporarily unavailable (scoped per modelId, respects Retry-After/RetryInfo)
+  if (isServiceUnavailableError(status, msg)) {
+    const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
+    const failCount = Math.max(0, params.priorFailCount || 0);
+    const expBackoff = Math.min(60 * 1000, MODEL_OVERLOAD_BACKOFF_MS * Math.pow(2, Math.min(2, failCount)));
+    const waitMs = parsedDelay !== null ? Math.min(MAX_503_BACKOFF_MS, Math.max(1000, parsedDelay)) : expBackoff;
+    return {
+      rotate: true,
+      scope: 'model',
+      kind: 'service_unavailable',
+      cooldownUntil: nowMs + waitMs,
+      retryDelayMs: waitMs,
+      label: 'Service temporarily unavailable (503)',
+      hint: `Model ${modelLabel} returned 503 Service Unavailable. This is a temporary upstream service issue, not an exhausted API key.`,
     };
   }
 
@@ -412,20 +448,25 @@ export function classifyGeminiKeyError(params: {
     status === 429 ||
     /resource[_\s]?exhausted|rate[_\s]?limit|too[_\s]?many[_\s]?requests|quota[_\s]?exceeded/i.test(lower)
   ) {
-    const isDaily =
-      /per[_\s]?day|daily|rpd|requestsperday|quota_exceeded|free_tier_requests.*day/i.test(lower) &&
-      !/per[_\s]?minute|rpm|tpm|retry\s+(?:in|after)/i.test(lower);
+    const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
+    const mentionsMinute = /per[_\s]?minute|\brpm\b|\btpm\b|tokens[_\s]?per[_\s]?minute/i.test(lower);
+    const mentionsDaily = /per[_\s]?day|\bdaily\b|\brpd\b|requestsperday|quota_exceeded|free_tier_requests.*day/i.test(lower);
+    const isLongDailyRetry = parsedDelay !== null && parsedDelay >= 2 * 3_600_000;
+    const isDaily = (mentionsDaily || isLongDailyRetry) && !mentionsMinute;
     if (isDaily) {
+      const waitUntil = isLongDailyRetry && parsedDelay !== null
+        ? nowMs + parsedDelay
+        : getNextMidnightPacificMs(nowMs);
       return {
         rotate: true,
         scope: 'model',
         kind: 'daily_quota',
-        cooldownUntil: getNextMidnightPacificMs(nowMs),
-        label: 'Daily Limit',
+        cooldownUntil: waitUntil,
+        retryDelayMs: Math.max(0, waitUntil - nowMs),
+        label: 'Daily quota exhausted (429)',
         hint: `Daily quota reached for ${modelLabel} (resets at midnight PT). Other Gemini models remain available.`,
       };
     }
-    const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader);
     const failCount = Math.max(0, params.priorFailCount || 0);
     const expBackoff = Math.min(120 * 1000, 30 * 1000 * Math.pow(2, Math.min(2, failCount)));
     const waitMs = parsedDelay ?? expBackoff;
@@ -434,8 +475,9 @@ export function classifyGeminiKeyError(params: {
       scope: 'model',
       kind: 'rate_limit',
       cooldownUntil: nowMs + waitMs,
-      label: `Cooldown · ${formatCooldownRemaining(nowMs + waitMs, nowMs)}`,
-      hint: `Rate limited (429) on ${modelLabel}. Cooling down for ${formatCooldownRemaining(nowMs + waitMs, nowMs)} while other Gemini models stay ready.`,
+      retryDelayMs: waitMs,
+      label: `Model-specific rate limit · ${formatCooldownRemaining(nowMs + waitMs, nowMs)}`,
+      hint: `Temporary rate limit (429) on ${modelLabel}. Cooling down for ${formatCooldownRemaining(nowMs + waitMs, nowMs)} while other Gemini models stay ready.`,
     };
   }
 
@@ -446,11 +488,14 @@ export function classifyGeminiKeyError(params: {
     status === 504 ||
     /unavailable|overloaded|timed? ?out|econnreset|fetch failed|network error/i.test(lower)
   ) {
+    const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
+    const waitMs = parsedDelay !== null ? Math.min(MAX_503_BACKOFF_MS, Math.max(1000, parsedDelay)) : MODEL_OVERLOAD_BACKOFF_MS;
     return {
       rotate: true,
       scope: 'model',
       kind: 'transient_upstream',
-      cooldownUntil: nowMs + MODEL_OVERLOAD_BACKOFF_MS,
+      cooldownUntil: nowMs + waitMs,
+      retryDelayMs: waitMs,
       label: `Upstream ${status || 'Err'}`,
       hint: `Transient Gemini upstream issue on ${modelLabel}. Retrying next healthy key.`,
     };
@@ -621,6 +666,7 @@ export function markKeyFailure(
     classification.kind === 'rate_limit' ||
     classification.kind === 'daily_quota' ||
     classification.kind === 'model_overload' ||
+    classification.kind === 'service_unavailable' ||
     classification.kind === 'transient_upstream';
   const normModel = normalizeModelKey(modelId);
 
@@ -634,6 +680,8 @@ export function markKeyFailure(
           ? 'daily_quota'
           : classification.kind === 'model_overload'
           ? 'model_overload'
+          : classification.kind === 'service_unavailable'
+          ? 'service_unavailable'
           : classification.kind === 'transient_upstream'
           ? 'transient_upstream'
           : 'rate_limit';
@@ -644,6 +692,9 @@ export function markKeyFailure(
           kind: entryKind,
           lastError: scrubbed,
           lastStatus: status,
+          ...(classification.retryDelayMs !== undefined
+            ? { retryDelay: `${Math.round(classification.retryDelayMs / 1000)}s` }
+            : {}),
         },
       };
       // Preserve global health so other Gemini models stay usable!
@@ -702,11 +753,13 @@ export interface ModelCooldownStatus {
   usable: number;
   coolingCount: number;
   overloadedCount: number;
+  unavailableCount: number;
   exhaustedCount: number;
   invalidCount: number;
   needsVerificationCount: number;
   earliestResetMs?: number;
   isOverloadedOnly: boolean;
+  isUnavailableOnly: boolean;
   reasonLabel?: string;
 }
 
@@ -727,6 +780,7 @@ export function getEarliestModelCooldown(
   let usable = 0;
   let coolingCount = 0;
   let overloadedCount = 0;
+  let unavailableCount = 0;
   let exhaustedCount = 0;
   let invalidCount = 0;
   let needsVerificationCount = 0;
@@ -766,6 +820,9 @@ export function getEarliestModelCooldown(
         } else if (mc.kind === 'model_overload') {
           overloadedCount++;
           coolingCount++;
+        } else if (mc.kind === 'service_unavailable') {
+          unavailableCount++;
+          coolingCount++;
         } else {
           coolingCount++;
         }
@@ -782,6 +839,12 @@ export function getEarliestModelCooldown(
     exhaustedCount === 0 &&
     overloadedCount === coolingCount;
 
+  const isUnavailableOnly =
+    usable === 0 &&
+    unavailableCount > 0 &&
+    exhaustedCount === 0 &&
+    unavailableCount === coolingCount;
+
   const reasonLabel =
     enabledKeys.length === 0
       ? 'No enabled keys'
@@ -789,6 +852,8 @@ export function getEarliestModelCooldown(
       ? undefined
       : isOverloadedOnly
       ? '503 high demand'
+      : isUnavailableOnly
+      ? '503 service unavailable'
       : exhaustedCount > 0 && coolingCount === 0
       ? 'Daily limit'
       : 'Rate limited';
@@ -798,11 +863,13 @@ export function getEarliestModelCooldown(
     usable,
     coolingCount,
     overloadedCount,
+    unavailableCount,
     exhaustedCount,
     invalidCount,
     needsVerificationCount,
     earliestResetMs,
     isOverloadedOnly,
+    isUnavailableOnly,
     reasonLabel,
   };
 }
@@ -841,6 +908,7 @@ export function formatGeminiExhaustedMessage(params: {
   lastErrorMsg?: string;
   modelId?: string;
   isOverload?: boolean;
+  isServiceUnavailable?: boolean;
   earliestResetMs?: number;
   nowMs?: number;
 }): string {
@@ -850,19 +918,25 @@ export function formatGeminiExhaustedMessage(params: {
     params.earliestResetMs && params.earliestResetMs > nowMs
       ? ` Earliest cooldown ends in ${formatCooldownRemaining(params.earliestResetMs, nowMs)}.`
       : '';
+  const rawLast = (params.lastErrorMsg || '').replace(/\s+/g, ' ').trim();
+  const cleanedLast = rawLast.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
 
   if (params.isOverload) {
-    return `Model ${modelLabel} is temporarily overloaded (503 high demand). Switch model or switch to FreeLLMAPI.${waitStr}`;
+    const detail = cleanedLast ? ` Last upstream error: ${cleanedLast}.` : '';
+    return `Model ${modelLabel} is temporarily overloaded (503 high demand). Switch model or switch to FreeLLMAPI.${detail}${waitStr}`;
   }
 
-  const rawLast = (params.lastErrorMsg || 'rate limited').replace(/\s+/g, ' ').trim();
-  // Strip outer unmatched parentheses/brackets to guarantee balanced parens inside "(last: ...)"
-  const cleanedLast = rawLast.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) || 'rate limited';
+  if (params.isServiceUnavailable) {
+    const detail = cleanedLast || '503 Service Unavailable';
+    return `Model ${modelLabel} is temporarily unavailable (503 — not an exhausted API key). Last upstream error: ${detail}.${waitStr}`;
+  }
+
+  const finalLast = cleanedLast || 'request failed';
   const n = Math.max(0, params.eligibleCount);
   if (n === 1) {
-    return `1/1 eligible Gemini key failed for ${modelLabel} (last: ${cleanedLast}).${waitStr}`;
+    return `1/1 eligible Gemini key failed for ${modelLabel} (last: ${finalLast}).${waitStr}`;
   }
-  return `All ${n} eligible Gemini keys failed (last: ${cleanedLast}).${waitStr}`;
+  return `All ${n} eligible Gemini keys failed (last: ${finalLast}; model: ${modelLabel}).${waitStr}`;
 }
 
 export interface GeminiPoolSummary {
@@ -880,6 +954,7 @@ export interface GeminiPoolSummary {
   activeKeyLabel?: string;
   earliestResetMs?: number;
   isOverloadedOnly?: boolean;
+  isUnavailableOnly?: boolean;
   badgeText: string;
 }
 
@@ -921,6 +996,7 @@ export function getPoolSummary(
   if (enabledKeys.length === 1) {
     if (modelStatus.usable === 1) badgeText = 'Gemini · 1/1 ready';
     else if (modelStatus.isOverloadedOnly) badgeText = 'Gemini · Overloaded';
+    else if (modelStatus.isUnavailableOnly) badgeText = 'Gemini · Unavailable';
     else if (modelStatus.coolingCount > 0) {
       badgeText =
         modelId && globallyHealthyCount > 0
@@ -956,6 +1032,7 @@ export function getPoolSummary(
     activeKeyLabel: activeCandidate?.label,
     earliestResetMs: modelStatus.earliestResetMs,
     isOverloadedOnly: modelStatus.isOverloadedOnly,
+    isUnavailableOnly: modelStatus.isUnavailableOnly,
     badgeText,
   };
 }

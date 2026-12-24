@@ -84,7 +84,13 @@ export async function routeLLMStream(
     ...(req.fallbackChain || []).map((t) => ({ ...t, isPrimary: false })),
   ];
 
-  let lastError: (Error & { status?: number; hint?: string }) | null = null;
+  let lastError: (Error & {
+    status?: number;
+    code?: string;
+    hint?: string;
+    retryAfter?: string;
+    diagnostic?: import('../../src/shared/types.js').UpstreamErrorDiagnostic;
+  }) | null = null;
   let failedLabel: string | undefined;
 
   for (let i = 0; i < targets.length; i++) {
@@ -114,7 +120,13 @@ export async function routeLLMStream(
       return;
     } catch (err) {
       if (signal.aborted) return;
-      const e = err as Error & { status?: number; hint?: string };
+      const e = err as Error & {
+        status?: number;
+        code?: string;
+        hint?: string;
+        retryAfter?: string;
+        diagnostic?: import('../../src/shared/types.js').UpstreamErrorDiagnostic;
+      };
       lastError = e;
       failedLabel = `${target.provider}:${target.model}`;
       const canFallback =
@@ -131,6 +143,9 @@ export async function routeLLMStream(
     type: 'error',
     message: lastError?.message || 'All configured providers failed.',
     status: lastError?.status,
+    ...(lastError?.code ? { code: lastError.code } : {}),
     hint: lastError?.hint,
+    ...(lastError?.retryAfter ? { retryAfter: lastError.retryAfter } : {}),
+    ...(lastError?.diagnostic ? { diagnostic: lastError.diagnostic } : {}),
   });
 }

@@ -158,7 +158,15 @@ export type LLMStreamEvent =
   | { type: 'tool_call'; call: NormalizedToolCall }
   | { type: 'raw_steps'; provider: ProviderId; model: string; steps: Array<Record<string, unknown>> }
   | { type: 'usage'; inputTokens?: number; outputTokens?: number }
-  | { type: 'error'; message: string; status?: number; hint?: string; retryAfter?: string }
+  | {
+      type: 'error';
+      message: string;
+      status?: number;
+      code?: string;
+      hint?: string;
+      retryAfter?: string;
+      diagnostic?: UpstreamErrorDiagnostic;
+    }
   | {
       type: 'done';
       provider: ProviderId;
@@ -1441,11 +1449,25 @@ export type GeminiKeyHealth =
 
 export type GeminiRotationStrategy = 'failover' | 'round-robin';
 
+export interface UpstreamErrorDiagnostic {
+  httpStatus?: number;
+  googleErrorCode?: string | number;
+  googleErrorStatus?: string;
+  message: string;
+  retryAfter?: string;
+  retryDelay?: string;
+  requestId?: string;
+  model: string;
+  phase: 'pre_stream' | 'mid_stream';
+  timestamp: string;
+}
+
 export interface GeminiModelCooldown {
   cooldownUntil: number;
-  kind: 'rate_limit' | 'daily_quota' | 'model_overload' | 'transient_upstream';
+  kind: 'rate_limit' | 'daily_quota' | 'model_overload' | 'service_unavailable' | 'transient_upstream';
   lastError?: string;
   lastStatus?: number;
+  retryDelay?: string;
 }
 
 export interface GeminiKeyEntry {
@@ -1481,11 +1503,14 @@ export interface GeminiFailoverEvent {
   toKeyId?: string;
   toLabel?: string;
   status?: number;
+  code?: string;
   modelId?: string;
   reason: string;
   exhaustedAll?: boolean;
   isOverload?: boolean;
+  isServiceUnavailable?: boolean;
   earliestResetMs?: number;
+  diagnostic?: UpstreamErrorDiagnostic;
 }
 
 export type RouterProviderId =
@@ -1595,6 +1620,7 @@ export interface RouterModelCooldown {
     | 'daily_quota'
     | 'monthly_quota'
     | 'model_overload'
+    | 'service_unavailable'
     | 'model_retired'
     | 'transient_upstream';
   lastError?: string;

@@ -223,7 +223,13 @@ export function preflightAutoCliCheck(params: {
       if (st.enabled > 0 && st.usable === 0) {
         const wait = st.earliestResetMs ? ` (${formatCooldownRemaining(st.earliestResetMs, nowMs)} remaining)` : '';
         warnings.push(
-          `${roleLabel} model ${model} is currently ${st.isOverloadedOnly ? 'overloaded (503 high demand)' : 'in cooldown'}${wait}.`
+          `${roleLabel} model ${model} is currently ${
+            st.isOverloadedOnly
+              ? 'overloaded (503 high demand)'
+              : st.isUnavailableOnly
+              ? 'temporarily unavailable (503)'
+              : 'in cooldown'
+          }${wait}.`
         );
         return true;
       }

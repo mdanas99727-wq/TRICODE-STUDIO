@@ -55,6 +55,7 @@ import {
   TerminalEntry,
   TerminalSession,
   TerminalTodo,
+  UpstreamErrorDiagnostic,
   WorkspaceProject,
 } from '../shared/types';
 import {
@@ -408,7 +409,11 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
     providerId: ProviderId;
     model: string;
     promptText: string;
+    code?: string;
+    retryAfter?: string;
+    diagnostic?: UpstreamErrorDiagnostic;
   } | null>(null);
+  const [showErrorDetails, setShowErrorDetails] = useState(false);
   const [activeLeftSection, setActiveLeftSection] = useState<'files' | 'extensions' | 'history'>('files');
   const [showPermModal, setShowPermModal] = useState(false);
 
@@ -2033,6 +2038,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
     setIsRunning(true);
     setFallbackBanner(null);
     setProviderError(null);
+    setShowErrorDetails(false);
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -2191,7 +2197,11 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   providerId: activeProvider.id,
                   model: activeModel,
                   promptText,
+                  code: ev.code,
+                  retryAfter: ev.retryAfter,
+                  diagnostic: ev.diagnostic,
                 });
+                setShowErrorDetails(false);
                 pushEntries({
                   id: `err_${Date.now()}`,
                   kind: 'error',
@@ -4153,55 +4163,111 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {providerError && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[11px] text-red-200">
-            <span className="min-w-0 flex-1 truncate font-mono">
-              {providerError.providerId}:{providerError.model} failed — {providerError.message}
-            </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const p = providerError.promptText;
-                  setProviderError(null);
-                  runAgentTurn(p);
-                }}
-                className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-100 hover:bg-red-500/30"
-              >
-                Retry
-              </button>
-              {providerError.providerId !== 'gemini' && (
+          <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[11px] text-red-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono">
+                {providerError.providerId}:{providerError.model} failed — {providerError.message}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {(providerError.diagnostic || providerError.code || providerError.retryAfter) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowErrorDetails((v) => !v)}
+                    aria-expanded={showErrorDetails}
+                    className="rounded border border-red-400/30 bg-red-950/50 px-2 py-0.5 text-[10.5px] font-medium text-red-200 hover:bg-red-900/50"
+                  >
+                    {showErrorDetails ? 'Hide details' : 'Technical details'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    onSelectProviderModel('gemini', 'gemini-helium');
+                    const p = providerError.promptText;
                     setProviderError(null);
-                    onToast('Switched back to gemini:gemini-helium', 'info');
+                    setShowErrorDetails(false);
+                    runAgentTurn(p);
                   }}
-                  className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                  className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-100 hover:bg-red-500/30"
                 >
-                  Switch back to Gemini
+                  Retry
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setFreshContextAfterIdx(sessionRef.current.entries.length);
-                  setProviderError(null);
-                  onToast('Started fresh turn context (CLAUDE.md & workspace files kept).', 'success');
-                }}
-                className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10.5px] font-medium text-cyan-200 hover:bg-cyan-500/25"
-              >
-                Start fresh turn context
-              </button>
-              <button
-                type="button"
-                onClick={() => setProviderError(null)}
-                aria-label="Dismiss provider error"
-                className="rounded p-0.5 text-red-300/80 hover:text-red-100"
-              >
-                <X className="h-3 w-3" />
-              </button>
+                {providerError.providerId !== 'gemini' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectProviderModel('gemini', 'gemini-helium');
+                      setProviderError(null);
+                      setShowErrorDetails(false);
+                      onToast('Switched back to gemini:gemini-helium', 'info');
+                    }}
+                    className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                  >
+                    Switch back to Gemini
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFreshContextAfterIdx(sessionRef.current.entries.length);
+                    setProviderError(null);
+                    setShowErrorDetails(false);
+                    onToast('Started fresh turn context (CLAUDE.md & workspace files kept).', 'success');
+                  }}
+                  className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10.5px] font-medium text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  Start fresh turn context
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProviderError(null);
+                    setShowErrorDetails(false);
+                  }}
+                  aria-label="Dismiss provider error"
+                  className="rounded p-0.5 text-red-300/80 hover:text-red-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
             </div>
+            {showErrorDetails && (providerError.diagnostic || providerError.code || providerError.retryAfter) && (
+              <div className="mt-2 rounded border border-red-500/25 bg-black/30 px-3 py-2 font-mono text-[10px] leading-relaxed text-red-100/90">
+                <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
+                  {providerError.diagnostic?.httpStatus !== undefined && (
+                    <div>HTTP status: {providerError.diagnostic.httpStatus}</div>
+                  )}
+                  {(providerError.diagnostic?.googleErrorStatus || providerError.code) && (
+                    <div>Status/code: {providerError.diagnostic?.googleErrorStatus || providerError.code}</div>
+                  )}
+                  {providerError.diagnostic?.googleErrorCode !== undefined && (
+                    <div>Upstream code: {String(providerError.diagnostic.googleErrorCode)}</div>
+                  )}
+                  {providerError.diagnostic?.model && (
+                    <div>Model: {providerError.diagnostic.model}</div>
+                  )}
+                  {providerError.diagnostic?.phase && (
+                    <div>Phase: {providerError.diagnostic.phase}</div>
+                  )}
+                  {(providerError.diagnostic?.retryAfter || providerError.retryAfter) && (
+                    <div>Retry-After: {providerError.diagnostic?.retryAfter || providerError.retryAfter}</div>
+                  )}
+                  {providerError.diagnostic?.retryDelay && (
+                    <div>RetryDelay: {providerError.diagnostic.retryDelay}</div>
+                  )}
+                  {providerError.diagnostic?.requestId && (
+                    <div>Request ID: {providerError.diagnostic.requestId}</div>
+                  )}
+                  {providerError.diagnostic?.timestamp && (
+                    <div>Timestamp: {providerError.diagnostic.timestamp}</div>
+                  )}
+                </div>
+                {providerError.diagnostic?.message && (
+                  <div className="mt-1.5 whitespace-pre-wrap break-words border-t border-red-500/20 pt-1 text-red-200/85">
+                    {providerError.diagnostic.message}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
