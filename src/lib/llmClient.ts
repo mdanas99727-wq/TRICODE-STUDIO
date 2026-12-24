@@ -893,6 +893,34 @@ export async function dispatchProviderRequest(
   onEvent({ type: 'done', provider: provider.id, model: servedModel });
 }
 
+async function readChunkWithAbort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal?: AbortSignal
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  if (!signal) {
+    return reader.read();
+  }
+  if (signal.aborted) {
+    return { done: true, value: undefined };
+  }
+  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+    const onAbort = () => {
+      resolve({ done: true, value: undefined });
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    reader.read().then(
+      (result) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(result);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function readServerSseStream(
   res: Response,
   onEvent: (event: LLMStreamEvent) => void,
@@ -907,8 +935,8 @@ async function readServerSseStream(
   let buffer = '';
   try {
     while (!signal?.aborted) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done, value } = await readChunkWithAbort(reader, signal);
+      if (done || signal?.aborted) break;
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
@@ -1157,260 +1185,321 @@ async function streamGeminiWithPoolFailover(
   let unavailableFailures = 0;
   let budgetExhausted = false;
 
-  for (let i = 0; i < cappedCandidates.length; i++) {
-    if (options.signal?.aborted) return;
-
-    const elapsedMs = Date.now() - requestStartMs;
-    const remainingBudgetMs = totalBudgetMs - elapsedMs;
-    if (i > 0 && remainingBudgetMs <= 0) {
-      budgetExhausted = true;
-      break;
+  // Independent overall request deadline spanning ALL key attempts and the full active stream.
+  // Unlike the per-attempt first-byte timer, this timer is NOT cleared on first thinking/text/tool event.
+  const requestController = new AbortController();
+  const onUserAbort = () => requestController.abort(options.signal?.reason);
+  if (options.signal) {
+    if (options.signal.aborted) {
+      return;
     }
-
-    const candidate = cappedCandidates[i];
-    const nextCandidate = cappedCandidates[i + 1];
-    const keyNum = candidate.priorityOrder + 1;
-    const nextKeyNum = nextCandidate ? nextCandidate.priorityOrder + 1 : undefined;
-    const keyDisplay = candidate.label || `Key #${keyNum}`;
-    const nextDisplay = nextCandidate ? nextCandidate.label || `Key #${nextKeyNum}` : undefined;
-    attemptedCount++;
-
-    let emittedAnyVisible = false;
-    let attemptError: {
-      message: string;
-      status?: number;
-      code?: string;
-      hint?: string;
-      retryAfter?: string;
-      diagnostic?: typeof lastDiagnostic;
-    } | null = null;
-    const bufferedEvents: LLMStreamEvent[] = [];
-
-    const effectiveAttemptTimeoutMs = Math.max(100, Math.min(attemptTimeoutMs, Math.max(100, remainingBudgetMs)));
-    const attemptController = new AbortController();
-    const onParentAbort = () => attemptController.abort(options.signal?.reason);
-    if (options.signal) {
-      options.signal.addEventListener('abort', onParentAbort, { once: true });
+    options.signal.addEventListener('abort', onUserAbort, { once: true });
+  }
+  let totalBudgetTimedOut = false;
+  let totalBudgetTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    totalBudgetTimedOut = true;
+    requestController.abort(
+      new Error(`Overall request deadline (${Math.round(totalBudgetMs / 1000)}s) exceeded for ${modelId || 'Gemini'}.`)
+    );
+  }, totalBudgetMs);
+  const clearTotalBudgetTimer = () => {
+    if (totalBudgetTimer) {
+      clearTimeout(totalBudgetTimer);
+      totalBudgetTimer = undefined;
     }
-    let attemptTimedOut = false;
-    let attemptTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-      attemptTimedOut = true;
-      attemptController.abort(new Error(`Attempt timed out after ${Math.round(effectiveAttemptTimeoutMs / 1000)}s`));
-    }, effectiveAttemptTimeoutMs);
-    const clearAttemptTimer = () => {
-      if (attemptTimer) {
-        clearTimeout(attemptTimer);
-        attemptTimer = undefined;
-      }
-    };
+  };
 
-    const forwardOrBuffer = (ev: LLMStreamEvent) => {
-      if (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call') {
-        clearAttemptTimer();
+  try {
+    for (let i = 0; i < cappedCandidates.length; i++) {
+      if (options.signal?.aborted) return;
+
+      const elapsedMs = Date.now() - requestStartMs;
+      const remainingBudgetMs = totalBudgetMs - elapsedMs;
+      if (totalBudgetTimedOut || remainingBudgetMs <= 0) {
+        budgetExhausted = true;
+        break;
       }
-      if (ev.type === 'text' || ev.type === 'tool_call') {
-        emittedAnyVisible = true;
-      }
-      if (
-        options.resetOnMidStreamFailover &&
-        (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')
-      ) {
-        bufferedEvents.push(ev);
+
+      const candidate = cappedCandidates[i];
+      const nextCandidate = cappedCandidates[i + 1];
+      const keyNum = candidate.priorityOrder + 1;
+      const nextKeyNum = nextCandidate ? nextCandidate.priorityOrder + 1 : undefined;
+      const keyDisplay = candidate.label || `Key #${keyNum}`;
+      const nextDisplay = nextCandidate ? nextCandidate.label || `Key #${nextKeyNum}` : undefined;
+      attemptedCount++;
+
+      let emittedAnyVisible = false;
+      let emittedAnyThinking = false;
+      let attemptError: {
+        message: string;
+        status?: number;
+        code?: string;
+        hint?: string;
+        retryAfter?: string;
+        diagnostic?: typeof lastDiagnostic;
+      } | null = null;
+      const bufferedEvents: LLMStreamEvent[] = [];
+
+      const effectiveFirstByteTimeoutMs = Math.max(1, Math.min(attemptTimeoutMs, remainingBudgetMs));
+      const attemptController = new AbortController();
+      const onRequestAbort = () => attemptController.abort(requestController.signal.reason);
+      if (requestController.signal.aborted) {
+        attemptController.abort(requestController.signal.reason);
       } else {
-        onEvent(ev);
+        requestController.signal.addEventListener('abort', onRequestAbort, { once: true });
       }
-    };
-
-    try {
-      const res = await fetchFn('/api/llm/stream', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gemini-api-key': sanitizeApiKey(candidate.apiKey),
-        },
-        body: JSON.stringify(payloadToSend),
-        signal: attemptController.signal,
-      });
-
-      if (!res.ok) {
-        clearAttemptTimer();
-        const parsedErr = await safeReadJson<{ error?: string; code?: string; hint?: string }>(res);
-        const msg = parsedErr.data?.error || parsedErr.parseError || formatHttpStatusMessage(res.status, res.statusText);
-        recordDiagnostic({
-          level: 'error',
-          source: 'llm:gemini',
-          provider: 'gemini',
-          model: fullReq.model,
-          status: res.status,
-          message: redactSecrets(msg, [candidate.apiKey]),
-        });
-        attemptError = {
-          status: res.status,
-          code: parsedErr.data?.code,
-          message: msg,
-          hint: parsedErr.data?.hint,
-          retryAfter: res.headers?.get?.('retry-after') || undefined,
-        };
-      } else {
-        await readServerSseStream(
-          res,
-          (ev) => {
-            if (ev.type === 'error') {
-              clearAttemptTimer();
-              attemptError = {
-                status: ev.status,
-                code: ev.code,
-                message: ev.message,
-                hint: ev.hint,
-                retryAfter: ev.retryAfter || ev.diagnostic?.retryAfter || ev.diagnostic?.retryDelay,
-                diagnostic: ev.diagnostic,
-              };
-              return;
-            }
-            forwardOrBuffer(ev);
-          },
-          attemptController.signal
+      let firstByteTimedOut = false;
+      let firstByteTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+        firstByteTimedOut = true;
+        attemptController.abort(
+          new Error(`First-byte timeout after ${Math.round(effectiveFirstByteTimeoutMs / 1000)}s waiting for ${modelId || 'Gemini'}.`)
         );
+      }, effectiveFirstByteTimeoutMs);
+      const clearFirstByteTimer = () => {
+        if (firstByteTimer) {
+          clearTimeout(firstByteTimer);
+          firstByteTimer = undefined;
+        }
+      };
+
+      const forwardOrBuffer = (ev: LLMStreamEvent) => {
+        if (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call') {
+          // Clear ONLY the per-attempt first-byte timer; totalBudgetTimer remains active until completion.
+          clearFirstByteTimer();
+        }
+        if (ev.type === 'text' || ev.type === 'tool_call') {
+          emittedAnyVisible = true;
+        } else if (ev.type === 'thinking') {
+          emittedAnyThinking = true;
+        }
+        if (
+          options.resetOnMidStreamFailover &&
+          (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')
+        ) {
+          bufferedEvents.push(ev);
+        } else {
+          onEvent(ev);
+        }
+      };
+
+      try {
+        const res = await fetchFn('/api/llm/stream', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-gemini-api-key': sanitizeApiKey(candidate.apiKey),
+          },
+          body: JSON.stringify(payloadToSend),
+          signal: attemptController.signal,
+        });
+
+        if (!res.ok) {
+          clearFirstByteTimer();
+          const parsedErr = await safeReadJson<{ error?: string; code?: string; hint?: string }>(res);
+          const msg = parsedErr.data?.error || parsedErr.parseError || formatHttpStatusMessage(res.status, res.statusText);
+          recordDiagnostic({
+            level: 'error',
+            source: 'llm:gemini',
+            provider: 'gemini',
+            model: fullReq.model,
+            status: res.status,
+            message: redactSecrets(msg, [candidate.apiKey]),
+          });
+          attemptError = {
+            status: res.status,
+            code: parsedErr.data?.code,
+            message: msg,
+            hint: parsedErr.data?.hint,
+            retryAfter: res.headers?.get?.('retry-after') || undefined,
+          };
+        } else {
+          await readServerSseStream(
+            res,
+            (ev) => {
+              if (ev.type === 'error') {
+                clearFirstByteTimer();
+                attemptError = {
+                  status: ev.status,
+                  code: ev.code,
+                  message: ev.message,
+                  hint: ev.hint,
+                  retryAfter: ev.retryAfter || ev.diagnostic?.retryAfter || ev.diagnostic?.retryDelay,
+                  diagnostic: ev.diagnostic,
+                };
+                return;
+              }
+              forwardOrBuffer(ev);
+            },
+            attemptController.signal
+          );
+        }
+      } catch (e) {
+        if (options.signal?.aborted) {
+          return;
+        }
+        if (totalBudgetTimedOut) {
+          const secs = Math.max(1, Math.round(totalBudgetMs / 1000));
+          attemptError = {
+            status: 504,
+            code: 'DEADLINE_EXCEEDED',
+            message: `Overall request deadline (${secs}s) exceeded for ${modelId || 'Gemini'} on ${keyDisplay}.`,
+          };
+        } else if (firstByteTimedOut) {
+          const secs = Math.max(1, Math.round(effectiveFirstByteTimeoutMs / 1000));
+          attemptError = {
+            status: 504,
+            code: 'DEADLINE_EXCEEDED',
+            message: `Timed out after ${secs}s waiting for ${modelId || 'Gemini'} on ${keyDisplay}.`,
+          };
+        } else {
+          attemptError = {
+            message: e instanceof Error ? e.message : String(e),
+          };
+        }
+      } finally {
+        clearFirstByteTimer();
+        requestController.signal.removeEventListener('abort', onRequestAbort);
       }
-    } catch (e) {
-      if (options.signal?.aborted) {
-        clearAttemptTimer();
-        options.signal.removeEventListener('abort', onParentAbort);
-        return;
-      }
-      if (attemptTimedOut) {
+
+      if (options.signal?.aborted) return;
+
+      if (!attemptError && totalBudgetTimedOut) {
+        const secs = Math.max(1, Math.round(totalBudgetMs / 1000));
         attemptError = {
           status: 504,
           code: 'DEADLINE_EXCEEDED',
-          message: `Timed out after ${Math.round(effectiveAttemptTimeoutMs / 1000)}s waiting for ${modelId || 'Gemini'} on ${keyDisplay}.`,
+          message: `Overall request deadline (${secs}s) exceeded for ${modelId || 'Gemini'} on ${keyDisplay}.`,
         };
-      } else {
+      } else if (!attemptError && firstByteTimedOut) {
+        const secs = Math.max(1, Math.round(effectiveFirstByteTimeoutMs / 1000));
         attemptError = {
-          message: e instanceof Error ? e.message : String(e),
+          status: 504,
+          code: 'DEADLINE_EXCEEDED',
+          message: `Timed out after ${secs}s waiting for ${modelId || 'Gemini'} on ${keyDisplay}.`,
         };
       }
-    } finally {
-      clearAttemptTimer();
-      if (options.signal) {
-        options.signal.removeEventListener('abort', onParentAbort);
-      }
-    }
 
-    if (options.signal?.aborted) return;
-
-    if (!attemptError && attemptTimedOut) {
-      attemptError = {
-        status: 504,
-        code: 'DEADLINE_EXCEEDED',
-        message: `Timed out after ${Math.round(effectiveAttemptTimeoutMs / 1000)}s waiting for ${modelId || 'Gemini'} on ${keyDisplay}.`,
-      };
-    }
-
-    if (!attemptError) {
-      // Flush buffered Brain/JSON events once stream completed cleanly
-      for (const ev of bufferedEvents) {
-        onEvent(ev);
-      }
-      commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId));
-      return;
-    }
-
-    const scrubbedMsg = scrubPoolSecrets(attemptError.message, workingPool);
-    lastErrorMsg = scrubbedMsg;
-    lastStatus = attemptError.status;
-    lastCode = attemptError.code;
-    lastHint = attemptError.hint;
-    lastRetryAfter = attemptError.retryAfter;
-    lastDiagnostic = attemptError.diagnostic
-      ? {
-          ...attemptError.diagnostic,
-          message: scrubPoolSecrets(attemptError.diagnostic.message, workingPool),
-        }
-      : undefined;
-
-    const classification = classifyGeminiKeyError({
-      status: attemptError.status,
-      message: scrubbedMsg,
-      modelId,
-      aborted: options.signal?.aborted,
-      retryAfterHeader: attemptError.retryAfter || attemptError.diagnostic?.retryDelay,
-      priorFailCount: candidate.failCount,
-    });
-
-    if (classification.kind === 'model_overload') overloadFailures++;
-    if (classification.kind === 'service_unavailable') unavailableFailures++;
-
-    // Non-key errors (400 thought_signature, invalid schema, safety, context length, user abort): DO NOT rotate!
-    if (!classification.rotate) {
-      if (options.resetOnMidStreamFailover) {
+      if (!attemptError) {
+        // Flush buffered Brain/JSON events once stream completed cleanly
         for (const ev of bufferedEvents) {
-          if (ev.type !== 'done') onEvent(ev);
+          onEvent(ev);
         }
+        commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId));
+        return;
       }
-      onEvent({
-        type: 'error',
+
+      const scrubbedMsg = scrubPoolSecrets(attemptError.message, workingPool);
+      lastErrorMsg = scrubbedMsg;
+      lastStatus = attemptError.status;
+      lastCode = attemptError.code;
+      lastHint = attemptError.hint;
+      lastRetryAfter = attemptError.retryAfter;
+      lastDiagnostic = attemptError.diagnostic
+        ? {
+            ...attemptError.diagnostic,
+            message: scrubPoolSecrets(attemptError.diagnostic.message, workingPool),
+          }
+        : undefined;
+
+      const classification = classifyGeminiKeyError({
         status: attemptError.status,
-        code: lastCode,
         message: scrubbedMsg,
-        hint: attemptError.hint,
-        retryAfter: lastRetryAfter,
-        diagnostic: lastDiagnostic,
-      });
-      return;
-    }
-
-    // Rotate key: record failure & cooldown/status (scoped per modelId for 429/503)
-    commitPool(markKeyFailure(workingPool, candidate.id, classification, scrubbedMsg, attemptError.status, Date.now(), modelId));
-
-    // If normal stream already displayed partial text, preserve partial text intact (do not duplicate/stitch)
-    if (emittedAnyVisible && !options.resetOnMidStreamFailover) {
-      emitFailover({
-        timestamp: Date.now(),
-        fromKeyId: candidate.id,
-        fromLabel: keyDisplay,
-        toKeyId: nextCandidate?.id,
-        toLabel: nextDisplay,
-        status: attemptError.status,
-        code: lastCode,
         modelId,
-        diagnostic: lastDiagnostic,
-        reason: `${keyDisplay} dropped mid-stream (${classification.label}). Partial output preserved${nextDisplay ? `; next request will use ${nextDisplay}` : ''}.`,
+        aborted: options.signal?.aborted,
+        retryAfterHeader: attemptError.retryAfter || attemptError.diagnostic?.retryDelay,
+        priorFailCount: candidate.failCount,
       });
-      onEvent({
-        type: 'error',
-        status: attemptError.status,
-        code: lastCode,
-        message: `Stream interrupted mid-response on ${keyDisplay} (${classification.label}). Partial output was preserved — click Retry to continue on ${nextDisplay || 'another key'}.`,
-        hint: classification.hint,
-        retryAfter: lastRetryAfter,
-        diagnostic: lastDiagnostic,
-      });
-      return;
-    }
 
-    const budgetLeftAfterFailure = totalBudgetMs - (Date.now() - requestStartMs);
-    if (nextCandidate && budgetLeftAfterFailure > 0) {
-      emitFailover({
-        timestamp: Date.now(),
-        fromKeyId: candidate.id,
-        fromLabel: keyDisplay,
-        toKeyId: nextCandidate.id,
-        toLabel: nextDisplay,
-        status: attemptError.status,
-        code: lastCode,
-        modelId,
-        diagnostic: lastDiagnostic,
-        reason: `${keyDisplay} hit ${classification.label} → switched to ${nextDisplay}`,
-      });
-      continue;
+      if (classification.kind === 'model_overload') overloadFailures++;
+      if (classification.kind === 'service_unavailable') unavailableFailures++;
+
+      // Non-key errors (400 thought_signature, invalid schema, safety, context length, user abort): DO NOT rotate!
+      if (!classification.rotate) {
+        if (options.resetOnMidStreamFailover) {
+          for (const ev of bufferedEvents) {
+            if (ev.type !== 'done') onEvent(ev);
+          }
+        }
+        onEvent({
+          type: 'error',
+          status: attemptError.status,
+          code: lastCode,
+          message: scrubbedMsg,
+          hint: attemptError.hint,
+          retryAfter: lastRetryAfter,
+          diagnostic: lastDiagnostic,
+        });
+        return;
+      }
+
+      // Rotate key: record failure & cooldown/status (scoped per modelId for 429/503)
+      commitPool(markKeyFailure(workingPool, candidate.id, classification, scrubbedMsg, attemptError.status, Date.now(), modelId));
+
+      // Never restart after user-visible text, tool_call, or live thinking has already been emitted —
+      // doing so would duplicate or interleave partial output from separate attempts.
+      if ((emittedAnyVisible || emittedAnyThinking) && !options.resetOnMidStreamFailover) {
+        const deadlineLabel = totalBudgetTimedOut ? 'overall deadline exceeded' : classification.label;
+        const partialNote = emittedAnyVisible
+          ? 'Partial output was preserved'
+          : 'Stream stopped after thinking output without retrying to avoid duplicates';
+        emitFailover({
+          timestamp: Date.now(),
+          fromKeyId: candidate.id,
+          fromLabel: keyDisplay,
+          toKeyId: nextCandidate?.id,
+          toLabel: nextDisplay,
+          status: attemptError.status,
+          code: lastCode,
+          modelId,
+          diagnostic: lastDiagnostic,
+          reason: `${keyDisplay} dropped mid-stream (${deadlineLabel}). ${partialNote}${nextDisplay ? `; next request will use ${nextDisplay}` : ''}.`,
+        });
+        onEvent({
+          type: 'error',
+          status: attemptError.status,
+          code: lastCode,
+          message: `Stream interrupted mid-response on ${keyDisplay} (${deadlineLabel}). ${partialNote} — click Retry to try again on ${nextDisplay || 'another key'}.`,
+          hint: totalBudgetTimedOut
+            ? `The request hit its overall time limit while streaming ${modelId || 'Gemini'}. Retry or try again shortly.`
+            : classification.hint,
+          retryAfter: lastRetryAfter,
+          diagnostic: lastDiagnostic,
+        });
+        return;
+      }
+
+      const budgetLeftAfterFailure = totalBudgetMs - (Date.now() - requestStartMs);
+      if (totalBudgetTimedOut || budgetLeftAfterFailure <= 0) {
+        budgetExhausted = true;
+        break;
+      }
+
+      if (nextCandidate) {
+        emitFailover({
+          timestamp: Date.now(),
+          fromKeyId: candidate.id,
+          fromLabel: keyDisplay,
+          toKeyId: nextCandidate.id,
+          toLabel: nextDisplay,
+          status: attemptError.status,
+          code: lastCode,
+          modelId,
+          diagnostic: lastDiagnostic,
+          reason: `${keyDisplay} hit ${classification.label} → switched to ${nextDisplay}`,
+        });
+        continue;
+      }
     }
-    if (nextCandidate && budgetLeftAfterFailure <= 0) {
-      budgetExhausted = true;
-      break;
+  } finally {
+    clearTotalBudgetTimer();
+    if (options.signal) {
+      options.signal.removeEventListener('abort', onUserAbort);
     }
   }
 
-  // Every attempted candidate in this pass failed with a rotatable error (or time budget expired)
+  if (options.signal?.aborted) return;
+
+  // Every attempted candidate in this pass failed with a rotatable error (or overall deadline expired)
   const nowMs = Date.now();
   const cooldownStatus = getEarliestModelCooldown(workingPool, modelId, nowMs);
   const allOverloaded = attemptedCount > 0 && overloadFailures === attemptedCount;
@@ -1425,14 +1514,14 @@ async function streamGeminiWithPoolFailover(
     nowMs,
   });
   const finalMsg = budgetExhausted
-    ? `${baseMsg} Stopped retrying after ${Math.round(totalBudgetMs / 1000)}s request time budget.`
+    ? `${baseMsg} Stopped after ${Math.max(1, Math.round(totalBudgetMs / 1000))}s overall request deadline.`
     : baseMsg;
   emitFailover({
     timestamp: nowMs,
     fromKeyId: cappedCandidates[Math.max(0, attemptedCount - 1)]?.id || 'pool',
     fromLabel: cappedCandidates[Math.max(0, attemptedCount - 1)]?.label || 'Gemini Pool',
-    status: lastStatus,
-    code: lastCode,
+    status: budgetExhausted ? 504 : lastStatus,
+    code: budgetExhausted ? 'DEADLINE_EXCEEDED' : lastCode,
     modelId,
     reason: finalMsg,
     exhaustedAll: true,
@@ -1442,20 +1531,22 @@ async function streamGeminiWithPoolFailover(
     diagnostic: lastDiagnostic,
   });
 
-  if (await maybeTryFreeLlmFallback(finalMsg)) {
+  if (!budgetExhausted && (await maybeTryFreeLlmFallback(finalMsg))) {
     return;
   }
 
   onEvent({
     type: 'error',
-    status: lastStatus || (allOverloaded || allUnavailable ? 503 : 429),
-    code: lastCode,
+    status: budgetExhausted ? 504 : lastStatus || (allOverloaded || allUnavailable ? 503 : 429),
+    code: budgetExhausted ? 'DEADLINE_EXCEEDED' : lastCode,
     message: finalMsg,
     hint:
-      lastHint ||
-      (allOverloaded || allUnavailable
-        ? 'Temporary upstream issue on this model — your API keys are not exhausted. Retry shortly or switch models manually.'
-        : 'Switch to another Gemini model, reset key cooldowns, or switch to FreeLLMAPI.'),
+      budgetExhausted
+        ? `The overall request deadline was reached for ${modelId || 'Gemini'}. Your API keys are not exhausted — click Retry or try again shortly.`
+        : lastHint ||
+          (allOverloaded || allUnavailable
+            ? 'Temporary upstream issue on this model — your API keys are not exhausted. Retry shortly or switch models manually.'
+            : 'Switch to another Gemini model, reset key cooldowns, or switch to FreeLLMAPI.'),
     retryAfter: lastRetryAfter,
     diagnostic: lastDiagnostic,
   });

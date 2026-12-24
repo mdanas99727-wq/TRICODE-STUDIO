@@ -13,6 +13,32 @@ import {
 import { redactErrorMessage } from './utils.js';
 
 export const DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS = 45_000;
+export const DEFAULT_GEMINI_TOTAL_DEADLINE_MS = 75_000;
+
+function nextWithAbort<T>(
+  iterator: AsyncIterator<T>,
+  signal: AbortSignal
+): Promise<IteratorResult<T>> {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<IteratorResult<T>>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    iterator.next().then(
+      (res) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(res);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
 
 export const DEFAULT_GEMINI_MODELS = [
   'gemini-helium',
@@ -473,7 +499,7 @@ export function buildGeminiStreamParams(
   return params;
 }
 
-async function executeGeminiStreamOnce(
+export async function executeGeminiStreamOnce(
   ai: GoogleGenAI,
   model: string,
   req: LLMStreamRequest,
@@ -481,7 +507,8 @@ async function executeGeminiStreamOnce(
   emit: (event: LLMStreamEvent) => void,
   signal: AbortSignal,
   onPhaseChange?: (phase: 'pre_stream' | 'mid_stream') => void,
-  firstByteTimeoutMs = DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS
+  firstByteTimeoutMs = DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS,
+  totalDeadlineMs = DEFAULT_GEMINI_TOTAL_DEADLINE_MS
 ): Promise<{
   outputText: string;
   toolCalls: NormalizedToolCall[];
@@ -509,46 +536,66 @@ async function executeGeminiStreamOnce(
   } else {
     signal.addEventListener('abort', onParentAbort, { once: true });
   }
-  let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | undefined =
-    firstByteTimeoutMs > 0
+
+  const effectiveTotalMs = totalDeadlineMs > 0 ? totalDeadlineMs : 0;
+  const effectiveFirstByteMs =
+    firstByteTimeoutMs > 0 && effectiveTotalMs > 0
+      ? Math.min(firstByteTimeoutMs, effectiveTotalMs)
+      : firstByteTimeoutMs;
+
+  let firstByteTimedOut = false;
+  let overallTimedOut = false;
+
+  let firstByteTimer: ReturnType<typeof setTimeout> | undefined =
+    effectiveFirstByteMs > 0
       ? setTimeout(() => {
-          timedOut = true;
-          attemptController.abort(new Error(`Gemini upstream timed out after ${Math.round(firstByteTimeoutMs / 1000)}s waiting for ${model}.`));
-        }, firstByteTimeoutMs)
+          firstByteTimedOut = true;
+          attemptController.abort(
+            new Error(`Gemini upstream timed out after ${Math.round(effectiveFirstByteMs / 1000)}s waiting for ${model}.`)
+          );
+        }, effectiveFirstByteMs)
       : undefined;
+
+  let overallTimer: ReturnType<typeof setTimeout> | undefined =
+    effectiveTotalMs > 0
+      ? setTimeout(() => {
+          overallTimedOut = true;
+          attemptController.abort(
+            new Error(`Overall streaming deadline (${Math.round(effectiveTotalMs / 1000)}s) exceeded for ${model}.`)
+          );
+        }, effectiveTotalMs)
+      : undefined;
+
   const clearFirstByteTimer = () => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = undefined;
+    if (firstByteTimer) {
+      clearTimeout(firstByteTimer);
+      firstByteTimer = undefined;
+    }
+  };
+  const clearOverallTimer = () => {
+    if (overallTimer) {
+      clearTimeout(overallTimer);
+      overallTimer = undefined;
     }
   };
 
-  let stream: AsyncIterable<Record<string, unknown>>;
-  try {
-    stream = (await bound.create(
-      params as unknown as Parameters<GoogleGenAI['interactions']['create']>[0],
-      {
-        maxRetries: 0,
-        timeout_ms: firstByteTimeoutMs,
-        fetch_options: { signal: attemptController.signal },
-      } as unknown as Parameters<GoogleGenAI['interactions']['create']>[1]
-    )) as unknown as AsyncIterable<Record<string, unknown>>;
-  } catch (createErr) {
-    clearFirstByteTimer();
-    signal.removeEventListener('abort', onParentAbort);
-    if (timedOut) {
-      const tErr = new Error(
-        `Timed out after ${Math.round(firstByteTimeoutMs / 1000)}s waiting for ${model} to respond.`
-      ) as Error & { status?: number; code?: string };
-      tErr.status = 504;
-      tErr.code = 'DEADLINE_EXCEEDED';
-      throw tErr;
-    }
-    throw createErr;
-  }
+  const makeTimeoutError = (): Error & { status?: number; code?: string } => {
+    const isOverall = overallTimedOut && !firstByteTimedOut;
+    const ms = isOverall ? effectiveTotalMs : effectiveFirstByteMs;
+    const secs = Math.max(1, Math.round(ms / 1000));
+    const msg = isOverall
+      ? `Overall streaming deadline (${secs}s) exceeded for ${model}.`
+      : `Timed out after ${secs}s waiting for ${model} to respond.`;
+    const tErr = new Error(msg) as Error & { status?: number; code?: string };
+    tErr.status = 504;
+    tErr.code = 'DEADLINE_EXCEEDED';
+    return tErr;
+  };
 
-  let outputText = '';
+  const outputState = {
+    outputText: '',
+  };
+  let outputText = outputState.outputText;
   const toolCalls: NormalizedToolCall[] = [];
   const collectedSteps: Array<Record<string, unknown>> = [];
   let completedSteps: Array<Record<string, unknown>> | null = null;
@@ -564,17 +611,51 @@ async function executeGeminiStreamOnce(
   >();
   let lastStepId = '';
   let receivedAnyEvent = false;
+  let iterator: AsyncIterator<Record<string, unknown>> | null = null;
 
   try {
-  for await (const event of stream) {
-    if (!receivedAnyEvent) {
-      receivedAnyEvent = true;
-      clearFirstByteTimer();
-      onPhaseChange?.('mid_stream');
+    let stream: AsyncIterable<Record<string, unknown>>;
+    try {
+      const sdkTimeoutMs = Math.max(100, effectiveTotalMs > 0 ? effectiveTotalMs : effectiveFirstByteMs || 100);
+      stream = (await bound.create(
+        params as unknown as Parameters<GoogleGenAI['interactions']['create']>[0],
+        {
+          maxRetries: 0,
+          timeout_ms: sdkTimeoutMs,
+          fetch_options: { signal: attemptController.signal },
+        } as unknown as Parameters<GoogleGenAI['interactions']['create']>[1]
+      )) as unknown as AsyncIterable<Record<string, unknown>>;
+    } catch (createErr) {
+      if (firstByteTimedOut || overallTimedOut) {
+        throw makeTimeoutError();
+      }
+      throw createErr;
     }
-    if (signal.aborted) break;
-    const ev = event as Record<string, unknown>;
-    const eventType = String(ev.event_type || '');
+
+    iterator = stream[Symbol.asyncIterator]();
+    while (!attemptController.signal.aborted) {
+      let stepResult: IteratorResult<Record<string, unknown>>;
+      try {
+        stepResult = await nextWithAbort(iterator, attemptController.signal);
+      } catch (iterErr) {
+        if (firstByteTimedOut || overallTimedOut) {
+          throw makeTimeoutError();
+        }
+        if (signal.aborted) {
+          break;
+        }
+        throw iterErr;
+      }
+      if (stepResult.done) break;
+      const event = stepResult.value;
+      if (!receivedAnyEvent) {
+        receivedAnyEvent = true;
+        clearFirstByteTimer();
+        onPhaseChange?.('mid_stream');
+      }
+      if (attemptController.signal.aborted) break;
+      const ev = event as Record<string, unknown>;
+      const eventType = String(ev.event_type || '');
 
     if (eventType === 'step.start') {
       const step = ev.step as Record<string, unknown> | undefined;
@@ -699,11 +780,7 @@ async function executeGeminiStreamOnce(
         }
       }
     }
-  }
-  } finally {
-    clearFirstByteTimer();
-    signal.removeEventListener('abort', onParentAbort);
-  }
+    }
 
   for (const [id, tracked] of activeToolCalls.entries()) {
     if (tracked.name && !toolCalls.some((c) => c.id === id)) {
@@ -736,45 +813,58 @@ async function executeGeminiStreamOnce(
     }
   }
 
-  // Merge any signatures captured on step.start / step.delta / step.stop into completedSteps
-  const sigByCallId = new Map<string, string>();
-  for (const s of collectedSteps) {
-    if (s.type === 'function_call' && typeof s.id === 'string') {
-      const sig = extractSignatureFromStep(s);
-      if (sig) sigByCallId.set(s.id, sig);
+    if (firstByteTimedOut || overallTimedOut) {
+      throw makeTimeoutError();
+    }
+
+    // Merge any signatures captured on step.start / step.delta / step.stop into completedSteps
+    const sigByCallId = new Map<string, string>();
+    for (const s of collectedSteps) {
+      if (s.type === 'function_call' && typeof s.id === 'string') {
+        const sig = extractSignatureFromStep(s);
+        if (sig) sigByCallId.set(s.id, sig);
+      }
+    }
+    const finalRawSteps =
+      completedSteps && completedSteps.length > 0
+        ? completedSteps.map((s) => {
+            if (s.type === 'function_call' && typeof s.id === 'string' && !extractSignatureFromStep(s)) {
+              const sig = sigByCallId.get(s.id);
+              if (sig) return { ...s, signature: sig };
+            }
+            return s;
+          })
+        : collectedSteps;
+    if (finalRawSteps.length > 0 && !signal.aborted) {
+      emit({
+        type: 'raw_steps',
+        provider: 'gemini',
+        model,
+        steps: finalRawSteps,
+      });
+    }
+
+    return {
+      outputText,
+      toolCalls,
+      rawSteps: finalRawSteps,
+      finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
+    };
+  } finally {
+    clearFirstByteTimer();
+    clearOverallTimer();
+    signal.removeEventListener('abort', onParentAbort);
+    if (attemptController.signal.aborted && iterator && typeof iterator.return === 'function') {
+      iterator.return().catch(() => {});
     }
   }
-  const finalRawSteps =
-    completedSteps && completedSteps.length > 0
-      ? completedSteps.map((s) => {
-          if (s.type === 'function_call' && typeof s.id === 'string' && !extractSignatureFromStep(s)) {
-            const sig = sigByCallId.get(s.id);
-            if (sig) return { ...s, signature: sig };
-          }
-          return s;
-        })
-      : collectedSteps;
-  if (finalRawSteps.length > 0) {
-    emit({
-      type: 'raw_steps',
-      provider: 'gemini',
-      model,
-      steps: finalRawSteps,
-    });
-  }
-
-  return {
-    outputText,
-    toolCalls,
-    rawSteps: finalRawSteps,
-    finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
-  };
 }
 
 export async function streamGemini(
   req: LLMStreamRequest,
   emit: (event: LLMStreamEvent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  opts?: { firstByteTimeoutMs?: number; totalDeadlineMs?: number }
 ): Promise<{ outputText: string; toolCalls: NormalizedToolCall[]; finishReason?: string }> {
   const cleanKey = extractGeminiApiKeyHeader(req.apiKey);
   let ai = createGeminiClient(cleanKey);
@@ -795,21 +885,45 @@ export async function streamGemini(
 
   const hasCrossModel = hasCrossModelToolHistory(req.messages, model);
   let currentPhase: 'pre_stream' | 'mid_stream' = 'pre_stream';
+  const firstByteTimeoutMs = opts?.firstByteTimeoutMs ?? DEFAULT_GEMINI_FIRST_BYTE_TIMEOUT_MS;
+  const totalDeadlineMs = opts?.totalDeadlineMs ?? DEFAULT_GEMINI_TOTAL_DEADLINE_MS;
+  const deadlineAtMs = totalDeadlineMs > 0 ? Date.now() + totalDeadlineMs : 0;
+  const remainingTotalMs = () => (deadlineAtMs > 0 ? Math.max(1, deadlineAtMs - Date.now()) : 0);
 
   try {
     let res;
     try {
-      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal, (p) => {
-        currentPhase = p;
-      });
+      res = await executeGeminiStreamOnce(
+        ai,
+        model,
+        req,
+        false,
+        emit,
+        signal,
+        (p) => {
+          currentPhase = p;
+        },
+        firstByteTimeoutMs,
+        remainingTotalMs()
+      );
     } catch (firstErr) {
       if (!isGetClientReceiverError(firstErr)) throw firstErr;
       ai = createGeminiClient(cleanKey);
       if (!ai || !resolveBoundInteractions(ai)) throw firstErr;
       currentPhase = 'pre_stream';
-      res = await executeGeminiStreamOnce(ai, model, req, false, emit, signal, (p) => {
-        currentPhase = p;
-      });
+      res = await executeGeminiStreamOnce(
+        ai,
+        model,
+        req,
+        false,
+        emit,
+        signal,
+        (p) => {
+          currentPhase = p;
+        },
+        firstByteTimeoutMs,
+        remainingTotalMs()
+      );
     }
     return {
       outputText: res.outputText,
@@ -820,9 +934,19 @@ export async function streamGemini(
     if (isMissingThoughtSignatureError(err)) {
       if (hasCrossModel) {
         currentPhase = 'pre_stream';
-        const retryRes = await executeGeminiStreamOnce(ai, model, req, true, emit, signal, (p) => {
-          currentPhase = p;
-        });
+        const retryRes = await executeGeminiStreamOnce(
+          ai,
+          model,
+          req,
+          true,
+          emit,
+          signal,
+          (p) => {
+            currentPhase = p;
+          },
+          firstByteTimeoutMs,
+          remainingTotalMs()
+        );
         return {
           outputText: retryRes.outputText,
           toolCalls: retryRes.toolCalls,
