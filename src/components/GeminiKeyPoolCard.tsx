@@ -31,6 +31,7 @@ import {
 import {
   bulkParseGeminiKeys,
   classifyGeminiKeyError,
+  clearSharedModelOverload,
   createGeminiKeyEntry,
   detectDuplicateProjectTags,
   formatCooldownRemaining,
@@ -44,6 +45,7 @@ import {
 } from '../lib/geminiKeyPool';
 import { dispatchProviderRequest } from '../lib/llmClient';
 import { sanitizeApiKey } from '../lib/urlUtils';
+import { GeminiModelOverloadBanner } from './GeminiModelOverloadBanner';
 
 interface GeminiKeyPoolCardProps {
   geminiProvider: ProviderConfig;
@@ -386,6 +388,23 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
           <strong className="font-medium text-zinc-200">Per-project quota tip:</strong> Google enforces RPM/TPM/RPD limits per Google Cloud <span className="text-zinc-300">project</span> (not per key). Multiple keys from the same project share the same limit. Daily quotas reset at <span className="text-zinc-300">midnight Pacific Time</span>. Newly created keys in AI Studio may take ~1 minute to activate.
         </div>
       </div>
+
+      {/* Shared Model-Level Overload Banners (keys remain healthy) */}
+      {pool.sharedModelOverloads && Object.values(pool.sharedModelOverloads).length > 0 && (
+        <div className="mt-3 space-y-2">
+          {Object.values(pool.sharedModelOverloads).map((entry) => (
+            <GeminiModelOverloadBanner
+              key={entry.modelId}
+              pool={pool}
+              modelId={entry.modelId}
+              onClearCooldown={() => {
+                onChangePool(clearSharedModelOverload(pool, entry.modelId));
+                onToast?.(`Cleared overload pause for ${entry.modelId}.`, 'info');
+              }}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Controls Bar */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06] pb-3.5">

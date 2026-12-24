@@ -57,7 +57,10 @@ import {
   TerminalTodo,
   UpstreamErrorDiagnostic,
   WorkspaceProject,
+  GeminiKeyPoolConfig,
 } from '../shared/types';
+import { getGlobalGeminiPool, subscribeGeminiPool } from '../lib/geminiPoolStore';
+import { GeminiModelOverloadBanner } from './GeminiModelOverloadBanner';
 import {
   AGENT_TOOLS,
   buildUnifiedDiff,
@@ -414,6 +417,13 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
     diagnostic?: UpstreamErrorDiagnostic;
   } | null>(null);
   const [showErrorDetails, setShowErrorDetails] = useState(false);
+  const [geminiPoolState, setGeminiPoolState] = useState<GeminiKeyPoolConfig>(() => getGlobalGeminiPool());
+  useEffect(() => {
+    const unsub = subscribeGeminiPool(setGeminiPoolState);
+    return () => {
+      unsub();
+    };
+  }, []);
   const [activeLeftSection, setActiveLeftSection] = useState<'files' | 'extensions' | 'history'>('files');
   const [showPermModal, setShowPermModal] = useState(false);
 
@@ -4159,6 +4169,26 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             >
               <TerminalSquare className="h-3 w-3" /> Launch Full Interactive claude in Windows Terminal
             </button>
+          </div>
+        )}
+
+        {activeProviderId === 'gemini' && (
+          <div className="empty:hidden border-b border-amber-500/20 px-3 py-2">
+            <GeminiModelOverloadBanner
+              compact
+              pool={geminiPoolState}
+              modelId={activeModel}
+              onManualRetry={
+                providerError?.providerId === 'gemini' && providerError.model === activeModel && providerError.promptText
+                  ? () => {
+                      const p = providerError.promptText;
+                      setProviderError(null);
+                      setShowErrorDetails(false);
+                      runAgentTurn(p);
+                    }
+                  : undefined
+              }
+            />
           </div>
         )}
 

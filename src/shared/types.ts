@@ -1488,12 +1488,24 @@ export interface GeminiKeyEntry {
   failCount: number;
 }
 
+export interface GeminiSharedModelOverload {
+  modelId: string;
+  cooldownUntil: number;
+  status: number;
+  failCount: number;
+  retryDelay?: string;
+  lastError?: string;
+  updatedAt: number;
+}
+
 export interface GeminiKeyPoolConfig {
   keys: GeminiKeyEntry[];
   strategy: GeminiRotationStrategy;
   autoFallbackToFreeLlm: boolean;
   lastRoundRobinIndex: number;
   activeKeyId?: string;
+  /** Shared model-level overload cooldowns (never poison or disable individual API keys). */
+  sharedModelOverloads?: Record<string, GeminiSharedModelOverload>;
 }
 
 export interface GeminiFailoverEvent {
@@ -1509,6 +1521,7 @@ export interface GeminiFailoverEvent {
   exhaustedAll?: boolean;
   isOverload?: boolean;
   isServiceUnavailable?: boolean;
+  sharedModelCooldown?: boolean;
   earliestResetMs?: number;
   diagnostic?: UpstreamErrorDiagnostic;
 }
@@ -1685,6 +1698,8 @@ export interface AiRouterConfig {
   autoFallbackToOllama: boolean;
   lastRoundRobinIndex: number;
   activeEntryId?: string;
+  /** Shared model-level Gemini overload cooldowns persisted with router state. */
+  geminiModelOverloads?: Record<string, GeminiSharedModelOverload>;
 }
 
 export interface RouterFailoverEvent {

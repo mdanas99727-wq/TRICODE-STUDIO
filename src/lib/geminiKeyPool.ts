@@ -2,6 +2,7 @@ import {
   GeminiKeyEntry,
   GeminiKeyHealth,
   GeminiKeyPoolConfig,
+  GeminiSharedModelOverload,
 } from '../shared/types';
 import { sanitizeApiKey } from './urlUtils';
 
@@ -193,7 +194,10 @@ export function detectDuplicateProjectTags(keys: GeminiKeyEntry[]): Set<string> 
 
 const MAX_RETRY_AFTER_MS = 32 * 24 * 60 * 60 * 1000;
 const MODEL_OVERLOAD_BACKOFF_MS = 15 * 1000;
+const MAX_MODEL_OVERLOAD_AUTO_BACKOFF_MS = 5 * 60 * 1000;
+const MODEL_OVERLOAD_FAIL_RESET_WINDOW_MS = 15 * 60 * 1000;
 const MAX_503_BACKOFF_MS = 60 * 60 * 1000;
+export const GEMINI_SHARED_OVERLOAD_STORAGE_KEY = 'tricode_gemini_shared_model_overloads_v1';
 
 export function normalizeModelKey(modelId?: string): string {
   const clean = (modelId || '').trim().toLowerCase();
@@ -207,6 +211,17 @@ export function normalizeModelKey(modelId?: string): string {
 export function isExplicitModelOverloadMessage(message?: string): boolean {
   const lower = String(message || '').toLowerCase();
   return /currently experiencing high demand|spikes in demand|temporarily overloaded|model is overloaded|\boverloaded\b|\bhigh demand\b/i.test(
+    lower
+  );
+}
+
+/**
+ * Narrower check for errors that explicitly attribute HTTP 503 overload to shared model capacity
+ * (as opposed to generic "Service overloaded"), justifying a pool-wide model cooldown.
+ */
+export function isSharedModelCapacityOverloadMessage(message?: string): boolean {
+  const lower = String(message || '').toLowerCase();
+  return /currently experiencing high demand|spikes in demand|model is overloaded|model overloaded|model.*high demand|\bhigh demand\b/i.test(
     lower
   );
 }
@@ -310,6 +325,8 @@ export interface KeyErrorClassification {
     | 'abort'
     | 'unknown';
   scope?: 'model' | 'global';
+  /** True ONLY for explicit Google model-capacity/high-demand overload (shared across pool). */
+  sharedModelScope?: boolean;
   health?: GeminiKeyHealth;
   cooldownUntil?: number;
   retryDelayMs?: number;
@@ -409,20 +426,25 @@ export function classifyGeminiKeyError(params: {
     };
   }
 
-  // 503 explicit model overload / high demand (scoped per modelId, respects Retry-After/RetryInfo)
+  // 503 explicit model overload / high demand (shared across pool for this modelId only; preserves all keys!)
   if (isExplicitModelOverloadMessage(msg)) {
     const parsedDelay = parseRetryAfterMs(msg, params.retryAfterHeader, nowMs);
     const failCount = Math.max(0, params.priorFailCount || 0);
-    const expBackoff = Math.min(60 * 1000, MODEL_OVERLOAD_BACKOFF_MS * Math.pow(2, Math.min(2, failCount)));
+    const expBackoff = Math.min(
+      MAX_MODEL_OVERLOAD_AUTO_BACKOFF_MS,
+      MODEL_OVERLOAD_BACKOFF_MS * Math.pow(2, Math.min(5, failCount))
+    );
     const waitMs = parsedDelay !== null ? Math.min(MAX_503_BACKOFF_MS, Math.max(1000, parsedDelay)) : expBackoff;
+    const isSharedCapacity = isSharedModelCapacityOverloadMessage(msg);
     return {
       rotate: true,
       scope: 'model',
+      sharedModelScope: isSharedCapacity,
       kind: 'model_overload',
       cooldownUntil: nowMs + waitMs,
       retryDelayMs: waitMs,
       label: 'Temporarily overloaded (503)',
-      hint: `Model ${modelLabel} is temporarily overloaded (503 high demand). Your API key is not exhausted — switch model or switch to FreeLLMAPI.`,
+      hint: `Model ${modelLabel} is temporarily overloaded (503 high demand). Your API keys remain healthy — switch model or wait until cooldown ends.`,
     };
   }
 
@@ -504,8 +526,247 @@ export function classifyGeminiKeyError(params: {
   return { rotate: false, kind: 'unknown', label: 'Error' };
 }
 
+export function formatModelDisplayName(modelId?: string): string {
+  const clean = (modelId || '').trim();
+  const lower = clean.toLowerCase();
+  if (lower === 'gemini-4-hydrogen') return 'Gemini Hydrogen';
+  if (lower === 'gemini-helium') return 'Gemini Helium';
+  if (lower === 'gemini-3.5-flash-lite') return 'Gemini 3.5 Flash-Lite';
+  return clean || 'Gemini';
+}
+
+export function sanitizeSharedOverloadText(raw: string, pool?: GeminiKeyPoolConfig | null): string {
+  let out = scrubPoolSecrets(String(raw || ''), pool);
+  out = out.replace(/\bAIza[0-9A-Za-z_-]{10,}/g, '[redacted-key]');
+  out = out.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]');
+  out = out.replace(/\bprojects\/[a-zA-Z0-9._:-]+/gi, 'projects/[redacted]');
+  out = out.replace(/\b(project[_\s-]?number|project[_\s-]?id)\s*[:=]\s*["']?[a-zA-Z0-9._-]+["']?/gi, '$1=[redacted]');
+  out = out.replace(/\bconsumers\/\d+/gi, 'consumers/[redacted]');
+  return out.replace(/\s+/g, ' ').trim().slice(0, 260);
+}
+
+export function pruneSharedModelOverloads(
+  overloads: Record<string, GeminiSharedModelOverload> | undefined,
+  nowMs = Date.now()
+): { next: Record<string, GeminiSharedModelOverload> | undefined; changed: boolean } {
+  if (!overloads) return { next: undefined, changed: false };
+  const kept: Record<string, GeminiSharedModelOverload> = {};
+  let changed = false;
+  for (const [key, entry] of Object.entries(overloads)) {
+    if (
+      entry &&
+      typeof entry.cooldownUntil === 'number' &&
+      Number.isFinite(entry.cooldownUntil) &&
+      nowMs < entry.cooldownUntil
+    ) {
+      kept[normalizeModelKey(key)] = entry;
+    } else {
+      changed = true;
+    }
+  }
+  const hasAny = Object.keys(kept).length > 0;
+  return { next: hasAny ? kept : undefined, changed };
+}
+
+export function getActiveSharedModelOverload(
+  pool: GeminiKeyPoolConfig,
+  modelId?: string,
+  nowMs = Date.now()
+): GeminiSharedModelOverload | undefined {
+  if (!modelId || !pool.sharedModelOverloads) return undefined;
+  const entry = pool.sharedModelOverloads[normalizeModelKey(modelId)];
+  if (!entry || typeof entry.cooldownUntil !== 'number' || nowMs >= entry.cooldownUntil) {
+    return undefined;
+  }
+  return entry;
+}
+
+export function mergeSharedModelOverloads(
+  a?: Record<string, GeminiSharedModelOverload>,
+  b?: Record<string, GeminiSharedModelOverload>,
+  nowMs = Date.now()
+): Record<string, GeminiSharedModelOverload> | undefined {
+  const combined: Record<string, GeminiSharedModelOverload> = {};
+  for (const source of [a, b]) {
+    if (!source) continue;
+    for (const [rawKey, entry] of Object.entries(source)) {
+      if (!entry || typeof entry.cooldownUntil !== 'number' || nowMs >= entry.cooldownUntil) continue;
+      const key = normalizeModelKey(rawKey);
+      const prev = combined[key];
+      if (!prev || entry.cooldownUntil > prev.cooldownUntil || (entry.cooldownUntil === prev.cooldownUntil && entry.updatedAt > prev.updatedAt)) {
+        combined[key] = entry;
+      }
+    }
+  }
+  return Object.keys(combined).length > 0 ? combined : undefined;
+}
+
 /**
- * Promote expired global & per-model cooldowns back to usable and roll over Pacific daily counters.
+ * Safe zero-secret persistence for shared model overload cooldowns across page refreshes.
+ * Stores ONLY modelId, cooldownUntil, status, failCount, retryDelay, sanitized message, updatedAt.
+ */
+export function loadPersistedSharedModelOverloads(
+  nowMs = Date.now()
+): Record<string, GeminiSharedModelOverload> | undefined {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return undefined;
+    const raw = window.localStorage.getItem(GEMINI_SHARED_OVERLOAD_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Record<string, GeminiSharedModelOverload>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+    const sanitized: Record<string, GeminiSharedModelOverload> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (!entry || typeof entry !== 'object') continue;
+      if (typeof entry.cooldownUntil !== 'number' || !Number.isFinite(entry.cooldownUntil) || nowMs >= entry.cooldownUntil) {
+        continue;
+      }
+      const normKey = normalizeModelKey(entry.modelId || key);
+      sanitized[normKey] = {
+        modelId: String(entry.modelId || normKey).slice(0, 120),
+        cooldownUntil: entry.cooldownUntil,
+        status: typeof entry.status === 'number' ? entry.status : 503,
+        failCount: typeof entry.failCount === 'number' && entry.failCount >= 0 ? Math.floor(entry.failCount) : 1,
+        ...(entry.retryDelay ? { retryDelay: String(entry.retryDelay).slice(0, 40) } : {}),
+        ...(entry.lastError ? { lastError: sanitizeSharedOverloadText(entry.lastError) } : {}),
+        updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : nowMs,
+      };
+    }
+    return Object.keys(sanitized).length > 0 ? sanitized : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function savePersistedSharedModelOverloads(
+  overloads: Record<string, GeminiSharedModelOverload> | undefined,
+  nowMs = Date.now()
+): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const { next } = pruneSharedModelOverloads(overloads, nowMs);
+    if (!next) {
+      window.localStorage.removeItem(GEMINI_SHARED_OVERLOAD_STORAGE_KEY);
+      return;
+    }
+    const clean: Record<string, GeminiSharedModelOverload> = {};
+    for (const [k, entry] of Object.entries(next)) {
+      clean[k] = {
+        modelId: String(entry.modelId || k).slice(0, 120),
+        cooldownUntil: entry.cooldownUntil,
+        status: typeof entry.status === 'number' ? entry.status : 503,
+        failCount: Math.max(0, Math.floor(entry.failCount || 0)),
+        ...(entry.retryDelay ? { retryDelay: String(entry.retryDelay).slice(0, 40) } : {}),
+        ...(entry.lastError ? { lastError: sanitizeSharedOverloadText(entry.lastError) } : {}),
+        updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : nowMs,
+      };
+    }
+    window.localStorage.setItem(GEMINI_SHARED_OVERLOAD_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota/privacy mode failures
+  }
+}
+
+/**
+ * Record an explicit Google model-overload cooldown shared across the entire Gemini key pool.
+ * NEVER disables, cools down, increments failCount, or alters health on any API key.
+ * If an active cooldown is already running for this model, preserves it without snowballing backoff.
+ */
+export function recordSharedModelOverload(
+  pool: GeminiKeyPoolConfig,
+  params: {
+    modelId: string;
+    status?: number;
+    message?: string;
+    retryAfterHeader?: string | null;
+    nowMs?: number;
+  }
+): GeminiKeyPoolConfig {
+  const nowMs = params.nowMs ?? Date.now();
+  const modelId = (params.modelId || '').trim() || '_default';
+  const normModel = normalizeModelKey(modelId);
+  const existing = pool.sharedModelOverloads?.[normModel];
+
+  // If a shared cooldown is already active for this model, keep it intact (prevents concurrent
+  // requests from repeatedly extending/snowballing the backoff window).
+  if (existing && typeof existing.cooldownUntil === 'number' && nowMs < existing.cooldownUntil) {
+    return pool;
+  }
+
+  const withinResetWindow =
+    existing && typeof existing.updatedAt === 'number' && nowMs - existing.updatedAt < MODEL_OVERLOAD_FAIL_RESET_WINDOW_MS;
+  const nextFailCount = withinResetWindow ? existing.failCount + 1 : 1;
+  const parsedDelay = parseRetryAfterMs(params.message, params.retryAfterHeader, nowMs);
+  const autoBackoffMs = Math.min(
+    MAX_MODEL_OVERLOAD_AUTO_BACKOFF_MS,
+    MODEL_OVERLOAD_BACKOFF_MS * Math.pow(2, Math.min(5, nextFailCount - 1))
+  );
+  const waitMs =
+    parsedDelay !== null
+      ? Math.min(MAX_503_BACKOFF_MS, Math.max(1000, parsedDelay))
+      : autoBackoffMs;
+  const sanitizedMsg = sanitizeSharedOverloadText(params.message || '503 model overloaded (high demand)', pool);
+  const nextEntry: GeminiSharedModelOverload = {
+    modelId,
+    cooldownUntil: nowMs + waitMs,
+    status: typeof params.status === 'number' ? params.status : 503,
+    failCount: nextFailCount,
+    retryDelay: `${Math.round(waitMs / 1000)}s`,
+    lastError: sanitizedMsg,
+    updatedAt: nowMs,
+  };
+
+  return {
+    ...pool,
+    sharedModelOverloads: {
+      ...(pool.sharedModelOverloads || {}),
+      [normModel]: nextEntry,
+    },
+  };
+}
+
+export function clearSharedModelOverload(
+  pool: GeminiKeyPoolConfig,
+  modelId?: string
+): GeminiKeyPoolConfig {
+  if (!pool.sharedModelOverloads) return pool;
+  if (!modelId) {
+    return { ...pool, sharedModelOverloads: undefined };
+  }
+  const normModel = normalizeModelKey(modelId);
+  if (!(normModel in pool.sharedModelOverloads)) return pool;
+  const copy = { ...pool.sharedModelOverloads };
+  delete copy[normModel];
+  return {
+    ...pool,
+    sharedModelOverloads: Object.keys(copy).length > 0 ? copy : undefined,
+  };
+}
+
+export function formatSharedOverloadBannerMessage(params: {
+  modelId?: string;
+  healthyKeyCount: number;
+  cooldownUntil: number;
+}): string {
+  const displayName = formatModelDisplayName(params.modelId);
+  const count = Math.max(0, params.healthyKeyCount);
+  const keyPhrase =
+    count === 1 ? 'Your 1 API key remains available.' : `Your ${count} API keys remain available.`;
+  let resumeTime: string;
+  try {
+    resumeTime = new Date(params.cooldownUntil).toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  } catch {
+    resumeTime = new Date(params.cooldownUntil).toISOString();
+  }
+  return `${displayName} is temporarily experiencing high demand. ${keyPhrase} Automatic retries are paused until ${resumeTime}.`;
+}
+
+/**
+ * Promote expired global, per-model, and shared model-overload cooldowns back to usable
+ * and roll over Pacific daily counters.
  */
 export function refreshPoolCooldowns(pool: GeminiKeyPoolConfig, nowMs = Date.now()): GeminiKeyPoolConfig {
   const today = getPacificDayKey(nowMs);
@@ -549,7 +810,16 @@ export function refreshPoolCooldowns(pool: GeminiKeyPoolConfig, nowMs = Date.now
     }
     return next;
   });
-  return changed ? { ...pool, keys } : pool;
+  const { next: nextSharedOverloads, changed: sharedChanged } = pruneSharedModelOverloads(
+    pool.sharedModelOverloads,
+    nowMs
+  );
+  if (!changed && !sharedChanged) return pool;
+  return {
+    ...pool,
+    ...(changed ? { keys } : {}),
+    ...(sharedChanged ? { sharedModelOverloads: nextSharedOverloads } : {}),
+  };
 }
 
 function isKeyGloballyBlocked(k: GeminiKeyEntry, nowMs: number): boolean {
@@ -580,7 +850,8 @@ function getActiveModelCooldown(
 
 /**
  * Return ordered candidate keys ready to try for the given modelId.
- * Per-model cooldowns (429 / 503 overload) on another model never block this model.
+ * - An active shared model-overload cooldown pauses ALL automatic rotation for that model only.
+ * - Per-model cooldowns (429 / 503) on another model never block this model.
  */
 export function selectCandidateKeys(
   pool: GeminiKeyPoolConfig,
@@ -588,6 +859,9 @@ export function selectCandidateKeys(
   modelId?: string
 ): { candidates: GeminiKeyEntry[]; refreshedPool: GeminiKeyPoolConfig } {
   const refreshedPool = refreshPoolCooldowns(pool, nowMs);
+  if (modelId && getActiveSharedModelOverload(refreshedPool, modelId, nowMs)) {
+    return { candidates: [], refreshedPool };
+  }
   const ordered = normalizeKeyPriorities(refreshedPool.keys);
   const eligible = ordered.filter((k) => {
     if (isKeyGloballyBlocked(k, nowMs)) return false;
@@ -639,8 +913,9 @@ export function markKeySuccess(
     (k) => k.enabled && k.health !== 'invalid' && k.health !== 'needs_verification'
   );
   const usedEligibleIdx = orderedEligible.findIndex((k) => k.id === keyId);
+  const cleared = modelId ? clearSharedModelOverload(pool, modelId) : pool;
   return {
-    ...pool,
+    ...cleared,
     keys,
     activeKeyId: keyId,
     lastRoundRobinIndex:
@@ -659,6 +934,21 @@ export function markKeyFailure(
   nowMs = Date.now(),
   modelId?: string
 ): GeminiKeyPoolConfig {
+  // Explicit Google model-capacity overload applies at the MODEL level across the whole pool.
+  // Never disable, poison, cool down, or increment failCount on any individual API key.
+  if (classification.kind === 'model_overload' && classification.sharedModelScope && modelId) {
+    return recordSharedModelOverload(pool, {
+      modelId,
+      status: status ?? 503,
+      message: rawError,
+      retryAfterHeader:
+        classification.retryDelayMs !== undefined
+          ? `${Math.max(1, Math.round(classification.retryDelayMs / 1000))}`
+          : undefined,
+      nowMs,
+    });
+  }
+
   const scrubbed = scrubPoolSecrets(rawError, pool).slice(0, 260);
   const today = getPacificDayKey(nowMs);
   const isModelScoped =
@@ -736,6 +1026,7 @@ export function markKeyFailure(
 export function resetAllKeyCooldowns(pool: GeminiKeyPoolConfig): GeminiKeyPoolConfig {
   return {
     ...pool,
+    sharedModelOverloads: undefined,
     keys: pool.keys.map((k) => ({
       ...k,
       health: 'untested' as GeminiKeyHealth,
@@ -760,6 +1051,8 @@ export interface ModelCooldownStatus {
   earliestResetMs?: number;
   isOverloadedOnly: boolean;
   isUnavailableOnly: boolean;
+  sharedModelOverload?: GeminiSharedModelOverload;
+  healthyKeyCount?: number;
   reasonLabel?: string;
 }
 
@@ -833,6 +1126,29 @@ export function getEarliestModelCooldown(
     usable++;
   }
 
+  const healthyKeyCount = enabledKeys.filter((k) => !isKeyGloballyBlocked(k, nowMs)).length;
+  const sharedModelOverload = modelId
+    ? getActiveSharedModelOverload(refreshed, modelId, nowMs)
+    : undefined;
+  if (sharedModelOverload) {
+    return {
+      enabled: enabledKeys.length,
+      usable: 0,
+      coolingCount: healthyKeyCount,
+      overloadedCount: healthyKeyCount,
+      unavailableCount: 0,
+      exhaustedCount: 0,
+      invalidCount,
+      needsVerificationCount,
+      earliestResetMs: sharedModelOverload.cooldownUntil,
+      isOverloadedOnly: true,
+      isUnavailableOnly: false,
+      sharedModelOverload,
+      healthyKeyCount,
+      reasonLabel: '503 high demand',
+    };
+  }
+
   const isOverloadedOnly =
     usable === 0 &&
     overloadedCount > 0 &&
@@ -870,6 +1186,7 @@ export function getEarliestModelCooldown(
     earliestResetMs,
     isOverloadedOnly,
     isUnavailableOnly,
+    healthyKeyCount,
     reasonLabel,
   };
 }

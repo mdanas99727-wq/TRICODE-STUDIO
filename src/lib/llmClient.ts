@@ -32,11 +32,16 @@ import {
 import { attachOptionalBearerAuthHeader } from './authHeaderProvider';
 import {
   classifyGeminiKeyError,
+  clearSharedModelOverload,
   formatCooldownRemaining,
   formatGeminiExhaustedMessage,
+  formatSharedOverloadBannerMessage,
+  getActiveSharedModelOverload,
   getEarliestModelCooldown,
   markKeyFailure,
   markKeySuccess,
+  mergeSharedModelOverloads,
+  recordSharedModelOverload,
   scrubPoolSecrets,
   selectCandidateKeys,
 } from './geminiKeyPool';
@@ -140,6 +145,8 @@ export interface DispatchOptions {
   geminiTotalBudgetMs?: number;
   /** Optional cap on cross-project Gemini key attempts per request. */
   geminiMaxKeyAttempts?: number;
+  /** Explicit manual-retry flag to clear an expired/active shared model overload cooldown for this request. */
+  bypassSharedModelCooldown?: boolean;
 }
 
 function getEffectiveTransport(provider: ProviderConfig, override?: TransportMode): TransportMode {
@@ -988,17 +995,34 @@ async function streamGeminiWithPoolFailover(
     ? extractGeminiPoolFromRouter(getGlobalAiRouter())
     : getGlobalGeminiPool();
 
-  const commitPool = (next: GeminiKeyPoolConfig) => {
-    workingPool = next;
+  const getLatestPoolSnapshot = (): GeminiKeyPoolConfig =>
+    usingExternalPool
+      ? workingPool
+      : routerHasGeminiKeys
+      ? extractGeminiPoolFromRouter(getGlobalAiRouter())
+      : getGlobalGeminiPool();
+
+  const commitPool = (next: GeminiKeyPoolConfig, opts?: { allowClearSharedOverload?: boolean }) => {
+    let toCommit = next;
+    if (!usingExternalPool && !opts?.allowClearSharedOverload) {
+      const latest = getLatestPoolSnapshot();
+      if (latest.sharedModelOverloads) {
+        const merged = mergeSharedModelOverloads(latest.sharedModelOverloads, next.sharedModelOverloads);
+        if (merged !== next.sharedModelOverloads) {
+          toCommit = { ...next, sharedModelOverloads: merged };
+        }
+      }
+    }
+    workingPool = toCommit;
     if (usingExternalPool) {
-      options.onGeminiPoolChange?.(next);
+      options.onGeminiPoolChange?.(toCommit);
     } else if (routerHasGeminiKeys) {
-      const nextRouter = syncGeminiPoolUpdateIntoRouter(getGlobalAiRouter(), next);
+      const nextRouter = syncGeminiPoolUpdateIntoRouter(getGlobalAiRouter(), toCommit);
       setGlobalAiRouter(nextRouter, true, true);
-      options.onGeminiPoolChange?.(next);
+      options.onGeminiPoolChange?.(toCommit);
     } else {
-      setGlobalGeminiPool(next);
-      options.onGeminiPoolChange?.(next);
+      setGlobalGeminiPool(toCommit);
+      options.onGeminiPoolChange?.(toCommit);
     }
   };
 
@@ -1054,6 +1078,12 @@ async function streamGeminiWithPoolFailover(
   }
 
   const modelId = (fullReq.model || '').trim() || undefined;
+  if (options.bypassSharedModelCooldown && modelId) {
+    const cleared = clearSharedModelOverload(workingPool, modelId);
+    if (cleared !== workingPool) {
+      commitPool(cleared, { allowClearSharedOverload: true });
+    }
+  }
   const { candidates, refreshedPool } = selectCandidateKeys(workingPool, Date.now(), modelId);
   if (refreshedPool !== workingPool) {
     commitPool(refreshedPool);
@@ -1104,6 +1134,38 @@ async function streamGeminiWithPoolFailover(
   if (candidates.length === 0) {
     const nowMs = Date.now();
     const cooldownStatus = getEarliestModelCooldown(workingPool, modelId, nowMs);
+    const sharedOverload = cooldownStatus.sharedModelOverload;
+    if (sharedOverload) {
+      const healthyCount = cooldownStatus.healthyKeyCount ?? cooldownStatus.enabled;
+      const msg = formatSharedOverloadBannerMessage({
+        modelId,
+        healthyKeyCount: healthyCount,
+        cooldownUntil: sharedOverload.cooldownUntil,
+      });
+      emitFailover({
+        timestamp: nowMs,
+        fromKeyId: 'model',
+        fromLabel: modelId || 'Gemini',
+        status: sharedOverload.status || 503,
+        code: 'MODEL_OVERLOADED',
+        modelId,
+        reason: msg,
+        exhaustedAll: true,
+        isOverload: true,
+        sharedModelCooldown: true,
+        earliestResetMs: sharedOverload.cooldownUntil,
+      });
+      onEvent({
+        type: 'error',
+        status: sharedOverload.status || 503,
+        code: 'MODEL_OVERLOADED',
+        message: msg,
+        retryAfter: sharedOverload.retryDelay,
+        hint: `This is a Google model-capacity issue on ${modelId || 'this model'}, not exhausted quota. Switch model manually or retry after cooldown ends.`,
+      });
+      return;
+    }
+
     const waitStr =
       cooldownStatus.earliestResetMs && cooldownStatus.earliestResetMs > nowMs
         ? ` Earliest cooldown ends in ${formatCooldownRemaining(cooldownStatus.earliestResetMs, nowMs)}.`
@@ -1212,6 +1274,45 @@ async function streamGeminiWithPoolFailover(
   try {
     for (let i = 0; i < cappedCandidates.length; i++) {
       if (options.signal?.aborted) return;
+
+      // Re-check shared model-overload cooldown before each attempt so concurrent requests
+      // immediately stop rotating the moment any sibling request detects explicit 503 high demand.
+      const latestPoolView = getLatestPoolSnapshot();
+      const activeSharedNow = modelId
+        ? getActiveSharedModelOverload(latestPoolView, modelId, Date.now())
+        : undefined;
+      if (activeSharedNow && !(options.bypassSharedModelCooldown && i === 0)) {
+        const nowMs = Date.now();
+        const st = getEarliestModelCooldown(latestPoolView, modelId, nowMs);
+        const healthyCount = st.healthyKeyCount ?? st.enabled;
+        const msg = formatSharedOverloadBannerMessage({
+          modelId,
+          healthyKeyCount: healthyCount,
+          cooldownUntil: activeSharedNow.cooldownUntil,
+        });
+        emitFailover({
+          timestamp: nowMs,
+          fromKeyId: 'model',
+          fromLabel: modelId || 'Gemini',
+          status: activeSharedNow.status || 503,
+          code: 'MODEL_OVERLOADED',
+          modelId,
+          reason: msg,
+          exhaustedAll: true,
+          isOverload: true,
+          sharedModelCooldown: true,
+          earliestResetMs: activeSharedNow.cooldownUntil,
+        });
+        onEvent({
+          type: 'error',
+          status: activeSharedNow.status || 503,
+          code: 'MODEL_OVERLOADED',
+          message: msg,
+          retryAfter: activeSharedNow.retryDelay,
+          hint: `This is a Google model-capacity issue on ${modelId || 'this model'}, not exhausted quota. Switch model manually or retry after cooldown ends.`,
+        });
+        return;
+      }
 
       const elapsedMs = Date.now() - requestStartMs;
       const remainingBudgetMs = totalBudgetMs - elapsedMs;
@@ -1384,7 +1485,9 @@ async function streamGeminiWithPoolFailover(
         for (const ev of bufferedEvents) {
           onEvent(ev);
         }
-        commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId));
+        commitPool(markKeySuccess(workingPool, candidate.id, Date.now(), true, modelId), {
+          allowClearSharedOverload: true,
+        });
         return;
       }
 
@@ -1432,7 +1535,94 @@ async function streamGeminiWithPoolFailover(
         return;
       }
 
-      // Rotate key: record failure & cooldown/status (scoped per modelId for 429/503)
+      // Explicit Google model-capacity overload (503 high demand):
+      // Pause ONLY this model across the pool immediately, keep EVERY API key enabled & healthy,
+      // and DO NOT rotate through additional keys.
+      if (classification.kind === 'model_overload' && classification.sharedModelScope && modelId) {
+        const nowMs = Date.now();
+        const nextPool = recordSharedModelOverload(workingPool, {
+          modelId,
+          status: attemptError.status ?? 503,
+          message: scrubbedMsg,
+          retryAfterHeader: attemptError.retryAfter || attemptError.diagnostic?.retryDelay,
+          nowMs,
+        });
+        commitPool(nextPool);
+        const st = getEarliestModelCooldown(nextPool, modelId, nowMs);
+        const shared = st.sharedModelOverload;
+        const healthyCount = st.healthyKeyCount ?? st.enabled;
+        const cooldownUntil = shared?.cooldownUntil ?? classification.cooldownUntil ?? nowMs + 15_000;
+        const msg = formatSharedOverloadBannerMessage({
+          modelId,
+          healthyKeyCount: healthyCount,
+          cooldownUntil,
+        });
+        emitFailover({
+          timestamp: nowMs,
+          fromKeyId: candidate.id,
+          fromLabel: keyDisplay,
+          status: attemptError.status ?? 503,
+          code: 'MODEL_OVERLOADED',
+          modelId,
+          reason: msg,
+          exhaustedAll: true,
+          isOverload: true,
+          sharedModelCooldown: true,
+          earliestResetMs: cooldownUntil,
+          diagnostic: lastDiagnostic,
+        });
+        onEvent({
+          type: 'error',
+          status: attemptError.status ?? 503,
+          code: 'MODEL_OVERLOADED',
+          message: msg,
+          hint: `Your ${healthyCount} API ${healthyCount === 1 ? 'key remains' : 'keys remain'} healthy (not exhausted quota). Other Gemini models remain available, or retry ${modelId} after cooldown ends.`,
+          retryAfter: shared?.retryDelay || lastRetryAfter,
+          diagnostic: lastDiagnostic,
+        });
+        return;
+      }
+
+      // Concurrent guard: if a sibling request recorded a shared model overload while this
+      // attempt was in flight, do not mark this key failed or rotate to another key.
+      const siblingPoolView = getLatestPoolSnapshot();
+      const siblingShared = modelId
+        ? getActiveSharedModelOverload(siblingPoolView, modelId, Date.now())
+        : undefined;
+      if (siblingShared && !(options.bypassSharedModelCooldown && i === 0)) {
+        const nowMs = Date.now();
+        const st = getEarliestModelCooldown(siblingPoolView, modelId, nowMs);
+        const healthyCount = st.healthyKeyCount ?? st.enabled;
+        const msg = formatSharedOverloadBannerMessage({
+          modelId,
+          healthyKeyCount: healthyCount,
+          cooldownUntil: siblingShared.cooldownUntil,
+        });
+        emitFailover({
+          timestamp: nowMs,
+          fromKeyId: 'model',
+          fromLabel: modelId || 'Gemini',
+          status: siblingShared.status || 503,
+          code: 'MODEL_OVERLOADED',
+          modelId,
+          reason: msg,
+          exhaustedAll: true,
+          isOverload: true,
+          sharedModelCooldown: true,
+          earliestResetMs: siblingShared.cooldownUntil,
+        });
+        onEvent({
+          type: 'error',
+          status: siblingShared.status || 503,
+          code: 'MODEL_OVERLOADED',
+          message: msg,
+          retryAfter: siblingShared.retryDelay,
+          hint: `This is a Google model-capacity issue on ${modelId || 'this model'}, not exhausted quota. Switch model manually or retry after cooldown ends.`,
+        });
+        return;
+      }
+
+      // Rotate key: record failure & cooldown/status (independent per-project failover for 429/401/403/402/general 503)
       commitPool(markKeyFailure(workingPool, candidate.id, classification, scrubbedMsg, attemptError.status, Date.now(), modelId));
 
       // Never restart after user-visible text, tool_call, or live thinking has already been emitted —

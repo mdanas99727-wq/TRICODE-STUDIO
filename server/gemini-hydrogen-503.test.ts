@@ -204,7 +204,9 @@ test('1. classifies explicit Hydrogen 503 overload separately and scopes cooldow
   const pool = makePool([{ id: 'k1', label: 'Project A', apiKey: 'AIzaSyProjA_111111111111', priorityOrder: 0 }]);
   const updated = markKeyFailure(pool, 'k1', cls, '503 high demand', 503, now, 'gemini-4-hydrogen');
 
-  assert.ok(updated.keys[0].modelCooldowns?.['gemini-4-hydrogen']);
+  assert.ok(updated.sharedModelOverloads?.['gemini-4-hydrogen']);
+  assert.equal(updated.sharedModelOverloads?.['gemini-helium'], undefined);
+  assert.equal(updated.keys[0].modelCooldowns?.['gemini-4-hydrogen'], undefined);
   assert.equal(updated.keys[0].modelCooldowns?.['gemini-helium'], undefined);
   assert.equal(getPoolSummary(updated, now, 'gemini-4-hydrogen').isOverloadedOnly, true);
   assert.equal(getPoolSummary(updated, now, 'gemini-4-hydrogen').badgeText, 'Gemini · Overloaded');

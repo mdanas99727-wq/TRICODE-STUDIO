@@ -425,6 +425,7 @@ export function extractGeminiPoolFromRouter(router: AiRouterConfig): GeminiKeyPo
     autoFallbackToFreeLlm: router.autoFallbackToFreeLlm,
     lastRoundRobinIndex: router.lastRoundRobinIndex,
     activeKeyId: keys.find((k) => k.id === router.activeEntryId)?.id || keys[0]?.id,
+    ...(router.geminiModelOverloads ? { sharedModelOverloads: router.geminiModelOverloads } : {}),
   };
 }
 
@@ -486,12 +487,16 @@ export function syncGeminiPoolUpdateIntoRouter(
     };
   });
 
-  if (!changed) return router;
+  const nextOverloads = nextPool.sharedModelOverloads;
+  const overloadsChanged =
+    JSON.stringify(router.geminiModelOverloads || null) !== JSON.stringify(nextOverloads || null);
+  if (!changed && !overloadsChanged) return router;
   return {
     ...router,
-    entries,
+    ...(changed ? { entries } : {}),
     activeEntryId: nextPool.activeKeyId || router.activeEntryId,
     lastRoundRobinIndex: nextPool.lastRoundRobinIndex,
+    geminiModelOverloads: nextOverloads,
   };
 }
 
