@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.3.0';
+export const BRIDGE_VERSION = '3.4.0';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.3.0';
+const BRIDGE_VERSION = '3.4.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -88,6 +88,7 @@ const BRIDGE_CAPABILITIES = [
   'heartbeat',
   'resources',
   'claude-cli',
+  'codex.app-server',
   'mcp.stdio',
   'mcp.http',
   'hooks.exec',
@@ -3961,6 +3962,475 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/desktop/session/stop') {
       sendJson(res, 200, { ok: true, stoppedAt: Date.now() });
+      return;
+    }
+
+    // ---- Phase 26: Native OpenAI Codex App Server (stdio JSON-RPC 2.0, loopback + Bearer protected) ----
+    if (url.pathname.startsWith('/codex/')) {
+      const codexState = globalThis.__TRICODE_CODEX_STATE__ || (globalThis.__TRICODE_CODEX_STATE__ = {
+        child: null,
+        rl: null,
+        nextId: 1,
+        pending: new Map(),
+        approvals: new Map(),
+        sseClients: new Set(),
+        state: 'disconnected',
+        cwd: '',
+        version: '',
+        protocolVersion: '',
+        userAgent: '',
+        account: { status: 'unknown', loginCommand: 'codex login' },
+        activeThreadId: '',
+        activeTurnId: '',
+        savedThreadIds: new Set(),
+        lastError: '',
+      });
+
+      const CODEX_ALLOWED_RPC = new Set([
+        'account/read',
+        'account/login/start',
+        'model/list',
+        'thread/list',
+        'thread/start',
+        'thread/resume',
+        'turn/start',
+        'turn/interrupt',
+        'skills/list',
+        'mcpServerStatus/list',
+        'config/mcpServer/reload',
+        'review/start',
+      ]);
+      const CODEX_ALLOWED_DECISIONS = new Set(['accept', 'acceptForSession', 'decline', 'cancel']);
+      const CODEX_ALLOWED_SANDBOX = new Set(['read-only', 'workspace-write', 'danger-full-access']);
+
+      const broadcastCodex = (evt) => {
+        const line = 'data: ' + JSON.stringify(Object.assign({ timestamp: Date.now() }, evt)) + '\\n\\n';
+        for (const client of Array.from(codexState.sseClients)) {
+          try {
+            client.write(line);
+          } catch {
+            codexState.sseClients.delete(client);
+          }
+        }
+      };
+
+      const isCodexRunning = () => Boolean(codexState.child && codexState.child.exitCode === null && !codexState.child.killed);
+
+      const getCodexStatusPayload = (installed, version, errorMsg) => ({
+        bridgeConnected: true,
+        bridgeVersion: BRIDGE_VERSION,
+        codexInstalled: Boolean(installed || isCodexRunning()),
+        codexVersion: version || codexState.version || undefined,
+        appServerSupported: Boolean(installed || isCodexRunning()),
+        appServerRunning: isCodexRunning(),
+        connectionState: codexState.state,
+        cwd: codexState.cwd || WORKSPACE_ROOT,
+        protocolVersion: codexState.protocolVersion || undefined,
+        userAgent: codexState.userAgent || undefined,
+        account: codexState.account,
+        activeThreadId: codexState.activeThreadId || undefined,
+        activeTurnId: codexState.activeTurnId || undefined,
+        pendingApprovalCount: codexState.approvals.size,
+        lastError: errorMsg || codexState.lastError || undefined,
+        checkedAt: Date.now(),
+      });
+
+      const writeCodexJson = (obj) => {
+        if (!codexState.child || !codexState.child.stdin || codexState.child.stdin.destroyed) {
+          throw new Error('Codex App Server stdin is not available.');
+        }
+        codexState.child.stdin.write(JSON.stringify(obj) + '\\n');
+      };
+
+      const sendCodexRpc = (method, params) => new Promise((resolve, reject) => {
+        if (!isCodexRunning()) {
+          reject(new Error('Codex App Server is not running.'));
+          return;
+        }
+        const id = codexState.nextId++;
+        const timer = setTimeout(() => {
+          codexState.pending.delete(id);
+          reject(new Error('Codex RPC timeout for ' + method));
+        }, 25000);
+        codexState.pending.set(id, { resolve, reject, timer });
+        try {
+          writeCodexJson({ jsonrpc: '2.0', id, method, params: params || {} });
+        } catch (err) {
+          clearTimeout(timer);
+          codexState.pending.delete(id);
+          reject(err);
+        }
+      });
+
+      const stopCodexChild = () => {
+        if (codexState.rl) {
+          try { codexState.rl.close(); } catch {}
+          codexState.rl = null;
+        }
+        const ch = codexState.child;
+        codexState.child = null;
+        for (const [, p] of codexState.pending) {
+          clearTimeout(p.timer);
+          p.reject(new Error('Codex App Server stopped.'));
+        }
+        codexState.pending.clear();
+        codexState.approvals.clear();
+        codexState.activeTurnId = '';
+        codexState.state = 'disconnected';
+        if (ch) {
+          killChildTree(ch);
+        }
+      };
+
+      const probeCodexVersion = () => new Promise((resolve) => {
+        let out = '';
+        let done = false;
+        const finish = (r) => {
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          resolve(r);
+        };
+        const t = setTimeout(() => finish({ installed: false, version: '', error: 'Timed out probing codex --version.' }), 4000);
+        let ch;
+        try {
+          ch = spawn('codex', ['--version'], { shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+        } catch (err) {
+          finish({ installed: false, version: '', error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        ch.stdout.on('data', (d) => { if (out.length < 2048) out += d.toString('utf8'); });
+        ch.stderr.on('data', (d) => { if (out.length < 2048) out += d.toString('utf8'); });
+        ch.on('error', (err) => {
+          finish({
+            installed: false,
+            version: '',
+            error: err && err.code === 'ENOENT'
+              ? 'Codex CLI was not found on PATH. Install @openai/codex locally.'
+              : redactBridgeSecrets(err.message),
+          });
+        });
+        ch.on('close', (code) => {
+          const clean = redactBridgeSecrets(out).trim();
+          const m = clean.match(/\\b(\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9._-]+)?)\\b/);
+          if (code === 0) {
+            codexState.version = m ? m[1] : clean;
+            finish({ installed: true, version: codexState.version });
+          } else {
+            finish({ installed: false, version: '', error: clean || 'codex --version exited with code ' + code });
+          }
+        });
+      });
+
+      const parseAcct = (raw) => {
+        const acct = raw && raw.account;
+        if (acct && typeof acct === 'object') {
+          const t = String(acct.type || '').toLowerCase();
+          return {
+            status: 'authenticated',
+            authMode: t.includes('chatgpt') ? 'chatgpt' : t.includes('api') ? 'api_key' : 'unknown',
+            planType: typeof acct.planType === 'string' ? acct.planType : undefined,
+            requiresOpenaiAuth: Boolean(raw.requiresOpenaiAuth),
+            loginCommand: 'codex login',
+          };
+        }
+        return {
+          status: 'unauthenticated',
+          requiresOpenaiAuth: true,
+          loginCommand: 'codex login',
+          note: 'Run \`codex login\` in your local terminal to authenticate Codex.',
+        };
+      };
+
+      const startCodexProcess = async (requestedCwd) => {
+        const targetCwd = findApprovedRoot(requestedCwd || codexState.cwd || WORKSPACE_ROOT);
+        if (isCodexRunning()) {
+          return getCodexStatusPayload(true, codexState.version);
+        }
+        stopCodexChild();
+        codexState.cwd = targetCwd;
+        codexState.state = 'starting';
+        codexState.lastError = '';
+        broadcastCodex({ type: 'connection', state: 'starting' });
+
+        const ch = spawn('codex', ['app-server', '--listen', 'stdio://'], {
+          cwd: targetCwd,
+          shell: false,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true,
+        });
+        codexState.child = ch;
+        let lineBuf = '';
+        ch.stdout.on('data', (chunk) => {
+          lineBuf += chunk.toString('utf8');
+          if (lineBuf.length > 2 * 1024 * 1024) {
+            lineBuf = '';
+            broadcastCodex({ type: 'protocol_error', error: 'Dropped oversized Codex JSON-RPC line.' });
+            return;
+          }
+          const lines = lineBuf.split(/\\r?\\n/);
+          lineBuf = lines.pop() || '';
+          for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) continue;
+            let msg;
+            try {
+              msg = JSON.parse(trimmed);
+            } catch {
+              broadcastCodex({ type: 'protocol_error', error: 'Malformed JSON-RPC line from Codex App Server.' });
+              continue;
+            }
+            if (!msg || typeof msg !== 'object') continue;
+            if (msg.id !== undefined && !('method' in msg)) {
+              const p = codexState.pending.get(Number(msg.id));
+              if (!p) continue;
+              clearTimeout(p.timer);
+              codexState.pending.delete(Number(msg.id));
+              if (msg.error) {
+                p.reject(new Error(redactBridgeSecrets(msg.error.message || JSON.stringify(msg.error))));
+              } else {
+                p.resolve(msg.result);
+              }
+            } else if (msg.id !== undefined && typeof msg.method === 'string') {
+              const params = msg.params || {};
+              if (msg.method === 'item/commandExecution/requestApproval' || msg.method === 'item/fileChange/requestApproval') {
+                const requestId = 'appr_' + String(msg.id);
+                const approval = {
+                  requestId,
+                  kind: msg.method === 'item/commandExecution/requestApproval' ? 'commandExecution' : 'fileChange',
+                  threadId: params.threadId || codexState.activeThreadId || undefined,
+                  turnId: params.turnId || codexState.activeTurnId || undefined,
+                  itemId: params.itemId,
+                  command: params.command ? redactBridgeSecrets(String(params.command)) : undefined,
+                  cwd: params.cwd || codexState.cwd,
+                  reason: params.reason ? redactBridgeSecrets(String(params.reason)) : undefined,
+                  changes: Array.isArray(params.changes) ? params.changes : undefined,
+                  availableDecisions: ['accept', 'acceptForSession', 'decline', 'cancel'],
+                  receivedAt: Date.now(),
+                };
+                codexState.approvals.set(requestId, { rpcId: msg.id, approval });
+                broadcastCodex({ type: 'approval_requested', approval });
+              } else {
+                try {
+                  writeCodexJson({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Unsupported server request' } });
+                } catch {}
+              }
+            } else if (typeof msg.method === 'string') {
+              const params = msg.params || {};
+              if (msg.method === 'thread/started' && params.thread && params.thread.id) {
+                codexState.activeThreadId = params.thread.id;
+                codexState.savedThreadIds.add(params.thread.id);
+                broadcastCodex({ type: 'thread_started', threadId: params.thread.id });
+              } else if (msg.method === 'turn/started') {
+                const tid = (params.turn && params.turn.id) || params.turnId || '';
+                codexState.activeTurnId = tid;
+                broadcastCodex({ type: 'turn_started', threadId: params.threadId || codexState.activeThreadId, turnId: tid });
+              } else if (msg.method === 'turn/completed') {
+                codexState.activeTurnId = '';
+                const st = (params.turn && params.turn.status) || params.status || 'completed';
+                const errObj = (params.turn && params.turn.error) || params.error;
+                if (st === 'failed' || errObj) {
+                  broadcastCodex({ type: 'turn_failed', threadId: params.threadId, error: redactBridgeSecrets(errObj && errObj.message ? errObj.message : String(errObj || 'Turn failed')) });
+                } else {
+                  broadcastCodex({ type: 'turn_completed', threadId: params.threadId, status: st });
+                }
+              } else if (msg.method === 'item/agentMessage/delta') {
+                broadcastCodex({ type: 'agent_delta', itemId: params.itemId, delta: String(params.delta || '') });
+              } else if (msg.method === 'item/reasoning/summaryTextDelta' || msg.method === 'item/reasoning/textDelta') {
+                broadcastCodex({ type: 'reasoning_delta', itemId: params.itemId, delta: String(params.delta || '') });
+              } else if (msg.method === 'item/commandExecution/outputDelta') {
+                broadcastCodex({ type: 'command_output', itemId: params.itemId, delta: redactBridgeSecrets(String(params.delta || '')) });
+              } else if ((msg.method === 'item/started' || msg.method === 'item/completed') && params.item) {
+                const it = params.item;
+                if (it.type === 'commandExecution') {
+                  broadcastCodex({
+                    type: msg.method === 'item/started' ? 'command_started' : 'command_completed',
+                    itemId: it.id,
+                    command: {
+                      id: String(it.id || ''),
+                      command: redactBridgeSecrets(String(it.command || '')),
+                      cwd: it.cwd,
+                      output: redactBridgeSecrets(String(it.aggregatedOutput || '')),
+                      status: msg.method === 'item/started' ? 'running' : (it.status === 'failed' ? 'failed' : it.status === 'declined' ? 'declined' : 'completed'),
+                      exitCode: typeof it.exitCode === 'number' ? it.exitCode : undefined,
+                    },
+                  });
+                } else if (it.type === 'fileChange') {
+                  broadcastCodex({ type: 'file_change', itemId: it.id, status: it.status, changes: Array.isArray(it.changes) ? it.changes : [] });
+                } else if (msg.method === 'item/completed') {
+                  broadcastCodex({ type: 'item_completed', itemId: it.id, text: typeof it.text === 'string' ? it.text : undefined, status: it.type });
+                }
+              } else if (msg.method === 'account/updated') {
+                codexState.account = parseAcct(params);
+                broadcastCodex({ type: 'account', account: codexState.account });
+              } else if (msg.method === 'error') {
+                broadcastCodex({ type: 'protocol_error', error: redactBridgeSecrets(String((params.error && params.error.message) || params.message || 'Codex error')) });
+              }
+            }
+          }
+        });
+        ch.stderr.on('data', (d) => {
+          const clean = redactBridgeSecrets(d.toString('utf8')).trim();
+          if (clean) broadcastCodex({ type: 'stderr', text: clean });
+        });
+        ch.on('error', (err) => {
+          codexState.state = err && err.code === 'ENOENT' ? 'cli_missing' : 'error';
+          codexState.lastError = redactBridgeSecrets(err.message);
+          broadcastCodex({ type: 'connection', state: codexState.state, error: codexState.lastError });
+        });
+        ch.on('close', (code) => {
+          if (codexState.child === ch) {
+            codexState.child = null;
+            codexState.approvals.clear();
+            codexState.activeTurnId = '';
+            codexState.state = code && code !== 0 ? 'error' : 'disconnected';
+            broadcastCodex({ type: 'exit', exitCode: code });
+            broadcastCodex({ type: 'connection', state: codexState.state });
+          }
+        });
+
+        const init = await sendCodexRpc('initialize', {
+          clientInfo: { name: 'tricode_studio', title: 'TriCode Studio', version: BRIDGE_VERSION },
+          capabilities: { experimentalApi: false },
+        });
+        codexState.protocolVersion = (init && init.protocolVersion) || 'jsonrpc-2.0';
+        codexState.userAgent = (init && init.userAgent) || '';
+        writeCodexJson({ jsonrpc: '2.0', method: 'initialized', params: {} });
+
+        try {
+          const acctRaw = await sendCodexRpc('account/read', { refreshToken: false });
+          codexState.account = parseAcct(acctRaw);
+          codexState.state = codexState.account.status === 'unauthenticated' ? 'auth_required' : 'connected';
+        } catch {
+          codexState.account = { status: 'unknown', loginCommand: 'codex login' };
+          codexState.state = 'connected';
+        }
+        broadcastCodex({ type: 'connection', state: codexState.state });
+        broadcastCodex({ type: 'account', account: codexState.account });
+        return getCodexStatusPayload(true, codexState.version);
+      };
+
+      if (req.method === 'GET' && url.pathname === '/codex/status') {
+        const probe = isCodexRunning()
+          ? { installed: true, version: codexState.version }
+          : await probeCodexVersion();
+        if (!probe.installed && !isCodexRunning()) {
+          codexState.state = 'cli_missing';
+          codexState.lastError = probe.error || '';
+        }
+        sendJson(res, 200, getCodexStatusPayload(probe.installed, probe.version, probe.error));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/codex/start') {
+        const body = await readJson(req);
+        try {
+          const st = await startCodexProcess(body.cwd);
+          const pendingApprovals = Array.from(codexState.approvals.values()).map((a) => a.approval);
+          sendJson(res, 200, { ok: true, status: st, pendingApprovals });
+        } catch (err) {
+          stopCodexChild();
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/codex/stop') {
+        stopCodexChild();
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/codex/reconnect') {
+        const prevCwd = codexState.cwd || WORKSPACE_ROOT;
+        stopCodexChild();
+        try {
+          const st = await startCodexProcess(prevCwd);
+          sendJson(res, 200, { ok: true, status: st });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+        }
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/codex/events') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        codexState.sseClients.add(res);
+        res.write('data: ' + JSON.stringify({ type: 'connection', state: codexState.state, timestamp: Date.now() }) + '\\n\\n');
+        req.on('close', () => {
+          codexState.sseClients.delete(res);
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/codex/rpc') {
+        const body = await readJson(req);
+        const method = String(body.method || '').trim();
+        if (!CODEX_ALLOWED_RPC.has(method)) {
+          sendJson(res, 403, { ok: false, error: 'Disallowed Codex RPC method: ' + method });
+          return;
+        }
+        const params = body.params && typeof body.params === 'object' ? Object.assign({}, body.params) : {};
+        if (method === 'thread/start') {
+          const safeCwd = findApprovedRoot(params.cwd || codexState.cwd || WORKSPACE_ROOT);
+          const sb = String(params.sandbox || 'read-only');
+          if (!CODEX_ALLOWED_SANDBOX.has(sb)) {
+            sendJson(res, 400, { ok: false, error: 'Unsupported sandbox mode.' });
+            return;
+          }
+          if (sb === 'danger-full-access' && params.confirmFullAccess !== true) {
+            sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
+            return;
+          }
+          params.cwd = safeCwd;
+          params.sandbox = sb;
+          delete params.confirmFullAccess;
+        }
+        if (method === 'turn/start') {
+          if (params.sandboxPolicy && params.sandboxPolicy.type === 'dangerFullAccess' && params.confirmFullAccess !== true) {
+            sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
+            return;
+          }
+          delete params.confirmFullAccess;
+        }
+        try {
+          const result = await sendCodexRpc(method, params);
+          sendJson(res, 200, { ok: true, result });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/codex/approval') {
+        const body = await readJson(req);
+        const requestId = String(body.requestId || '');
+        const decision = String(body.decision || '');
+        if (!CODEX_ALLOWED_DECISIONS.has(decision)) {
+          sendJson(res, 400, { ok: false, error: 'Invalid approval decision.' });
+          return;
+        }
+        const entry = codexState.approvals.get(requestId);
+        if (!entry) {
+          sendJson(res, 404, { ok: false, error: 'Pending approval not found or already resolved.' });
+          return;
+        }
+        codexState.approvals.delete(requestId);
+        try {
+          writeCodexJson({ jsonrpc: '2.0', id: entry.rpcId, result: { decision } });
+          broadcastCodex({ type: 'approval_resolved', decision, approval: entry.approval });
+          sendJson(res, 200, { ok: true, requestId, decision });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+        }
+        return;
+      }
+
+      sendJson(res, 404, { ok: false, error: 'Unknown Codex route.' });
       return;
     }
 

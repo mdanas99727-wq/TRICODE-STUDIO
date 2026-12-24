@@ -49,6 +49,69 @@ export function getOverloadBannerActionMeta(params: {
   };
 }
 
+export interface CooldownCountdownControllerParams {
+  cooldownUntil: number | undefined;
+  onTick: (nowMs: number) => void;
+  now?: () => number;
+  setIntervalFn?: (cb: () => void, ms: number) => ReturnType<typeof setInterval>;
+  clearIntervalFn?: (id: ReturnType<typeof setInterval>) => void;
+  intervalMs?: number;
+}
+
+/**
+ * Pure lifecycle-safe countdown controller for shared model overload banners.
+ * - Syncs immediately when started or when model/deadline changes.
+ * - Ticks once per second while active.
+ * - Automatically clears its interval as soon as now >= cooldownUntil.
+ * - Prevents updates after expiry or cleanup/unmount (safe under React StrictMode).
+ * - Never mutates or deletes cooldown records.
+ */
+export function startCooldownCountdownController(
+  params: CooldownCountdownControllerParams
+): () => void {
+  const now = params.now ?? (() => Date.now());
+  const setIntervalFn = params.setIntervalFn ?? ((cb, ms) => setInterval(cb, ms));
+  const clearIntervalFn = params.clearIntervalFn ?? ((id) => clearInterval(id));
+  const intervalMs = params.intervalMs ?? 1000;
+
+  let disposed = false;
+  let timerId: ReturnType<typeof setInterval> | undefined;
+
+  const stop = () => {
+    disposed = true;
+    if (timerId !== undefined) {
+      clearIntervalFn(timerId);
+      timerId = undefined;
+    }
+  };
+
+  if (typeof params.cooldownUntil !== 'number' || !Number.isFinite(params.cooldownUntil)) {
+    return stop;
+  }
+
+  const deadline = params.cooldownUntil;
+  const initialNow = now();
+  params.onTick(initialNow);
+
+  if (initialNow >= deadline) {
+    return stop;
+  }
+
+  timerId = setIntervalFn(() => {
+    if (disposed) {
+      stop();
+      return;
+    }
+    const tickNow = now();
+    params.onTick(tickNow);
+    if (tickNow >= deadline) {
+      stop();
+    }
+  }, intervalMs);
+
+  return stop;
+}
+
 interface GeminiModelOverloadBannerProps {
   pool: GeminiKeyPoolConfig;
   modelId: string;
@@ -74,13 +137,14 @@ export const GeminiModelOverloadBanner: React.FC<GeminiModelOverloadBannerProps>
         (e) => e.modelId.trim().toLowerCase() === modelId.trim().toLowerCase()
       )
     : undefined;
+  const cooldownUntil = entry?.cooldownUntil;
 
   useEffect(() => {
-    if (!entry) return;
-    if (Date.now() >= entry.cooldownUntil) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [entry?.cooldownUntil]);
+    return startCooldownCountdownController({
+      cooldownUntil,
+      onTick: setNowMs,
+    });
+  }, [modelId, cooldownUntil]);
 
   if (!entry) return null;
 

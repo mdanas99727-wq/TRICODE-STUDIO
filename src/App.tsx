@@ -6,6 +6,7 @@ import {
   Cloud,
   CloudOff,
   Columns2,
+  Cpu,
   Film,
   FolderKanban,
   FolderOpen,
@@ -155,6 +156,9 @@ const LocalFolderModal = React.lazy(() =>
 );
 const CommandPalette = React.lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const CodexAgentView = React.lazy(() =>
+  import('./components/CodexAgentView').then((m) => ({ default: m.CodexAgentView }))
 );
 
 function TabLoadingFallback({ label }: { label: string }) {
@@ -1829,6 +1833,7 @@ function StudioApp() {
   const navItems: Array<{ id: AppMode; label: string; Icon: React.ElementType }> = [
     { id: 'projects', label: 'Projects', Icon: FolderKanban },
     { id: 'terminal', label: 'Terminal', Icon: Terminal },
+    { id: 'codex', label: 'Codex', Icon: Cpu },
     { id: 'auto-cli', label: 'Auto CLI', Icon: Workflow },
     { id: 'anime-studio', label: 'Anime', Icon: Film },
     { id: 'chat', label: 'Chat', Icon: MessageSquareCode },
@@ -2343,6 +2348,20 @@ function StudioApp() {
             />
           </ErrorBoundary>
         </div>
+
+        {mode === 'codex' && (
+          <ErrorBoundary scope="OpenAI Codex" inline>
+            <React.Suspense fallback={<TabLoadingFallback label="OpenAI Codex" />}>
+              <CodexAgentView
+                bridge={bridge}
+                workspacePath={activeWorkspace.localPath}
+                mcpServers={mcpServers}
+                onOpenSettings={() => setMode('settings')}
+                onToast={toast}
+              />
+            </React.Suspense>
+          </ErrorBoundary>
+        )}
 
         {mode === 'chat' && (
           <ErrorBoundary scope="Multi-AI Chat" inline>

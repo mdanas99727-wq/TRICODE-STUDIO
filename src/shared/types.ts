@@ -2,7 +2,7 @@ export type ProviderId = 'router' | 'gemini' | 'claude' | 'openai' | 'freellmapi
 
 export type ProtocolType = 'gemini-interactions' | 'anthropic' | 'openai';
 
-export type AppMode = 'projects' | 'terminal' | 'auto-cli' | 'anime-studio' | 'chat' | 'arena' | 'library' | 'settings';
+export type AppMode = 'projects' | 'terminal' | 'codex' | 'auto-cli' | 'anime-studio' | 'chat' | 'arena' | 'library' | 'settings';
 
 export type PermissionMode =
   | 'default'

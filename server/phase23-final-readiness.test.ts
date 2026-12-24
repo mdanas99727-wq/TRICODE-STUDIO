@@ -163,7 +163,8 @@ test('Phase 23 [Event Bus]: Supports all 16 lifecycle types, monotonic seq, dedu
 });
 
 test('Phase 23 [Bridge v3.3.0]: Valid ESM syntax and env-parameterized full Windows UIA handler suite', () => {
-  assert.equal(BRIDGE_VERSION, '3.3.0');
+  const [major, minor] = BRIDGE_VERSION.split('.').map(Number);
+  assert.ok(major === 3 && minor >= 3, `expected BRIDGE_VERSION >= 3.3.0, got ${BRIDGE_VERSION}`);
   const script = generateCompanionBridgeScript('http://localhost:3000');
 
   // Verify valid ESM syntax via node --check
@@ -178,7 +179,7 @@ test('Phase 23 [Bridge v3.3.0]: Valid ESM syntax and env-parameterized full Wind
 
   // Verify complete UIA patterns & safety guards
   const requiredTokens = [
-    "BRIDGE_VERSION = '3.3.0'",
+    `BRIDGE_VERSION = '${BRIDGE_VERSION}'`,
     'InvokePattern',
     'TogglePattern',
     'ValuePattern',
