@@ -16,8 +16,9 @@ import {
   DESKTOP_MULTI_APP_WORKFLOWS,
   listDesktopAppAdapters,
 } from '../src/lib/desktop/index.js';
+import { verifyCallerAuth, type VerifyCallerAuthOptions } from './security/adminAuth.js';
 
-export function createDesktopRouter(): Router {
+export function createDesktopRouter(routerOptions?: VerifyCallerAuthOptions): Router {
   const router = Router();
 
   router.use((_req, res, next) => {
@@ -26,17 +27,31 @@ export function createDesktopRouter(): Router {
   });
 
   // Honest host capability inspection (does NOT expose remote desktop execution!)
-  router.get('/capabilities', (_req: Request, res: Response) => {
+  // Detailed host RAM figures are returned only to verified ADMIN_UIDS callers.
+  router.get('/capabilities', async (req: Request, res: Response) => {
+    const auth = await verifyCallerAuth(req, routerOptions);
+    if (auth.status === 'invalid') {
+      res.status(auth.httpStatus).json({ ok: false, code: auth.code, error: auth.error });
+      return;
+    }
     const platform = os.platform();
     const isWin = platform === 'win32';
+    const serverHost: {
+      platform: NodeJS.Platform;
+      arch: string;
+      totalRamGb?: number;
+      freeRamGb?: number;
+    } = {
+      platform,
+      arch: os.arch(),
+    };
+    if (auth.isAdmin) {
+      serverHost.totalRamGb = Number((os.totalmem() / 1024 ** 3).toFixed(2));
+      serverHost.freeRamGb = Number((os.freemem() / 1024 ** 3).toFixed(2));
+    }
     res.json({
       ok: true,
-      serverHost: {
-        platform,
-        arch: os.arch(),
-        totalRamGb: Number((os.totalmem() / 1024 ** 3).toFixed(2)),
-        freeRamGb: Number((os.freemem() / 1024 ** 3).toFixed(2)),
-      },
+      serverHost,
       desktopAutomation: {
         availableOnServer: false,
         requiresCompanionBridgeOnWindows: true,

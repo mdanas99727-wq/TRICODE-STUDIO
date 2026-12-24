@@ -6,7 +6,6 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { LLMStreamRequest } from './src/shared/types.js';
 import {
-  DEFAULT_GEMINI_MODELS,
   extractGeminiApiKeyHeader,
   fetchGeminiModelsForKey,
   GEMINI_BYOK_REQUIRED_CODE,
@@ -262,36 +261,13 @@ app.use('/api/local-ai', createRateLimiter(60, 60_000, 'local-ai'), lightJson, c
 app.use('/api/desktop', createRateLimiter(60, 60_000, 'desktop'), lightJson, createDesktopRouter());
 app.use(lightJson);
 
-// Health & server-configured provider availability (booleans only, never keys or private internal URLs!)
-// Gemini NEVER uses a shared server/owner API key — every visitor brings their own Free Tier key.
+// Public liveness check — returns minimal status only (no provider config,
+// deployment flags, model lists, or internal URLs). Admin status lives at /api/integrations/status.
 app.get('/api/health', (_req: Request, res: Response) => {
-  const anthropicReady = Boolean(process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY.trim());
-  const openaiReady = Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim());
-  const freeEnv = resolveFreeLlmApiEnv();
-  const freellmapiReady = Boolean(freeEnv.apiKey);
-
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     ok: true,
-    selfHosted: isSelfHostedEnabled(),
-    providers: {
-      gemini: { configured: false, byokRequired: true, models: DEFAULT_GEMINI_MODELS },
-      claude: {
-        configured: anthropicReady,
-        baseUrl: 'https://api.anthropic.com',
-      },
-      openai: {
-        configured: openaiReady,
-        baseUrl: 'https://api.openai.com/v1',
-      },
-      freellmapi: {
-        configured: freellmapiReady,
-        baseUrl: 'http://127.0.0.1:31415',
-      },
-      ollama: {
-        configured: false,
-        baseUrl: 'http://127.0.0.1:11434/v1',
-      },
-    },
+    status: 'ok',
   });
 });
 

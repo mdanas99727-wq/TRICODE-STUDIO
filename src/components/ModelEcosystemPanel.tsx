@@ -24,9 +24,10 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import type { ProviderConfig, ProviderStatus } from '../shared/types';
+import type { BridgeConfig, ProviderConfig, ProviderStatus } from '../shared/types';
 import {
   bindFoundationModelToBrainStyle,
+  buildHardwareProfileFromBridgeResources,
   buildUnifiedModelRegistry,
   evaluateModelHardwareFit,
   filterCatalogByCategory,
@@ -41,11 +42,14 @@ import {
   type ModelCategory,
   type ModelTaskRole,
 } from '../lib/localAi';
+import { attachOptionalBearerAuthHeader } from '../lib/authHeaderProvider';
+import { bridgeGetResources } from '../lib/bridgeClient';
 import { safeReadJson } from '../lib/security';
 
 export interface ModelEcosystemPanelProps {
   providers: ProviderConfig[];
   statuses: Record<string, ProviderStatus>;
+  bridge?: BridgeConfig;
   magpieModels?: MagpieDiscoveredModel[];
   onToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -82,10 +86,12 @@ const ROLES: ModelTaskRole[] = ['router', 'planner', 'coder', 'researcher', 'vis
 export const ModelEcosystemPanel: React.FC<ModelEcosystemPanelProps> = ({
   providers,
   statuses,
+  bridge,
   magpieModels = [],
   onToast,
 }) => {
   const [hardware, setHardware] = useState<HardwareProfile | null>(null);
+  const [hardwareNote, setHardwareNote] = useState<string | null>(null);
   const [loadingHw, setLoadingHw] = useState(false);
   const [runtimeProbes, setRuntimeProbes] = useState<Record<string, LocalRuntimeProbeResult>>({});
   const [probingRuntime, setProbingRuntime] = useState<string | null>(null);
@@ -96,25 +102,64 @@ export const ModelEcosystemPanel: React.FC<ModelEcosystemPanelProps> = ({
   const [hfError, setHfError] = useState<string | undefined>();
   const [hfResults, setHfResults] = useState<Array<{ id: string; downloads: number; licenseId: string; pipelineTag: string; url: string }>>([]);
 
-  const refreshHardware = useCallback(async (showToast = false) => {
+  const detectLocalPcHardware = useCallback(async (showToast = false) => {
+    if (!bridge?.enabled) {
+      setHardwareNote('Local Companion Bridge is not connected. Connect the bridge to inspect your computer hardware — cloud/server host specs are never substituted automatically.');
+      if (showToast) onToast('Connect the Local Companion Bridge to measure your own PC hardware.', 'info');
+      return;
+    }
     setLoadingHw(true);
     try {
-      const res = await fetch('/api/local-ai/hardware');
-      const parsed = await safeReadJson<{ ok?: boolean; hardware?: HardwareProfile }>(res);
-      if (res.ok && parsed.data?.ok && parsed.data.hardware) {
-        setHardware(parsed.data.hardware);
-        if (showToast) onToast('Detected actual host CPU, RAM, disk, and local runtime CLIs.', 'info');
+      const res = await bridgeGetResources(bridge);
+      if (res.ok) {
+        setHardware(buildHardwareProfileFromBridgeResources(res));
+        setHardwareNote(null);
+        if (showToast) onToast('Detected local computer hardware via Companion Bridge.', 'success');
+      } else {
+        setHardwareNote(res.error || 'Companion Bridge did not report local hardware resources.');
+        if (showToast) onToast(res.error || 'Could not read hardware from Companion Bridge.', 'error');
       }
     } catch {
-      if (showToast) onToast('Could not read local hardware stats.', 'error');
+      setHardwareNote('Could not reach Local Companion Bridge for hardware inspection.');
+      if (showToast) onToast('Could not read hardware from Companion Bridge.', 'error');
+    } finally {
+      setLoadingHw(false);
+    }
+  }, [bridge, onToast]);
+
+  const inspectServerHostHardware = useCallback(async (showToast = true) => {
+    setLoadingHw(true);
+    try {
+      const headers = await attachOptionalBearerAuthHeader({});
+      const res = await fetch('/api/local-ai/hardware', { headers });
+      const parsed = await safeReadJson<{ ok?: boolean; source?: string; hardware?: HardwareProfile; error?: string }>(res);
+      if (res.ok && parsed.data?.ok && parsed.data.hardware) {
+        setHardware({ ...parsed.data.hardware, source: 'server_host' });
+        setHardwareNote('Showing TriCode server-host measurements (not your local Windows/client computer unless self-hosted on the same machine).');
+        if (showToast) onToast('Inspected server-host hardware (admin authorized).', 'info');
+      } else {
+        const msg =
+          res.status === 401 || res.status === 403
+            ? 'Server-host hardware inspection requires a verified administrator account. Connect the Local Companion Bridge to measure your own PC.'
+            : parsed.data?.error || 'Could not inspect server-host hardware.';
+        setHardwareNote(msg);
+        if (showToast) onToast(msg, 'info');
+      }
+    } catch {
+      setHardwareNote('Could not reach server-host hardware inspection endpoint.');
+      if (showToast) onToast('Could not reach server-host hardware inspection endpoint.', 'error');
     } finally {
       setLoadingHw(false);
     }
   }, [onToast]);
 
   useEffect(() => {
-    void refreshHardware(false);
-  }, [refreshHardware]);
+    if (bridge?.enabled) {
+      void detectLocalPcHardware(false);
+    } else {
+      setHardwareNote('Connect the Local Companion Bridge to measure your own PC RAM, CPU, and disk for local model fit. Server-host specs are never silently substituted.');
+    }
+  }, [bridge?.enabled, detectLocalPcHardware]);
 
   const probeRuntime = async (runtimeId: LocalRuntimeId, defaultUrl: string) => {
     setProbingRuntime(runtimeId);
@@ -213,40 +258,82 @@ export const ModelEcosystemPanel: React.FC<ModelEcosystemPanelProps> = ({
             Detect local runtimes, match open-source models to your actual hardware, review real licenses before downloading, and pair any local model independently with any Brain thinking style.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshHardware(true)}
-          disabled={loadingHw}
-          className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-[#2f2f3d] bg-[#16181f] px-3 py-1.5 text-xs text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
-        >
-          {loadingHw ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          <span>Refresh Hardware</span>
-        </button>
+        <div className="flex flex-wrap shrink-0 gap-2">
+          <button
+            type="button"
+            onClick={() => void detectLocalPcHardware(true)}
+            disabled={loadingHw}
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-[#2f2f3d] bg-[#16181f] px-3 py-1.5 text-xs text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
+          >
+            {loadingHw ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            <span>Detect Local PC (Bridge)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void inspectServerHostHardware(true)}
+            disabled={loadingHw}
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-[#2f2f3d] bg-[#101218] px-3 py-1.5 text-xs text-zinc-300 hover:border-sky-500/50 disabled:opacity-50"
+          >
+            <Server className="h-3.5 w-3.5 text-sky-400" />
+            <span>Inspect Server Host (Admin)</span>
+          </button>
+        </div>
       </div>
+
+      {/* Explicit measurement source note */}
+      {hardwareNote && (
+        <div
+          data-testid="hardware-source-note"
+          className="rounded border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200/90"
+        >
+          {hardwareNote}
+        </div>
+      )}
 
       {/* Hardware Profile */}
       {hardware && (
-        <div data-testid="hardware-profile-summary" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Host CPU</div>
-            <div className="truncate text-xs font-semibold text-zinc-100">{hardware.cpuCores} cores · {hardware.arch}</div>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+            <span className="text-zinc-500">Measurement source:</span>
+            <span
+              data-testid="hardware-source-badge"
+              className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
+                hardware.source === 'companion_bridge'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-sky-500/40 bg-sky-500/10 text-sky-200'
+              }`}
+            >
+              {hardware.source === 'companion_bridge'
+                ? 'Local Companion Bridge (Your PC)'
+                : hardware.source === 'server_host'
+                ? 'Server Host (Admin Inspection)'
+                : 'Browser Estimate'}
+            </span>
           </div>
-          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase text-zinc-500">System RAM</div>
-            <div className="font-mono text-xs font-semibold text-zinc-100">
-              {hardware.freeRamGb.toFixed(1)} / {hardware.totalRamGb.toFixed(1)} GB free
+          <div data-testid="hardware-profile-summary" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+              <div className="font-mono text-[9.5px] uppercase text-zinc-500">
+                {hardware.source === 'companion_bridge' ? 'Local PC CPU' : 'Server CPU'}
+              </div>
+              <div className="truncate text-xs font-semibold text-zinc-100">{hardware.cpuCores} cores · {hardware.arch}</div>
             </div>
-          </div>
-          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Free Disk</div>
-            <div className="font-mono text-xs font-semibold text-zinc-100">
-              {hardware.diskFreeGb !== undefined ? `${hardware.diskFreeGb.toFixed(1)} GB` : 'Unknown'}
+            <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+              <div className="font-mono text-[9.5px] uppercase text-zinc-500">System RAM</div>
+              <div className="font-mono text-xs font-semibold text-zinc-100">
+                {hardware.freeRamGb.toFixed(1)} / {hardware.totalRamGb.toFixed(1)} GB free
+              </div>
             </div>
-          </div>
-          <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase text-zinc-500">Safe Concurrency</div>
-            <div className="font-mono text-xs font-semibold text-emerald-300">
-              {hardware.recommendedMaxConcurrentLargeModels} large model(s)
+            <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+              <div className="font-mono text-[9.5px] uppercase text-zinc-500">Free Disk</div>
+              <div className="font-mono text-xs font-semibold text-zinc-100">
+                {hardware.diskFreeGb !== undefined ? `${hardware.diskFreeGb.toFixed(1)} GB` : 'Unknown'}
+              </div>
+            </div>
+            <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
+              <div className="font-mono text-[9.5px] uppercase text-zinc-500">Safe Concurrency</div>
+              <div className="font-mono text-xs font-semibold text-emerald-300">
+                {hardware.recommendedMaxConcurrentLargeModels} large model(s)
+              </div>
             </div>
           </div>
         </div>

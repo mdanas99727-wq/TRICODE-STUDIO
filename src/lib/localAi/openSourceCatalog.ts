@@ -267,6 +267,48 @@ export function planSafeLocalConcurrency(hw: HardwareProfile): number {
   return 1;
 }
 
+/**
+ * Converts Local Companion Bridge GET /resources telemetry (from the user's own PC)
+ * into an explicitly labeled `companion_bridge` HardwareProfile.
+ */
+export function buildHardwareProfileFromBridgeResources(resources: {
+  os?: string;
+  arch?: string;
+  cpuCount: number;
+  cpuModel?: string;
+  totalMemoryMb: number;
+  freeMemoryMb: number;
+  diskFreeMb?: number;
+  collectedAt?: number;
+}): HardwareProfile {
+  const totalRamGb = Number(Math.max(0, resources.totalMemoryMb / 1024).toFixed(2));
+  const freeRamGb = Number(Math.max(0, resources.freeMemoryMb / 1024).toFixed(2));
+  const diskFreeGb =
+    typeof resources.diskFreeMb === 'number' && Number.isFinite(resources.diskFreeMb)
+      ? Number(Math.max(0, resources.diskFreeMb / 1024).toFixed(2))
+      : undefined;
+  const platform = resources.os || 'unknown';
+  const arch = resources.arch || 'unknown';
+  const supportedBackends: string[] = ['cpu', 'companion_bridge'];
+  if (platform === 'darwin' && arch === 'arm64') supportedBackends.push('metal_possible');
+
+  const profile: HardwareProfile = {
+    source: 'companion_bridge',
+    platform,
+    arch,
+    cpuModel: resources.cpuModel || 'Local PC CPU',
+    cpuCores: Math.max(1, Number(resources.cpuCount) || 1),
+    totalRamGb,
+    freeRamGb,
+    diskFreeGb,
+    supportedBackends,
+    recommendedMaxConcurrentLargeModels: 1,
+    capturedAt: resources.collectedAt || Date.now(),
+  };
+  profile.recommendedMaxConcurrentLargeModels = planSafeLocalConcurrency(profile);
+  return profile;
+}
+
 export function filterCatalogByCategory(
   category: 'all' | ModelCategory
 ): OpenSourceModelCatalogEntry[] {

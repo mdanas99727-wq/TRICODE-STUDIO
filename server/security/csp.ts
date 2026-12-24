@@ -13,7 +13,47 @@ export function generateCspNonce(): string {
   return crypto.randomBytes(16).toString('base64');
 }
 
-export function buildProductionCspHeader(nonce: string): string {
+const UNSAFE_CSP_CHARS_RE = /[\s;,'"`\\]/;
+
+/**
+ * Parses comma-separated `ALLOWED_FRAME_ANCESTORS` exact origins from server env.
+ * Accepts ONLY exact `http://host[:port]` or `https://host[:port]` origins.
+ * Rejects wildcards, malformed URLs, embedded credentials, paths, queries,
+ * hashes, and unsafe schemes.
+ */
+export function parseFrameAncestorsAllowlist(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = String(env.ALLOWED_FRAME_ANCESTORS || '').trim();
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(',')) {
+    const s = part.trim();
+    if (!s || s.includes('*') || UNSAFE_CSP_CHARS_RE.test(s)) continue;
+    if (!/^https?:\/\//i.test(s)) continue;
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') continue;
+      if (!u.hostname) continue;
+      if (u.username || u.password) continue;
+      if ((u.pathname && u.pathname !== '/') || u.search || u.hash) continue;
+      const origin = u.origin.toLowerCase();
+      if (!origin || origin === 'null' || UNSAFE_CSP_CHARS_RE.test(origin)) continue;
+      if (seen.has(origin)) continue;
+      seen.add(origin);
+      out.push(origin);
+    } catch {
+      // Reject malformed origin entries
+    }
+  }
+  return out;
+}
+
+export function buildFrameAncestorsDirective(env: NodeJS.ProcessEnv = process.env): string {
+  const extra = parseFrameAncestorsAllowlist(env);
+  return extra.length > 0 ? `frame-ancestors 'self' ${extra.join(' ')}` : "frame-ancestors 'self'";
+}
+
+export function buildProductionCspHeader(nonce: string, env: NodeJS.ProcessEnv = process.env): string {
   const safeNonce = String(nonce || '').replace(/[^a-zA-Z0-9+/=]/g, '');
   return [
     "default-src 'self'",
@@ -23,6 +63,7 @@ export function buildProductionCspHeader(nonce: string): string {
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https: wss: http://127.0.0.1:* http://localhost:*",
     "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://*.web.app",
+    buildFrameAncestorsDirective(env),
     "object-src 'none'",
     "base-uri 'self'",
   ].join('; ');

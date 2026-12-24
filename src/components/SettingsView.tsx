@@ -1607,6 +1607,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <ModelEcosystemPanel
           providers={providers}
           statuses={statuses}
+          bridge={bridge}
           magpieModels={magpieModels}
           onToast={onToast}
         />

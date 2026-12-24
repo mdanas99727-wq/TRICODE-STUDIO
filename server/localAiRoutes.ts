@@ -379,11 +379,18 @@ export function createLocalAiRouter(routerOptions?: LocalAiRouterOptions): Route
     next();
   });
 
-  // Real host hardware inspection (CPU, RAM, disk, installed local runtime CLIs)
-  router.get('/hardware', async (_req: Request, res: Response) => {
+  // Real server-host hardware inspection (CPU, RAM, disk, installed local runtime CLIs).
+  // Restricted strictly to verified server administrators; user Windows hardware is inspected
+  // locally via the authenticated Companion Bridge (GET /resources on 127.0.0.1).
+  router.get('/hardware', async (req: Request, res: Response) => {
+    const admin = await requireAdminCaller(req, res, {
+      ...authOpts,
+      featureLabel: 'detailed server-host hardware inspection',
+    });
+    if (!admin) return;
     try {
       const hardware = await detectHostHardwareProfile();
-      res.json({ ok: true, hardware });
+      res.json({ ok: true, source: 'server_host', hardware });
     } catch {
       res.status(500).json({ ok: false, error: 'Failed to inspect hardware.' });
     }

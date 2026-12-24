@@ -1,14 +1,15 @@
-# TriCode Studio — Security Hardening Documentation (Phase 25.1)
+# TriCode Studio — Security Hardening Documentation (Phase 25.2)
 
-This document summarizes the server-side security controls, authorization boundaries, outbound network protections, environment variables, preview isolation, and known operational constraints.
+This document summarizes the server-side security controls, authorization boundaries, outbound network protections, environment variables, preview isolation, disclosure boundaries, and known operational constraints.
 
 ## 1. Environment Variables (Names Only — Never Commit Values)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `ADMIN_UIDS` | *(empty — fail closed)* | Comma-separated verified Firebase UIDs allowed to consume server-managed LLM keys, server-owned web search keys, server-owned deployment tokens, or server-side probes targeting local/private/allowlisted destinations. Missing/empty disables all privileged server features. |
+| `ADMIN_UIDS` | *(empty — fail closed)* | Comma-separated verified Firebase UIDs allowed to consume server-managed LLM keys, server-owned web search keys, server-owned deployment tokens, detailed server-host hardware/RAM inspection, or server-side probes targeting local/private/allowlisted destinations. Missing/empty disables all privileged server features. |
 | `SELF_HOSTED` | `false` | When `false` (hosted mode), server outbound requests block loopback (`127.0.0.1`, `::1`, `localhost`) and private LAN ranges. Even when `true`, server-side routes targeting loopback, private LAN, or allowlisted destinations still require verified `ADMIN_UIDS` authorization. |
 | `LOCAL_DESTINATION_ALLOWLIST` | *(empty)* | Optional comma-separated **exact origins** (`http://host:port` or `https://host:port`) permitted for **verified administrator** local/LAN runtime probes. Bare hostnames, wildcards, embedded credentials, paths, and queries are rejected. Cloud metadata and link-local ranges remain unconditionally blocked. |
+| `ALLOWED_FRAME_ANCESTORS` | *(empty — `'self'` only)* | Optional comma-separated **exact origins** (`http://host[:port]` or `https://host[:port]`) permitted to frame the main application via CSP `frame-ancestors`. Default is `frame-ancestors 'self'`. Wildcards, malformed URLs, embedded credentials, paths, queries, hashes, and unsafe schemes are rejected. |
 | `TRUST_PROXY_HOPS` | `1` | Trusted reverse-proxy hop count for Express `trust proxy` and rate-limiting client IP extraction. Set to `0`/`false` when directly exposed; values above `10`, `true`, or `*` fail safe to `1`. |
 | `FREELLMAPI_BASE_URL` | *(empty)* | Canonical FreeLLMAPI server base URL (takes precedence over legacy `FREELMMAPI_BASE_URL`). |
 | `FREELLMAPI_API_KEY` | *(empty)* | Canonical FreeLLMAPI server API key (takes precedence over legacy `FREELMMAPI_API_KEY`). |
@@ -26,6 +27,11 @@ When both canonical and legacy variables are set, the canonical `FREELLMAPI_*` v
 - **Token Expiration & Revocation Strategy**: `verifyFirebaseIdToken` cryptographically validates the RS256 signature against Google's public JWKS, plus `iss`, `aud`, `iat`, `exp`, and `email_verified`. Real-time revocation checks (`checkRevoked` via Identity Toolkit / Firebase Admin SDK) are **not** enabled in this zero-IAM deployment because no Firebase Admin service-account credentials are stored on the server; revoked tokens therefore remain technically acceptable until natural `exp` expiry (typically ≤ 1 hour).
 - Client-supplied flags (`isAdmin`, `uid`, `x-admin`) and URL query tokens are never trusted.
 - Anonymous and non-admin callers cannot consume server-owned OpenAI, Anthropic, FreeLLMAPI, Tavily, Firecrawl, Brave, Vercel, Netlify, Cloudflare, GitHub, GitLab, or Firebase tokens, and `/api/integrations/status` hides server secret-configuration flags, CLI availability, and shared quota info from non-admin callers.
+- **Health Endpoint Disclosure Boundary (`GET /api/health`)**: Returns only minimal liveness JSON (`{ ok: true, status: 'ok' }`, `Cache-Control: no-store`). Private provider configuration flags, `selfHosted` mode, default model lists, and internal URLs are never exposed publicly. Authenticated administrator integration availability remains at `GET /api/integrations/status`.
+- **Hardware & Desktop Capabilities Disclosure Boundary**:
+  - `GET /api/local-ai/hardware` requires verified `ADMIN_UIDS` authorization (`401` anonymous, `403` non-admin or unset `ADMIN_UIDS`) and explicitly returns `source: 'server_host'`.
+  - `GET /api/desktop/capabilities` omits server-host `totalRamGb`/`freeRamGb` metrics for anonymous and non-admin callers while preserving honest platform capability metadata.
+  - The user's own Windows/local computer hardware is inspected strictly locally through the authenticated Companion Bridge (`GET /resources` on `127.0.0.1`) with explicit `source: 'companion_bridge'`. Cloud/server host specs are never silently substituted for local-computer hardware.
 - Server routes targeting loopback, private LAN, or `LOCAL_DESTINATION_ALLOWLIST` destinations require verified `ADMIN_UIDS` authorization even when `SELF_HOSTED=true`.
 - Personal Bring-Your-Own-Key (BYOK) workflows remain available independently for Gemini (`x-gemini-api-key`), AI Router (`x-provider-api-key`), Search (`x-search-api-key`), and Deployment checks (`x-provider-token`).
 - Provider/protocol pairing is enforced: `claude` refuses `openai` protocol and `openai` refuses `anthropic` protocol; `fallbackChain` targets never inherit the primary target's API key or base URL across providers or origins.
@@ -51,8 +57,9 @@ Redirect following is disabled (`allowRedirects: false`) on credentialed outboun
 - Streaming byte-limit readers (`readResponseTextWithLimit` / `readResponseJsonWithLimit`) cancel oversized upstream bodies immediately on `/api/webfetch`, live deployment URL verification, Magpie endpoints, and local runtime probes.
 - Every Magpie server call routes exclusively through `secureOutboundFetch` (raw `fetch` fallback removed, redirects refused, `rawSummary` redacted and truncated).
 
-## 5. Production CSP Hardening & Isolated Preview Sandbox
+## 5. Production CSP Hardening, Clickjacking Protection & Isolated Preview Sandbox
 - Main app production `Content-Security-Policy` strictly excludes `'unsafe-inline'` from `script-src`, using a fresh per-request cryptographic nonce injected into served `dist/index.html` `<script>` tags (`express.static` runs with `{ index: false }`).
+- Main app clickjacking protection sets `frame-ancestors 'self'` by default via `buildFrameAncestorsDirective()`. Explicit exact embedding origins may be opted in via `ALLOWED_FRAME_ANCESTORS` (strictly validated `http://` / `https://` exact origins only; wildcards, malformed URLs, credentials, paths, queries, hashes, and unsafe schemes are rejected).
 - Virtual workspace live preview renders inside `<iframe sandbox="allow-scripts" src="/sandbox-preview">` (strictly without `allow-same-origin`).
 - `GET /sandbox-preview` serves a minimal static shell with its own isolated CSP (`sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob: data:; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data: https:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`). Preview scripts run inside an opaque origin with zero access to parent DOM, cookies, storage, IndexedDB, `/api/*`, or outbound network requests.
 
@@ -71,7 +78,11 @@ Redirect following is disabled (`allowRedirects: false`) on credentialed outboun
 - Route handlers validate JSON body shapes and primitive field types explicitly (`400` on malformed types) and use `asyncHandler` plus a global Express error middleware (`400` malformed JSON, `413` oversized body, generic `500` with no stack traces or environment leaks).
 
 ## 9. Repository & Operational Notes
-- This workspace directory does not contain a `.git` repository or `.github/workflows` directory, so parity with GitHub commit `0a1e9aa` cannot be verified here, and no branch or commit was created.
+- This workspace directory does not contain a `.git` repository or `.github/workflows` directory, so parity with GitHub commit `ebecae262dfe0fcf7d3e1d68aeea06b005134cf9` cannot be verified here, and no Git commit or push was performed.
 - Pre-Phase-25.1 backup saved at `/tmp/tricode-backup-phase25/`.
 - No production deployment, live exploit probe, or real-credential test was performed.
-- Run `npm run security:test` for Phase 25 tests and `npx tsx --test server/phase25-1-remediation.test.ts` for Phase 25.1 regression tests.
+- Run:
+  - `npm run security:test` (Phase 25 security tests)
+  - `npx tsx --test server/phase25-1-remediation.test.ts` (Phase 25.1 remediation tests)
+  - `npx tsx --test server/phase25-2-security-cleanup.test.ts` (Phase 25.2 cleanup tests)
+  - `npm test` (full automated suite)
