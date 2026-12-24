@@ -51,9 +51,7 @@ export function loadCodexLocalPrefs(): CodexLocalPrefs {
         ? rawSec.sandboxMode
         : DEFAULT_CODEX_SECURITY_POLICY.sandboxMode;
     const approvalPolicy =
-      rawSec?.approvalPolicy === 'untrusted' ||
-      rawSec?.approvalPolicy === 'on-request' ||
-      rawSec?.approvalPolicy === 'never'
+      rawSec?.approvalPolicy === 'on-request' || rawSec?.approvalPolicy === 'never'
         ? rawSec.approvalPolicy
         : DEFAULT_CODEX_SECURITY_POLICY.approvalPolicy;
     return {
@@ -254,8 +252,11 @@ function disconnectedCodexStatus(
   return {
     bridgeConnected: state !== 'bridge_required',
     codexInstalled: false,
+    appServerSubcommandAvailable: false,
     appServerSupported: false,
     appServerRunning: false,
+    initialized: false,
+    authenticated: false,
     connectionState: state,
     account: {
       status: 'unknown',
@@ -271,7 +272,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
   if (!bridge.url || !bridge.token) {
     return disconnectedCodexStatus(
       'bridge_required',
-      'Connect your Local Companion Bridge (v3.4.0+) in Settings to use local OpenAI Codex.'
+      'Connect your Local Companion Bridge (v3.5.0+) in Settings to use local OpenAI Codex.'
     );
   }
   try {
@@ -282,7 +283,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
     if (res.status === 404) {
       return disconnectedCodexStatus(
         'bridge_required',
-        'Update and restart your Local Companion Bridge to v3.4.0+ to enable native Codex App Server routes.'
+        'Update and restart your Local Companion Bridge to v3.5.0+ to enable hardened Codex App Server routes.'
       );
     }
     const parsed = await safeReadJson<CodexRuntimeStatus & { error?: string }>(res);
@@ -473,25 +474,20 @@ export async function codexStartTurn(
     security: CodexSecurityPolicy;
   }
 ): Promise<{ turnId: string; status: string }> {
-  const sandboxPolicy =
-    params.security.sandboxMode === 'read-only'
-      ? { type: 'readOnly' }
-      : params.security.sandboxMode === 'danger-full-access'
-      ? { type: 'dangerFullAccess' }
-      : {
-          type: 'workspaceWrite',
-          writableRoots: [params.cwd],
-          networkAccess: Boolean(params.security.networkAccess),
-        };
+  // Send security intent only — the Companion Bridge validates the thread workspace and
+  // reconstructs sandboxPolicy + writableRoots strictly server-side.
   const res = await codexRpc<{ turn?: { id?: string; status?: string }; turnId?: string }>(
     bridge,
     'turn/start',
     {
       threadId: params.threadId,
+      cwd: params.cwd,
       input: [{ type: 'text', text: params.prompt }],
-      sandboxPolicy,
+      sandboxMode: params.security.sandboxMode,
       approvalPolicy: params.security.approvalPolicy,
-      confirmFullAccess: params.security.confirmFullAccess,
+      networkAccess: Boolean(params.security.networkAccess),
+      confirmFullAccess:
+        params.security.sandboxMode === 'danger-full-access' && Boolean(params.security.confirmFullAccess),
       ...(params.model ? { model: params.model } : {}),
       ...(params.effort ? { effort: params.effort } : {}),
     }

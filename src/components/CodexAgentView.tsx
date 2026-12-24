@@ -121,8 +121,11 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const [status, setStatus] = useState<CodexRuntimeStatus>({
     bridgeConnected: bridge.connected,
     codexInstalled: false,
+    appServerSubcommandAvailable: false,
     appServerSupported: false,
     appServerRunning: false,
+    initialized: false,
+    authenticated: false,
     connectionState: bridge.connected ? 'disconnected' : 'bridge_required',
     account: { status: 'unknown', loginCommand: 'codex login' },
     pendingApprovalCount: 0,
@@ -494,6 +497,10 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   };
 
   const handleNewThread = async () => {
+    if (status.account.status !== 'authenticated') {
+      onToast('Verify Codex authentication before starting a coding conversation.', 'error');
+      return;
+    }
     if (!selectedCwd) {
       onToast('Select an approved workspace folder first.', 'error');
       return;
@@ -543,7 +550,12 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
 
   const handleSendPrompt = async () => {
     const prompt = promptInput.trim();
-    if (!prompt || !status.appServerRunning) return;
+    if (!prompt || !status.appServerRunning || status.account.status !== 'authenticated') {
+      if (status.appServerRunning && status.account.status !== 'authenticated') {
+        onToast('Sign in to Codex (`codex login`) and verify authentication before running prompts.', 'error');
+      }
+      return;
+    }
     if (security.sandboxMode === 'danger-full-access' && !security.confirmFullAccess) {
       onToast('Confirm danger-full-access explicitly or switch to read-only / workspace-write.', 'error');
       return;
@@ -653,6 +665,9 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     [status.connectionState, models.length, skills.length, codexMcpServers.length]
   );
 
+  const isAuthenticated = status.account.status === 'authenticated';
+  const isReadyForTasks =
+    status.appServerRunning && status.connectionState === 'connected' && isAuthenticated;
   const badge = CONNECTION_BADGE[status.connectionState] || CONNECTION_BADGE.disconnected;
 
   return (
@@ -755,7 +770,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
             <button
               type="button"
               onClick={handleNewThread}
-              disabled={!status.appServerRunning || busy}
+              disabled={!isReadyForTasks || busy}
               className="flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -855,10 +870,14 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 className="w-full rounded border border-white/[0.1] bg-[#16181f] px-2 py-1 text-[11px] text-zinc-200"
               >
                 <option value="on-request">on-request (default)</option>
-                <option value="untrusted">untrusted (always ask)</option>
-                <option value="never">never (sandbox-only)</option>
+                <option value="never">never (no interactive prompts)</option>
               </select>
             </label>
+            {security.approvalPolicy === 'never' && (
+              <p className="rounded border border-amber-500/35 bg-amber-500/10 p-1.5 text-[10px] leading-snug text-amber-200">
+                Disables interactive approval prompts. Commands stay bounded only by the selected sandbox mode.
+              </p>
+            )}
 
             <label className="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
               <span>Network access in sandbox</span>
@@ -956,7 +975,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-zinc-100">
                       {!bridge.connected || status.connectionState === 'bridge_required'
-                        ? 'Connect Local Companion Bridge (v3.4.0+)'
+                        ? 'Connect Local Companion Bridge (v3.5.0+)'
                         : status.connectionState === 'cli_missing'
                         ? 'Install OpenAI Codex CLI Locally'
                         : 'Sign in to Your Codex Account'}
@@ -978,7 +997,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Open Settings → Companion Bridge
                     </button>
                     <span className="text-[10.5px] text-zinc-500">
-                      Download the updated v3.4.0 bridge script and connect using your pairing token.
+                      Download the updated v3.5.0 bridge script and connect using your pairing token.
                     </span>
                   </div>
                 )}
@@ -1148,7 +1167,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
               <button
                 type="button"
                 onClick={handleReview}
-                disabled={!status.appServerRunning || !activeThreadId || Boolean(activeTurnId)}
+                disabled={!isReadyForTasks || !activeThreadId || Boolean(activeTurnId)}
                 className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#16181f] px-2 py-0.5 text-[10.5px] text-zinc-300 hover:border-white/[0.2] disabled:opacity-40"
               >
                 <GitPullRequest className="h-3 w-3" />
@@ -1168,11 +1187,13 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 }}
                 rows={2}
                 placeholder={
-                  status.appServerRunning
+                  isReadyForTasks
                     ? 'Ask Codex to explore, plan, edit, test, or debug in the selected workspace…'
+                    : status.appServerRunning && !isAuthenticated
+                    ? 'Authenticate Codex (`codex login`) to enable prompts and coding tasks…'
                     : 'Connect to your local Codex App Server to begin…'
                 }
-                disabled={!status.appServerRunning}
+                disabled={!isReadyForTasks}
                 className="min-h-[48px] flex-1 resize-y rounded-md border border-white/[0.1] bg-[#16181f] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/50 focus:outline-none disabled:opacity-50"
               />
               {activeTurnId ? (
@@ -1188,7 +1209,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSendPrompt}
-                  disabled={!status.appServerRunning || !promptInput.trim() || busy}
+                  disabled={!isReadyForTasks || !promptInput.trim() || busy}
                   className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" />
@@ -1347,7 +1368,16 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
 
               {rightTab === 'capabilities' && (
                 <div className="space-y-1.5">
-                  <div className="font-semibold text-zinc-200">Runtime Capability Matrix</div>
+                  <div className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1 text-[10px]">
+                    <div className="font-semibold text-zinc-200">Runtime Detection</div>
+                    <div className="flex justify-between"><span className="text-zinc-400">Codex CLI installed</span><span className={status.codexInstalled ? 'text-emerald-300' : 'text-zinc-500'}>{status.codexInstalled ? 'Yes' : 'No'}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">Version detected</span><span className="font-mono text-zinc-300">{status.codexVersion || '—'}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">app-server subcommand</span><span className={status.appServerSubcommandAvailable ? 'text-emerald-300' : 'text-zinc-500'}>{status.appServerSubcommandAvailable ? 'Available' : 'Unconfirmed'}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">Process running</span><span className={status.appServerRunning ? 'text-emerald-300' : 'text-zinc-500'}>{status.appServerRunning ? 'Running' : 'Stopped'}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">JSON-RPC initialized</span><span className={status.initialized ? 'text-emerald-300' : 'text-zinc-500'}>{status.initialized ? 'Confirmed' : 'Pending'}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">Account authenticated</span><span className={isAuthenticated ? 'text-emerald-300' : 'text-amber-300'}>{isAuthenticated ? 'Authenticated' : status.account.status}</span></div>
+                  </div>
+                  <div className="font-semibold text-zinc-200 pt-1">Runtime Capability Matrix</div>
                   {capabilities.map((cap) => (
                     <div key={cap.id} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1">
                       <div className="flex items-start justify-between gap-1.5">

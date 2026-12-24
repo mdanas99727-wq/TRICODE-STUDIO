@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.4.0';
+export const BRIDGE_VERSION = '3.5.0';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.4.0';
+const BRIDGE_VERSION = '3.5.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -514,34 +514,90 @@ function saveApprovedRoots(roots) {
 
 let APPROVED_ROOTS = loadApprovedRoots();
 
-function findApprovedRoot(rawRoot) {
-  if (!rawRoot || !String(rawRoot).trim()) return WORKSPACE_ROOT;
-  const candidate = path.resolve(String(rawRoot).trim());
-  const candKey = normalizeRootKey(candidate);
-  const exact = APPROVED_ROOTS.find((r) => normalizeRootKey(r) === candKey);
-  if (exact) return exact;
-  // Allow targeting a subdirectory strictly inside an approved root
-  const nested = APPROVED_ROOTS.find((r) => {
-    const rk = normalizeRootKey(r);
-    const sep = rk.endsWith(path.sep) ? rk : rk + path.sep;
-    return candKey.startsWith(sep);
-  });
-  if (nested) return candidate;
-  const denied = new Error('Access denied: folder is not in approved-roots.json. Approve it in the Local Folder picker first.');
-  denied.statusCode = 403;
-  throw denied;
+function normalizePathKeyCrossPlatform(p) {
+  const s = String(p || '');
+  const isWin = /^[a-zA-Z]:[\\\\/]/.test(s) || s.includes('\\\\');
+  const resolved = path.resolve(s);
+  return isWin || process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 function realpathOrNearestAncestor(p) {
-  let cur = path.resolve(p);
+  const resolved = path.resolve(String(p || ''));
+  const trailing = [];
+  let cur = resolved;
   while (true) {
     if (fs.existsSync(cur)) {
-      return fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      const base = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      return trailing.length > 0 ? path.join(base, ...trailing.reverse()) : base;
     }
     const parent = path.dirname(cur);
-    if (parent === cur) return cur;
+    if (parent === cur) return resolved;
+    trailing.push(path.basename(cur));
     cur = parent;
   }
+}
+
+function findApprovedRoot(rawRoot) {
+  const input = !rawRoot || !String(rawRoot).trim() ? WORKSPACE_ROOT : String(rawRoot);
+  if (input.includes('\\0')) {
+    const denied = new Error('Access denied: invalid path.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  const trimmed = input.trim();
+  if (isUncPath(trimmed)) {
+    const denied = new Error('Access denied: UNC/device paths are blocked.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  if (isWindowsReservedName(trimmed)) {
+    const denied = new Error('Access denied: Windows reserved device names are blocked.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  if (isBlockedSystemRoot(trimmed)) {
+    const denied = new Error('Access denied: critical OS/system directories are blocked.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+
+  const candidateLex = path.resolve(trimmed);
+  const candidateReal = realpathOrNearestAncestor(candidateLex);
+  if (isUncPath(candidateReal) || isWindowsReservedName(candidateReal) || isBlockedSystemRoot(candidateReal)) {
+    const denied = new Error('Access denied: resolved workspace path targets a blocked system location.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+
+  const candLexKey = normalizePathKeyCrossPlatform(candidateLex);
+  const candRealKey = normalizePathKeyCrossPlatform(candidateReal);
+
+  for (const r of APPROVED_ROOTS) {
+    const rootLex = path.resolve(String(r || ''));
+    const rootReal = realpathOrNearestAncestor(rootLex);
+    if (isBlockedSystemRoot(rootReal)) continue;
+
+    const rLexKey = normalizePathKeyCrossPlatform(rootLex);
+    const rLexSep = rLexKey.endsWith(path.sep) ? rLexKey : rLexKey + path.sep;
+    const insideLex = candLexKey === rLexKey || candLexKey.startsWith(rLexSep);
+
+    const rRealKey = normalizePathKeyCrossPlatform(rootReal);
+    const rRealSep = rRealKey.endsWith(path.sep) ? rRealKey : rRealKey + path.sep;
+    const insideReal = candRealKey === rRealKey || candRealKey.startsWith(rRealSep);
+
+    if (insideReal) {
+      return candidateReal;
+    }
+    if (insideLex && !insideReal) {
+      const denied = new Error('Access denied: symlink target escapes approved roots.');
+      denied.statusCode = 403;
+      throw denied;
+    }
+  }
+
+  const denied = new Error('Access denied: folder is not in approved-roots.json. Approve it in the Local Folder picker first.');
+  denied.statusCode = 403;
+  throw denied;
 }
 
 function safeResolveInRoot(rootDir, relPath) {
@@ -3965,7 +4021,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // ---- Phase 26: Native OpenAI Codex App Server (stdio JSON-RPC 2.0, loopback + Bearer protected) ----
+    // ---- Phase 26.1: Hardened Native OpenAI Codex App Server (stdio JSON-RPC 2.0, loopback + Bearer protected) ----
     if (url.pathname.startsWith('/codex/')) {
       const codexState = globalThis.__TRICODE_CODEX_STATE__ || (globalThis.__TRICODE_CODEX_STATE__ = {
         child: null,
@@ -3973,10 +4029,14 @@ const server = http.createServer(async (req, res) => {
         nextId: 1,
         pending: new Map(),
         approvals: new Map(),
+        resolvedApprovals: new Set(),
+        threadWorkspaces: new Map(),
         sseClients: new Set(),
         state: 'disconnected',
         cwd: '',
         version: '',
+        appServerSubcommandAvailable: false,
+        initialized: false,
         protocolVersion: '',
         userAgent: '',
         account: { status: 'unknown', loginCommand: 'codex login' },
@@ -4002,11 +4062,17 @@ const server = http.createServer(async (req, res) => {
       ]);
       const CODEX_ALLOWED_DECISIONS = new Set(['accept', 'acceptForSession', 'decline', 'cancel']);
       const CODEX_ALLOWED_SANDBOX = new Set(['read-only', 'workspace-write', 'danger-full-access']);
+      const CODEX_ALLOWED_APPROVAL_POLICY = new Set(['on-request', 'never']);
+      const CODEX_ALLOWED_SANDBOX_POLICY_KEYS = new Set(['type', 'writableRoots', 'networkAccess']);
 
       const broadcastCodex = (evt) => {
         const line = 'data: ' + JSON.stringify(Object.assign({ timestamp: Date.now() }, evt)) + '\\n\\n';
         for (const client of Array.from(codexState.sseClients)) {
           try {
+            if (client.writableEnded || client.destroyed) {
+              codexState.sseClients.delete(client);
+              continue;
+            }
             client.write(line);
           } catch {
             codexState.sseClients.delete(client);
@@ -4016,24 +4082,31 @@ const server = http.createServer(async (req, res) => {
 
       const isCodexRunning = () => Boolean(codexState.child && codexState.child.exitCode === null && !codexState.child.killed);
 
-      const getCodexStatusPayload = (installed, version, errorMsg) => ({
-        bridgeConnected: true,
-        bridgeVersion: BRIDGE_VERSION,
-        codexInstalled: Boolean(installed || isCodexRunning()),
-        codexVersion: version || codexState.version || undefined,
-        appServerSupported: Boolean(installed || isCodexRunning()),
-        appServerRunning: isCodexRunning(),
-        connectionState: codexState.state,
-        cwd: codexState.cwd || WORKSPACE_ROOT,
-        protocolVersion: codexState.protocolVersion || undefined,
-        userAgent: codexState.userAgent || undefined,
-        account: codexState.account,
-        activeThreadId: codexState.activeThreadId || undefined,
-        activeTurnId: codexState.activeTurnId || undefined,
-        pendingApprovalCount: codexState.approvals.size,
-        lastError: errorMsg || codexState.lastError || undefined,
-        checkedAt: Date.now(),
-      });
+      const getCodexStatusPayload = (installed, version, appServerSubcmd, errorMsg) => {
+        const running = isCodexRunning();
+        const subcmdOk = Boolean(appServerSubcmd || codexState.appServerSubcommandAvailable || codexState.initialized);
+        return {
+          bridgeConnected: true,
+          bridgeVersion: BRIDGE_VERSION,
+          codexInstalled: Boolean(installed || running),
+          codexVersion: version || codexState.version || undefined,
+          appServerSubcommandAvailable: subcmdOk,
+          appServerSupported: Boolean(codexState.initialized || subcmdOk),
+          appServerRunning: running,
+          initialized: Boolean(codexState.initialized && running),
+          authenticated: Boolean(codexState.account && codexState.account.status === 'authenticated'),
+          connectionState: codexState.state,
+          cwd: codexState.cwd || WORKSPACE_ROOT,
+          protocolVersion: codexState.protocolVersion || undefined,
+          userAgent: codexState.userAgent || undefined,
+          account: codexState.account,
+          activeThreadId: codexState.activeThreadId || undefined,
+          activeTurnId: codexState.activeTurnId || undefined,
+          pendingApprovalCount: codexState.approvals.size,
+          lastError: errorMsg || codexState.lastError || undefined,
+          checkedAt: Date.now(),
+        };
+      };
 
       const writeCodexJson = (obj) => {
         if (!codexState.child || !codexState.child.stdin || codexState.child.stdin.destroyed) {
@@ -4069,12 +4142,14 @@ const server = http.createServer(async (req, res) => {
         }
         const ch = codexState.child;
         codexState.child = null;
+        codexState.initialized = false;
         for (const [, p] of codexState.pending) {
           clearTimeout(p.timer);
           p.reject(new Error('Codex App Server stopped.'));
         }
         codexState.pending.clear();
         codexState.approvals.clear();
+        codexState.threadWorkspaces.clear();
         codexState.activeTurnId = '';
         codexState.state = 'disconnected';
         if (ch) {
@@ -4082,7 +4157,79 @@ const server = http.createServer(async (req, res) => {
         }
       };
 
-      const probeCodexVersion = () => new Promise((resolve) => {
+      if (!globalThis.__TRICODE_CODEX_SHUTDOWN_REGISTERED__) {
+        globalThis.__TRICODE_CODEX_SHUTDOWN_REGISTERED__ = true;
+        const onBridgeExit = () => {
+          try { stopCodexChild(); } catch {}
+        };
+        process.once('SIGTERM', onBridgeExit);
+        process.once('SIGINT', onBridgeExit);
+      }
+
+      const resolveCodexExecutable = () => new Promise((resolve) => {
+        if (process.platform !== 'win32') {
+          resolve({ bin: 'codex', argsPrefix: [], useShell: false, isShim: false, resolved: true });
+          return;
+        }
+        try {
+          execFile('where.exe', ['codex'], { timeout: 3000, windowsHide: true }, (err, stdout) => {
+            if (!err && stdout) {
+              const lines = String(stdout).split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
+              const exe = lines.find((l) => /\\.exe$/i.test(l));
+              if (exe) {
+                resolve({ bin: exe, argsPrefix: [], useShell: false, isShim: false, resolved: true });
+                return;
+              }
+              const shim = lines.find((l) => isCmdOrBatShim(l));
+              if (shim) {
+                // Prefer launching the underlying @openai/codex JS entry directly via Node (shell: false).
+                const dir = path.dirname(shim);
+                const candidates = [
+                  path.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+                  path.join(dir, '..', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+                ];
+                const jsEntry = candidates.find((c) => {
+                  try { return fs.existsSync(c); } catch { return false; }
+                });
+                if (jsEntry) {
+                  resolve({ bin: process.execPath, argsPrefix: [jsEntry], useShell: false, isShim: false, resolved: true });
+                  return;
+                }
+                resolve({ bin: shim, argsPrefix: [], useShell: true, isShim: true, resolved: true });
+                return;
+              }
+              if (lines[0]) {
+                const needsShell = isCmdOrBatShim(lines[0]);
+                resolve({ bin: lines[0], argsPrefix: [], useShell: needsShell, isShim: needsShell, resolved: true });
+                return;
+              }
+            }
+            resolve({ bin: 'codex', argsPrefix: [], useShell: false, isShim: false, resolved: false });
+          });
+        } catch {
+          resolve({ bin: 'codex', argsPrefix: [], useShell: false, isShim: false, resolved: false });
+        }
+      });
+
+      const spawnCodexSubprocess = (target, subArgs, opts) => {
+        const isWin = process.platform === 'win32';
+        const fullArgs = (target.argsPrefix || []).concat(subArgs || []);
+        if (isWin && target.useShell) {
+          if (!isSafeShellPath(target.bin)) {
+            throw new Error('Unsafe characters in Codex executable path.');
+          }
+          for (const a of fullArgs) {
+            if (!isSafeShellPath(a)) {
+              throw new Error('Unsafe characters in Codex launch argument.');
+            }
+          }
+          const cmdLine = [quoteWinCmdArg(target.bin), ...fullArgs.map(quoteWinCmdArg)].join(' ');
+          return spawn(cmdLine, [], Object.assign({}, opts, { shell: true }));
+        }
+        return spawn(target.bin, fullArgs, Object.assign({}, opts, { shell: false }));
+      };
+
+      const runShortCodexProbe = (target, subArgs, timeoutMs) => new Promise((resolve) => {
         let out = '';
         let done = false;
         const finish = (r) => {
@@ -4091,36 +4238,67 @@ const server = http.createServer(async (req, res) => {
           clearTimeout(t);
           resolve(r);
         };
-        const t = setTimeout(() => finish({ installed: false, version: '', error: 'Timed out probing codex --version.' }), 4000);
+        const t = setTimeout(() => {
+          try { if (ch) killChildTree(ch); } catch {}
+          finish({ ok: false, code: null, out: '', error: 'Timed out probing codex ' + subArgs.join(' ') });
+        }, timeoutMs);
         let ch;
         try {
-          ch = spawn('codex', ['--version'], { shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+          ch = spawnCodexSubprocess(target, subArgs, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
         } catch (err) {
-          finish({ installed: false, version: '', error: redactBridgeSecrets(err.message) });
+          finish({ ok: false, code: null, out: '', error: redactBridgeSecrets(err && err.message ? err.message : String(err)) });
           return;
         }
-        ch.stdout.on('data', (d) => { if (out.length < 2048) out += d.toString('utf8'); });
-        ch.stderr.on('data', (d) => { if (out.length < 2048) out += d.toString('utf8'); });
+        ch.stdout.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
+        ch.stderr.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
         ch.on('error', (err) => {
           finish({
-            installed: false,
-            version: '',
+            ok: false,
+            code: null,
+            out: '',
             error: err && err.code === 'ENOENT'
               ? 'Codex CLI was not found on PATH. Install @openai/codex locally.'
               : redactBridgeSecrets(err.message),
           });
         });
         ch.on('close', (code) => {
-          const clean = redactBridgeSecrets(out).trim();
-          const m = clean.match(/\\b(\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9._-]+)?)\\b/);
-          if (code === 0) {
-            codexState.version = m ? m[1] : clean;
-            finish({ installed: true, version: codexState.version });
-          } else {
-            finish({ installed: false, version: '', error: clean || 'codex --version exited with code ' + code });
-          }
+          finish({ ok: code === 0, code, out: redactBridgeSecrets(out).trim(), error: '' });
         });
       });
+
+      const probeCodexCapabilities = async () => {
+        const target = await resolveCodexExecutable();
+        const ver = await runShortCodexProbe(target, ['--version'], 4000);
+        if (!ver.ok) {
+          codexState.appServerSubcommandAvailable = false;
+          return {
+            installed: false,
+            version: '',
+            appServerSubcommandAvailable: false,
+            error: ver.error || ver.out || 'codex --version exited with code ' + ver.code,
+          };
+        }
+        const m = ver.out.match(/\\b(\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9._-]+)?)\\b/);
+        const version = m ? m[1] : ver.out;
+        codexState.version = version;
+
+        // Separate feature detection: never assume app-server support from --version alone.
+        const help = await runShortCodexProbe(target, ['app-server', '--help'], 4000);
+        const lowerHelp = String(help.out || '').toLowerCase();
+        const subcmdOk = Boolean(
+          help.ok &&
+          (lowerHelp.includes('app-server') || lowerHelp.includes('--listen') || lowerHelp.includes('stdio'))
+        );
+        codexState.appServerSubcommandAvailable = subcmdOk;
+        return {
+          installed: true,
+          version,
+          appServerSubcommandAvailable: subcmdOk,
+          error: subcmdOk
+            ? ''
+            : 'Codex CLI is installed, but the app-server subcommand could not be confirmed by this version.',
+        };
+      };
 
       const parseAcct = (raw) => {
         const acct = raw && raw.account;
@@ -4145,7 +4323,7 @@ const server = http.createServer(async (req, res) => {
       const startCodexProcess = async (requestedCwd) => {
         const targetCwd = findApprovedRoot(requestedCwd || codexState.cwd || WORKSPACE_ROOT);
         if (isCodexRunning()) {
-          return getCodexStatusPayload(true, codexState.version);
+          return getCodexStatusPayload(true, codexState.version, codexState.appServerSubcommandAvailable);
         }
         stopCodexChild();
         codexState.cwd = targetCwd;
@@ -4153,9 +4331,9 @@ const server = http.createServer(async (req, res) => {
         codexState.lastError = '';
         broadcastCodex({ type: 'connection', state: 'starting' });
 
-        const ch = spawn('codex', ['app-server', '--listen', 'stdio://'], {
+        const target = await resolveCodexExecutable();
+        const ch = spawnCodexSubprocess(target, ['app-server', '--listen', 'stdio://'], {
           cwd: targetCwd,
-          shell: false,
           stdio: ['pipe', 'pipe', 'pipe'],
           windowsHide: true,
         });
@@ -4195,11 +4373,17 @@ const server = http.createServer(async (req, res) => {
               const params = msg.params || {};
               if (msg.method === 'item/commandExecution/requestApproval' || msg.method === 'item/fileChange/requestApproval') {
                 const requestId = 'appr_' + String(msg.id);
+                if (codexState.approvals.has(requestId) || codexState.resolvedApprovals.has(requestId)) {
+                  try {
+                    writeCodexJson({ jsonrpc: '2.0', id: msg.id, error: { code: -32600, message: 'Duplicate or already-resolved approval id' } });
+                  } catch {}
+                  continue;
+                }
                 const approval = {
                   requestId,
                   kind: msg.method === 'item/commandExecution/requestApproval' ? 'commandExecution' : 'fileChange',
-                  threadId: params.threadId || codexState.activeThreadId || undefined,
-                  turnId: params.turnId || codexState.activeTurnId || undefined,
+                  threadId: typeof params.threadId === 'string' ? params.threadId : (codexState.activeThreadId || undefined),
+                  turnId: typeof params.turnId === 'string' ? params.turnId : (codexState.activeTurnId || undefined),
                   itemId: params.itemId,
                   command: params.command ? redactBridgeSecrets(String(params.command)) : undefined,
                   cwd: params.cwd || codexState.cwd,
@@ -4226,13 +4410,21 @@ const server = http.createServer(async (req, res) => {
                 codexState.activeTurnId = tid;
                 broadcastCodex({ type: 'turn_started', threadId: params.threadId || codexState.activeThreadId, turnId: tid });
               } else if (msg.method === 'turn/completed') {
+                const completedTurnId = (params.turn && params.turn.id) || params.turnId || codexState.activeTurnId || '';
                 codexState.activeTurnId = '';
+                if (completedTurnId) {
+                  for (const [reqId, a] of codexState.approvals) {
+                    if (a.approval && a.approval.turnId === completedTurnId) {
+                      codexState.approvals.delete(reqId);
+                    }
+                  }
+                }
                 const st = (params.turn && params.turn.status) || params.status || 'completed';
                 const errObj = (params.turn && params.turn.error) || params.error;
                 if (st === 'failed' || errObj) {
-                  broadcastCodex({ type: 'turn_failed', threadId: params.threadId, error: redactBridgeSecrets(errObj && errObj.message ? errObj.message : String(errObj || 'Turn failed')) });
+                  broadcastCodex({ type: 'turn_failed', threadId: params.threadId, turnId: completedTurnId || undefined, error: redactBridgeSecrets(errObj && errObj.message ? errObj.message : String(errObj || 'Turn failed')) });
                 } else {
-                  broadcastCodex({ type: 'turn_completed', threadId: params.threadId, status: st });
+                  broadcastCodex({ type: 'turn_completed', threadId: params.threadId, turnId: completedTurnId || undefined, status: st });
                 }
               } else if (msg.method === 'item/agentMessage/delta') {
                 broadcastCodex({ type: 'agent_delta', itemId: params.itemId, delta: String(params.delta || '') });
@@ -4274,6 +4466,7 @@ const server = http.createServer(async (req, res) => {
           if (clean) broadcastCodex({ type: 'stderr', text: clean });
         });
         ch.on('error', (err) => {
+          codexState.initialized = false;
           codexState.state = err && err.code === 'ENOENT' ? 'cli_missing' : 'error';
           codexState.lastError = redactBridgeSecrets(err.message);
           broadcastCodex({ type: 'connection', state: codexState.state, error: codexState.lastError });
@@ -4281,7 +4474,9 @@ const server = http.createServer(async (req, res) => {
         ch.on('close', (code) => {
           if (codexState.child === ch) {
             codexState.child = null;
+            codexState.initialized = false;
             codexState.approvals.clear();
+            codexState.threadWorkspaces.clear();
             codexState.activeTurnId = '';
             codexState.state = code && code !== 0 ? 'error' : 'disconnected';
             broadcastCodex({ type: 'exit', exitCode: code });
@@ -4296,6 +4491,8 @@ const server = http.createServer(async (req, res) => {
         codexState.protocolVersion = (init && init.protocolVersion) || 'jsonrpc-2.0';
         codexState.userAgent = (init && init.userAgent) || '';
         writeCodexJson({ jsonrpc: '2.0', method: 'initialized', params: {} });
+        codexState.initialized = true;
+        codexState.appServerSubcommandAvailable = true;
 
         try {
           const acctRaw = await sendCodexRpc('account/read', { refreshToken: false });
@@ -4307,18 +4504,30 @@ const server = http.createServer(async (req, res) => {
         }
         broadcastCodex({ type: 'connection', state: codexState.state });
         broadcastCodex({ type: 'account', account: codexState.account });
-        return getCodexStatusPayload(true, codexState.version);
+        return getCodexStatusPayload(true, codexState.version, true);
+      };
+
+      const validateApprovalPolicyOrRespond = (rawPolicy, res) => {
+        const ap = rawPolicy === undefined || rawPolicy === null ? 'on-request' : String(rawPolicy);
+        if (!CODEX_ALLOWED_APPROVAL_POLICY.has(ap)) {
+          sendJson(res, 400, {
+            ok: false,
+            error: 'Unsupported approval policy "' + ap + '". Supported values are "on-request" and "never".',
+          });
+          return null;
+        }
+        return ap;
       };
 
       if (req.method === 'GET' && url.pathname === '/codex/status') {
         const probe = isCodexRunning()
-          ? { installed: true, version: codexState.version }
-          : await probeCodexVersion();
+          ? { installed: true, version: codexState.version, appServerSubcommandAvailable: codexState.appServerSubcommandAvailable || codexState.initialized, error: '' }
+          : await probeCodexCapabilities();
         if (!probe.installed && !isCodexRunning()) {
           codexState.state = 'cli_missing';
           codexState.lastError = probe.error || '';
         }
-        sendJson(res, 200, getCodexStatusPayload(probe.installed, probe.version, probe.error));
+        sendJson(res, 200, getCodexStatusPayload(probe.installed, probe.version, probe.appServerSubcommandAvailable, probe.error));
         return;
       }
 
@@ -4330,7 +4539,8 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 200, { ok: true, status: st, pendingApprovals });
         } catch (err) {
           stopCodexChild();
-          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          const code = err && typeof err.statusCode === 'number' ? err.statusCode : 500;
+          sendJson(res, code, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
         }
         return;
       }
@@ -4348,7 +4558,8 @@ const server = http.createServer(async (req, res) => {
           const st = await startCodexProcess(prevCwd);
           sendJson(res, 200, { ok: true, status: st });
         } catch (err) {
-          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          const code = err && typeof err.statusCode === 'number' ? err.statusCode : 500;
+          sendJson(res, code, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
         }
         return;
       }
@@ -4361,9 +4572,12 @@ const server = http.createServer(async (req, res) => {
         });
         codexState.sseClients.add(res);
         res.write('data: ' + JSON.stringify({ type: 'connection', state: codexState.state, timestamp: Date.now() }) + '\\n\\n');
-        req.on('close', () => {
+        const removeClient = () => {
           codexState.sseClients.delete(res);
-        });
+        };
+        req.on('close', removeClient);
+        res.on('close', removeClient);
+        res.on('error', removeClient);
         return;
       }
 
@@ -4371,32 +4585,295 @@ const server = http.createServer(async (req, res) => {
         const body = await readJson(req);
         const method = String(body.method || '').trim();
         if (!CODEX_ALLOWED_RPC.has(method)) {
-          sendJson(res, 403, { ok: false, error: 'Disallowed Codex RPC method: ' + method });
+          sendJson(res, 403, { ok: false, error: 'Disallowed Codex RPC method: ' + redactBridgeSecrets(method) });
           return;
         }
-        const params = body.params && typeof body.params === 'object' ? Object.assign({}, body.params) : {};
+        if (body.params !== undefined && (!body.params || typeof body.params !== 'object' || Array.isArray(body.params))) {
+          sendJson(res, 400, { ok: false, error: 'RPC params must be a JSON object.' });
+          return;
+        }
+        const params = body.params ? Object.assign({}, body.params) : {};
+
         if (method === 'thread/start') {
-          const safeCwd = findApprovedRoot(params.cwd || codexState.cwd || WORKSPACE_ROOT);
+          let safeCwd;
+          try {
+            safeCwd = findApprovedRoot(params.cwd || codexState.cwd || WORKSPACE_ROOT);
+          } catch (err) {
+            sendJson(res, 403, { ok: false, error: redactBridgeSecrets(err.message) });
+            return;
+          }
           const sb = String(params.sandbox || 'read-only');
           if (!CODEX_ALLOWED_SANDBOX.has(sb)) {
             sendJson(res, 400, { ok: false, error: 'Unsupported sandbox mode.' });
             return;
           }
+          const ap = validateApprovalPolicyOrRespond(params.approvalPolicy, res);
+          if (!ap) return;
           if (sb === 'danger-full-access' && params.confirmFullAccess !== true) {
             sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
             return;
           }
-          params.cwd = safeCwd;
-          params.sandbox = sb;
-          delete params.confirmFullAccess;
-        }
-        if (method === 'turn/start') {
-          if (params.sandboxPolicy && params.sandboxPolicy.type === 'dangerFullAccess' && params.confirmFullAccess !== true) {
-            sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
+          if (params.networkAccess !== undefined && typeof params.networkAccess !== 'boolean') {
+            sendJson(res, 400, { ok: false, error: 'networkAccess must be a boolean.' });
             return;
           }
-          delete params.confirmFullAccess;
+          const forwardParams = {
+            cwd: safeCwd,
+            sandbox: sb,
+            approvalPolicy: ap,
+            ...(typeof params.model === 'string' && params.model.trim() ? { model: params.model.trim() } : {}),
+          };
+          try {
+            const result = await sendCodexRpc('thread/start', forwardParams);
+            const threadObj = (result && result.thread) || {};
+            const threadId = String(threadObj.id || (result && result.threadId) || '').trim();
+            if (!threadId) {
+              sendJson(res, 502, { ok: false, error: 'Codex App Server did not return a thread ID.' });
+              return;
+            }
+            let verifiedRoot = safeCwd;
+            if (typeof threadObj.cwd === 'string' && threadObj.cwd.trim()) {
+              try {
+                verifiedRoot = findApprovedRoot(threadObj.cwd);
+              } catch (err) {
+                sendJson(res, 403, { ok: false, error: 'Returned thread workspace rejected: ' + redactBridgeSecrets(err.message) });
+                return;
+              }
+            }
+            codexState.threadWorkspaces.set(threadId, verifiedRoot);
+            codexState.savedThreadIds.add(threadId);
+            codexState.activeThreadId = threadId;
+            codexState.cwd = verifiedRoot;
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
         }
+
+        if (method === 'thread/resume') {
+          const requestedThreadId = String(params.threadId || '').trim();
+          if (!requestedThreadId) {
+            sendJson(res, 400, { ok: false, error: 'threadId is required to resume a thread.' });
+            return;
+          }
+          if (params.approvalPolicy !== undefined) {
+            const ap = validateApprovalPolicyOrRespond(params.approvalPolicy, res);
+            if (!ap) return;
+          }
+          try {
+            const result = await sendCodexRpc('thread/resume', { threadId: requestedThreadId });
+            const threadObj = (result && result.thread) || {};
+            const resumedId = String(threadObj.id || '').trim();
+            if (!resumedId) {
+              sendJson(res, 502, { ok: false, error: 'Codex App Server did not return a thread ID on resume.' });
+              return;
+            }
+            const rawResumedCwd = typeof threadObj.cwd === 'string' ? threadObj.cwd.trim() : '';
+            if (!rawResumedCwd) {
+              codexState.threadWorkspaces.delete(resumedId);
+              sendJson(res, 403, {
+                ok: false,
+                error: 'Cannot resume thread because its workspace directory could not be verified.',
+              });
+              return;
+            }
+            let verifiedCwd;
+            try {
+              verifiedCwd = findApprovedRoot(rawResumedCwd);
+            } catch (err) {
+              codexState.threadWorkspaces.delete(resumedId);
+              sendJson(res, 403, {
+                ok: false,
+                error: 'Resumed thread workspace rejected: ' + redactBridgeSecrets(err.message),
+              });
+              return;
+            }
+            codexState.threadWorkspaces.set(resumedId, verifiedCwd);
+            codexState.savedThreadIds.add(resumedId);
+            codexState.activeThreadId = resumedId;
+            codexState.cwd = verifiedCwd;
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
+        }
+
+        if (method === 'turn/start') {
+          if (codexState.account && codexState.account.status === 'unauthenticated') {
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Codex authentication is required before running prompts. Run codex login locally.',
+            });
+            return;
+          }
+          const threadId = String(params.threadId || '').trim();
+          if (!threadId) {
+            sendJson(res, 400, { ok: false, error: 'threadId is required.' });
+            return;
+          }
+          const storedRoot = codexState.threadWorkspaces.get(threadId);
+          if (!storedRoot) {
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Unknown or unverified thread. Start or resume this thread within an approved workspace first.',
+            });
+            return;
+          }
+          let trustedRoot;
+          try {
+            trustedRoot = findApprovedRoot(storedRoot);
+          } catch (err) {
+            codexState.threadWorkspaces.delete(threadId);
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Thread workspace is no longer approved: ' + redactBridgeSecrets(err.message),
+            });
+            return;
+          }
+          if (params.cwd !== undefined && String(params.cwd).trim()) {
+            let requestedCanonical;
+            try {
+              requestedCanonical = findApprovedRoot(String(params.cwd));
+            } catch (err) {
+              sendJson(res, 403, { ok: false, error: redactBridgeSecrets(err.message) });
+              return;
+            }
+            if (normalizePathKeyCrossPlatform(requestedCanonical) !== normalizePathKeyCrossPlatform(trustedRoot)) {
+              sendJson(res, 403, {
+                ok: false,
+                error: 'Requested workspace does not match the thread’s approved workspace root.',
+              });
+              return;
+            }
+          }
+
+          const ap = validateApprovalPolicyOrRespond(params.approvalPolicy, res);
+          if (!ap) return;
+
+          // Determine intent strictly server-side; never forward raw browser sandboxPolicy or arbitrary writableRoots.
+          let sandboxMode = 'read-only';
+          let networkAccess = false;
+          if (params.sandboxPolicy !== undefined) {
+            if (!params.sandboxPolicy || typeof params.sandboxPolicy !== 'object' || Array.isArray(params.sandboxPolicy)) {
+              sendJson(res, 400, { ok: false, error: 'sandboxPolicy must be an object.' });
+              return;
+            }
+            for (const key of Object.keys(params.sandboxPolicy)) {
+              if (!CODEX_ALLOWED_SANDBOX_POLICY_KEYS.has(key)) {
+                sendJson(res, 400, { ok: false, error: 'Unsupported sandboxPolicy field: ' + key });
+                return;
+              }
+            }
+            const pType = String(params.sandboxPolicy.type || '');
+            if (pType === 'readOnly') {
+              if (params.sandboxPolicy.networkAccess === true) {
+                sendJson(res, 400, { ok: false, error: 'readOnly sandbox cannot enable networkAccess.' });
+                return;
+              }
+              sandboxMode = 'read-only';
+              networkAccess = false;
+            } else if (pType === 'dangerFullAccess') {
+              if (params.confirmFullAccess !== true) {
+                sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
+                return;
+              }
+              sandboxMode = 'danger-full-access';
+              networkAccess = false;
+            } else if (pType === 'workspaceWrite') {
+              if (params.sandboxPolicy.networkAccess !== undefined && typeof params.sandboxPolicy.networkAccess !== 'boolean') {
+                sendJson(res, 400, { ok: false, error: 'sandboxPolicy.networkAccess must be a boolean.' });
+                return;
+              }
+              if (params.sandboxPolicy.writableRoots !== undefined) {
+                if (!Array.isArray(params.sandboxPolicy.writableRoots)) {
+                  sendJson(res, 400, { ok: false, error: 'sandboxPolicy.writableRoots must be an array.' });
+                  return;
+                }
+                for (const wr of params.sandboxPolicy.writableRoots) {
+                  let wrCanon;
+                  try {
+                    if (typeof wr !== 'string' || !wr.trim()) {
+                      throw new Error('Invalid writableRoot entry.');
+                    }
+                    wrCanon = findApprovedRoot(wr);
+                  } catch (err) {
+                    sendJson(res, 403, {
+                      ok: false,
+                      error: 'Writable root rejected: ' + redactBridgeSecrets(err.message),
+                    });
+                    return;
+                  }
+                  if (normalizePathKeyCrossPlatform(wrCanon) !== normalizePathKeyCrossPlatform(trustedRoot)) {
+                    sendJson(res, 403, {
+                      ok: false,
+                      error: 'Writable root does not match the thread’s verified workspace root.',
+                    });
+                    return;
+                  }
+                }
+              }
+              sandboxMode = 'workspace-write';
+              networkAccess = params.sandboxPolicy.networkAccess === true;
+            } else {
+              sendJson(res, 400, { ok: false, error: 'Unsupported sandboxPolicy type: ' + pType });
+              return;
+            }
+          } else {
+            const rawMode = params.sandboxMode !== undefined ? String(params.sandboxMode) : 'read-only';
+            if (!CODEX_ALLOWED_SANDBOX.has(rawMode)) {
+              sendJson(res, 400, { ok: false, error: 'Unsupported sandbox mode: ' + rawMode });
+              return;
+            }
+            if (rawMode === 'danger-full-access' && params.confirmFullAccess !== true) {
+              sendJson(res, 400, { ok: false, error: 'danger-full-access requires explicit confirmation.' });
+              return;
+            }
+            if (params.networkAccess !== undefined && typeof params.networkAccess !== 'boolean') {
+              sendJson(res, 400, { ok: false, error: 'networkAccess must be a boolean.' });
+              return;
+            }
+            sandboxMode = rawMode;
+            networkAccess = sandboxMode === 'workspace-write' ? params.networkAccess === true : false;
+          }
+
+          const reconstructedSandboxPolicy =
+            sandboxMode === 'read-only'
+              ? { type: 'readOnly' }
+              : sandboxMode === 'danger-full-access'
+              ? { type: 'dangerFullAccess' }
+              : { type: 'workspaceWrite', writableRoots: [trustedRoot], networkAccess };
+
+          const forwardParams = {
+            threadId,
+            input: Array.isArray(params.input) ? params.input : [],
+            sandboxPolicy: reconstructedSandboxPolicy,
+            approvalPolicy: ap,
+            ...(typeof params.model === 'string' && params.model.trim() ? { model: params.model.trim() } : {}),
+            ...(typeof params.effort === 'string' && params.effort.trim() ? { effort: params.effort.trim() } : {}),
+          };
+          try {
+            const result = await sendCodexRpc('turn/start', forwardParams);
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
+        }
+
+        if (method === 'review/start') {
+          if (codexState.account && codexState.account.status === 'unauthenticated') {
+            sendJson(res, 403, { ok: false, error: 'Codex authentication is required before running a review.' });
+            return;
+          }
+          const threadId = String(params.threadId || '').trim();
+          if (!codexState.threadWorkspaces.has(threadId)) {
+            sendJson(res, 403, { ok: false, error: 'Unknown or unverified thread for review.' });
+            return;
+          }
+        }
+
         try {
           const result = await sendCodexRpc(method, params);
           sendJson(res, 200, { ok: true, result });
@@ -4408,21 +4885,45 @@ const server = http.createServer(async (req, res) => {
 
       if (req.method === 'POST' && url.pathname === '/codex/approval') {
         const body = await readJson(req);
-        const requestId = String(body.requestId || '');
-        const decision = String(body.decision || '');
+        const requestId = String(body.requestId || '').trim();
+        const decision = String(body.decision || '').trim();
+        if (!requestId) {
+          sendJson(res, 400, { ok: false, error: 'requestId is required.' });
+          return;
+        }
         if (!CODEX_ALLOWED_DECISIONS.has(decision)) {
           sendJson(res, 400, { ok: false, error: 'Invalid approval decision.' });
           return;
         }
+        if (codexState.resolvedApprovals.has(requestId)) {
+          sendJson(res, 409, { ok: false, error: 'Approval request has already been resolved and cannot be reused.' });
+          return;
+        }
         const entry = codexState.approvals.get(requestId);
         if (!entry) {
-          sendJson(res, 404, { ok: false, error: 'Pending approval not found or already resolved.' });
+          sendJson(res, 404, { ok: false, error: 'Pending approval not found or already expired.' });
+          return;
+        }
+        if (!isCodexRunning()) {
+          codexState.approvals.delete(requestId);
+          sendJson(res, 409, { ok: false, error: 'Codex App Server is no longer running.' });
           return;
         }
         codexState.approvals.delete(requestId);
+        codexState.resolvedApprovals.add(requestId);
+        if (codexState.resolvedApprovals.size > 500) {
+          const oldest = codexState.resolvedApprovals.values().next().value;
+          if (oldest) codexState.resolvedApprovals.delete(oldest);
+        }
         try {
           writeCodexJson({ jsonrpc: '2.0', id: entry.rpcId, result: { decision } });
-          broadcastCodex({ type: 'approval_resolved', decision, approval: entry.approval });
+          broadcastCodex({
+            type: 'approval_resolved',
+            threadId: entry.approval.threadId,
+            turnId: entry.approval.turnId,
+            decision,
+            approval: entry.approval,
+          });
           sendJson(res, 200, { ok: true, requestId, decision });
         } catch (err) {
           sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });

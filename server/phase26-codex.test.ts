@@ -138,10 +138,13 @@ test('P26 [1]: detects Codex CLI version with shell disabled and handles missing
     executable: 'codex',
     spawnFn: (cmd, args) => {
       assert.equal(cmd, 'codex');
-      assert.deepEqual(args, ['--version']);
       const handle = createMockCodexChild();
       setImmediate(() => {
-        handle.sendRawLine('codex-cli 0.48.1');
+        if (args[0] === '--version') {
+          handle.sendRawLine('codex-cli 0.48.1');
+        } else if (args[0] === 'app-server' && args[1] === '--help') {
+          handle.sendRawLine('Usage: codex app-server --listen stdio://');
+        }
         handle.exit(0);
       });
       return handle.child;
@@ -149,6 +152,7 @@ test('P26 [1]: detects Codex CLI version with shell disabled and handles missing
   });
   assert.equal(detected.installed, true);
   assert.equal(detected.version, '0.48.1');
+  assert.equal(detected.appServerSubcommandAvailable, true);
   assert.equal(detected.appServerSupported, true);
 
   const missing = await detectCodexInstallation({
@@ -489,7 +493,7 @@ test('P26 [16]: RPC allowlist, honest capability matrix, and Companion Bridge v3
   assert.equal(caps.find((c) => c.id === 'plugins')?.support, 'experimental');
   assert.equal(caps.find((c) => c.id === 'sdk-jobs')?.support, 'sdk_only');
 
-  assert.equal(BRIDGE_VERSION, '3.4.0');
+  assert.equal(BRIDGE_VERSION, '3.5.0');
   const script = generateCompanionBridgeScript('https://tricode.example');
   assert.equal(script.includes('codex.app-server'), true);
   assert.equal(script.includes("url.pathname.startsWith('/codex/')"), true);

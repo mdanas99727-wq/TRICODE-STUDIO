@@ -15,7 +15,9 @@ export type CodexConnectionState =
 
 export type CodexSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access';
 
-export type CodexApprovalPolicy = 'untrusted' | 'on-request' | 'never';
+export type CodexApprovalPolicy = 'on-request' | 'never';
+
+export const SUPPORTED_CODEX_APPROVAL_POLICIES = ['on-request', 'never'] as const;
 
 export type CodexApprovalDecision = 'accept' | 'acceptForSession' | 'decline' | 'cancel';
 
@@ -68,8 +70,11 @@ export interface CodexRuntimeStatus {
   bridgeVersion?: string;
   codexInstalled: boolean;
   codexVersion?: string;
+  appServerSubcommandAvailable?: boolean;
   appServerSupported: boolean;
   appServerRunning: boolean;
+  initialized?: boolean;
+  authenticated?: boolean;
   connectionState: CodexConnectionState;
   cwd?: string;
   protocolVersion?: string;
