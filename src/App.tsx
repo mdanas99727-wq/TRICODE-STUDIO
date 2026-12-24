@@ -2300,6 +2300,7 @@ function StudioApp() {
               onSwitchSession={() => {}}
               onForkSession={() => {}}
               bridge={bridge}
+              userSignedIn={Boolean(user)}
               mcpServers={mcpServers}
               onUpdateMcpServers={setMcpServers}
               runLogs={autoCliRuns}

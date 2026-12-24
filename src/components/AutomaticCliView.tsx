@@ -105,6 +105,7 @@ interface AutomaticCliViewProps {
   onSwitchSession: (sid: string) => void;
   onForkSession: () => void;
   bridge: BridgeConfig;
+  userSignedIn?: boolean;
   mcpServers: McpServerDef[];
   onUpdateMcpServers: (next: McpServerDef[]) => void;
   runLogs: AutoCliRunLog[];
@@ -182,6 +183,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   onSwitchSession,
   onForkSession,
   bridge,
+  userSignedIn = false,
   mcpServers,
   onUpdateMcpServers,
   runLogs,
@@ -1503,6 +1505,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             providers={providers}
             statuses={statuses}
             bridge={bridge}
+            userSignedIn={userSignedIn}
             initialObjective={goal}
             onLaunchPipelineTemplate={(templateId) => {
               setPipelineLaunchTemplateId(templateId);

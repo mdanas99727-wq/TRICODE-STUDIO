@@ -64,6 +64,7 @@ interface MissionControlViewProps {
   providers: ProviderConfig[];
   statuses: Record<string, ProviderStatus>;
   bridge: BridgeConfig;
+  userSignedIn?: boolean;
   initialObjective?: string;
   onLaunchPipelineTemplate?: (templateId: string) => void;
   onToast: (msg: string, kind?: 'info' | 'success' | 'error') => void;
@@ -95,6 +96,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
   providers,
   statuses,
   bridge,
+  userSignedIn = false,
   initialObjective = '',
   onLaunchPipelineTemplate,
   onToast,
@@ -954,12 +956,13 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
           onToast={onToast}
         />
 
-        {/* Phase 23 — Final Verification Center (Phases 9–23) */}
+        {/* Phase 23–24 — Final Verification Center (Phases 9–23) */}
         <FinalVerificationCenter
           registry={unifiedSnap.verificationRegistry}
           bridge={bridge}
           providers={providers}
           statuses={statuses}
+          userSignedIn={userSignedIn}
           onToast={onToast}
         />
       </div>

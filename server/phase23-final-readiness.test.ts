@@ -275,7 +275,7 @@ test('Phase 23 [Verification Center, Sequencer & XSS-Safe Exports]: 12 groups, 6
 
   session = recordSequenceCheckResult(session, nextSafe!.itemId, 'skipped', 'deferred for Windows session');
   assert.equal(session.persistentRegistryMutated, false);
-  assert.equal(session.results[nextSafe!.itemId].outcome, 'skipped');
+  assert.equal(session.results[nextSafe!.itemId].sessionStatus, 'skipped');
   // Underlying persistent registry MUST remain untouched
   assert.equal(getFinalVerificationRegistry().find((r) => r.id === nextSafe!.itemId)?.status, 'pending');
 
