@@ -966,74 +966,116 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                       </div>
                     </div>
                   ) : m.error ? (
-                    <div className="space-y-2 rounded border border-red-500/30 bg-red-500/10 p-2.5">
-                      <pre className="whitespace-pre-wrap font-mono text-xs text-red-800 dark:text-red-200">{m.error}</pre>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const prevUser = activeThread.messages[idx - 1];
-                            if (prevUser?.role === 'user') {
-                              sendMessage(prevUser.content, activeThread.messages.slice(0, idx - 1));
-                            }
-                          }}
-                          className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-800 dark:text-red-100 hover:bg-red-500/30"
-                        >
-                          Retry
-                        </button>
-                        {(m.provider || activeThread.provider) === 'router' &&
-                          parsedRouterThread &&
-                          parsedRouterThread.mode !== 'auto' && (
+                    (() => {
+                      const raw = String(m.error);
+                      const isGetClient = /getClient/i.test(raw);
+                      const isQuota = /429|quota|rate limit|overloaded|exhausted/i.test(raw);
+                      const isAuth = /401|403|api key|unauthorized|byok|invalid.*key/i.test(raw);
+                      const isTimeout = /timeout|timed out|deadline|abort/i.test(raw);
+                      const title = isGetClient
+                        ? 'Provider SDK client binding error'
+                        : isQuota
+                        ? 'Provider rate limit or temporary overload'
+                        : isAuth
+                        ? 'Authentication or API key required'
+                        : isTimeout
+                        ? 'Upstream request timed out'
+                        : 'Request failed';
+                      const hint = isGetClient
+                        ? 'This is commonly a persisted response from an older server build prior to the bound Gemini interactions guard. Retry to verify against the current runtime.'
+                        : isQuota
+                        ? 'Wait for the cooldown window or switch this turn to an alternate provider.'
+                        : isAuth
+                        ? 'Verify your provider credentials in Settings or switch to a configured model.'
+                        : isTimeout
+                        ? 'The upstream model did not finish within the request window. Retry or choose a faster model.'
+                        : 'Inspect the preserved technical details below, then retry or switch providers.';
+                      return (
+                        <div className="tc-diagnostic-surface space-y-3 rounded-xl p-3.5">
+                          <div>
+                            <div className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">
+                              {title}
+                            </div>
+                            <p className="mt-1 text-[12px] leading-relaxed text-tc-text-2">
+                              {hint}
+                            </p>
+                          </div>
+                          <details className="rounded-lg border border-tc-border-subtle bg-tc-inset/80 px-3 py-2">
+                            <summary className="cursor-pointer font-mono text-[10.5px] text-tc-muted hover:text-tc-text">
+                              Technical details
+                            </summary>
+                            <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-red-800 dark:text-red-200/95">
+                              {raw}
+                            </pre>
+                          </details>
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
-                                patchThread(activeThread.id, (t) => ({
-                                  ...t,
-                                  provider: 'router',
-                                  model: 'auto',
-                                }));
-                                onToast('Switched chat to router:auto', 'info');
+                                const prevUser = activeThread.messages[idx - 1];
+                                if (prevUser?.role === 'user') {
+                                  sendMessage(prevUser.content, activeThread.messages.slice(0, idx - 1));
+                                }
                               }}
-                              className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
+                              className="rounded-lg border border-red-400/40 bg-red-500/15 px-2.5 py-1 text-[11px] font-medium text-red-800 dark:text-red-100 hover:bg-red-500/25 transition-colors"
                             >
-                              Use router:auto
+                              Retry
                             </button>
-                          )}
-                        {(m.provider || activeThread.provider) !== 'freellmapi' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              patchThread(activeThread.id, (t) => ({
-                                ...t,
-                                provider: 'freellmapi',
-                                model: 'auto',
-                              }));
-                              onToast('Switched chat to freellmapi:auto', 'info');
-                            }}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
-                          >
-                            Switch to FreeLLMAPI
-                          </button>
-                        )}
-                        {Boolean(providers.find((p) => p.id === 'gemini')?.apiKey?.trim()) &&
-                          (m.provider || activeThread.provider) !== 'gemini' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                patchThread(activeThread.id, (t) => ({
-                                  ...t,
-                                  provider: 'gemini',
-                                  model: 'gemini-helium',
-                                }));
-                                onToast('Switched chat to gemini:gemini-helium', 'info');
-                              }}
-                              className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
-                            >
-                              Switch to Own Gemini
-                            </button>
-                          )}
-                      </div>
-                    </div>
+                            {(m.provider || activeThread.provider) === 'router' &&
+                              parsedRouterThread &&
+                              parsedRouterThread.mode !== 'auto' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    patchThread(activeThread.id, (t) => ({
+                                      ...t,
+                                      provider: 'router',
+                                      model: 'auto',
+                                    }));
+                                    onToast('Switched chat to router:auto', 'info');
+                                  }}
+                                  className="rounded-lg border border-amber-400/40 bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 transition-colors"
+                                >
+                                  Use router:auto
+                                </button>
+                              )}
+                            {(m.provider || activeThread.provider) !== 'freellmapi' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  patchThread(activeThread.id, (t) => ({
+                                    ...t,
+                                    provider: 'freellmapi',
+                                    model: 'auto',
+                                  }));
+                                  onToast('Switched chat to freellmapi:auto', 'info');
+                                }}
+                                className="rounded-lg border border-tc-border-strong bg-tc-surface px-2.5 py-1 text-[11px] font-medium text-tc-text-2 hover:border-tc-accent/50 hover:text-tc-accent-text transition-colors"
+                              >
+                                Switch to FreeLLMAPI
+                              </button>
+                            )}
+                            {Boolean(providers.find((p) => p.id === 'gemini')?.apiKey?.trim()) &&
+                              (m.provider || activeThread.provider) !== 'gemini' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    patchThread(activeThread.id, (t) => ({
+                                      ...t,
+                                      provider: 'gemini',
+                                      model: 'gemini-helium',
+                                    }));
+                                    onToast('Switched chat to gemini:gemini-helium', 'info');
+                                  }}
+                                  className="rounded-lg border border-tc-border-strong bg-tc-surface px-2.5 py-1 text-[11px] font-medium text-tc-text-2 hover:border-tc-accent/50 hover:text-tc-accent-text transition-colors"
+                                >
+                                  Switch to Own Gemini
+                                </button>
+                              )}
+                          </div>
+                        </div>
+                      );
+                    })()
                   ) : m.role === 'assistant' && !m.content.trim() && m.authBadge === 'Free Web' ? (
                     <div className="space-y-2 rounded border border-dashed border-amber-500/35 bg-amber-500/[0.04] p-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200/90">

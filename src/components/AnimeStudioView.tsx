@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import animeFrameImg from '../assets/images/atelier_anime_frame_1798211928732.jpg';
 import {
   AlertTriangle,
   ArrowDown,
@@ -254,59 +255,74 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
   // Empty state when no project has been created yet
   if (!activeProject) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-tc-canvas p-6 text-tc-text">
-        <div className="w-full max-w-xl rounded border border-tc-border bg-tc-panel p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Film className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
-            <h1 className="text-base font-semibold">Anime Production Studio</h1>
-          </div>
-          <p className="text-xs leading-relaxed text-tc-muted">
-            Manage isolated anime projects from Story Bible and Character Asset Library through Episodes, Storyboards, Continuity checks, Blender asset prep, Japanese dialogue + English subtitles, and Phase 11 local production pipelines. Zero fake renders, models, or generated audio.
-          </p>
-
-          <form onSubmit={handleCreateProject} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input
-              type="text"
-              value={newProjName}
-              onChange={(e) => setNewProjName(e.target.value)}
-              placeholder="Project name"
-              aria-label="New anime project name"
-              className="sm:col-span-2 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500/70"
+      <div className="flex h-full w-full flex-col items-center justify-center overflow-y-auto bg-tc-canvas p-6 text-tc-text">
+        <div className="tc-atelier-stage w-full max-w-2xl overflow-hidden rounded-2xl">
+          <div className="relative h-44 w-full overflow-hidden border-b border-tc-border">
+            <img
+              src={animeFrameImg}
+              alt="Twilight rooftop anime production horizon"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
             />
-            <input
-              type="text"
-              value={newProjCode}
-              onChange={(e) => setNewProjCode(e.target.value)}
-              placeholder="Code (e.g. PROJ)"
-              aria-label="New anime project code"
-              className="rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs uppercase outline-none focus:border-emerald-500/70"
-            />
-            <button
-              type="submit"
-              disabled={!newProjName.trim() || !newProjCode.trim()}
-              className="sm:col-span-3 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
-            >
-              Create Anime Project
-            </button>
-          </form>
-
-          <div className="border-t border-tc-border pt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-tc-muted">Or initialize an empty structural workspace for LIGHT OF NIGHT:</span>
-            <button
-              type="button"
-              onClick={handleInitLtonStarter}
-              className="rounded border border-violet-500/45 bg-violet-500/15 px-3 py-1.5 text-[11px] font-medium text-violet-800 dark:text-violet-200 hover:bg-violet-500/25"
-            >
-              Init LTON Structure (Empty)
-            </button>
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
+            <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between text-white">
+              <div>
+                <p className="font-mono text-[10.5px] text-cyan-200/90">Production Workspace</p>
+                <h1 className="font-display mt-0.5 text-xl font-semibold tracking-tight">Anime Production Studio</h1>
+              </div>
+              <Film className="h-5 w-5 text-white/80 shrink-0" />
+            </div>
           </div>
 
-          <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2.5 text-[10.5px] text-amber-800 dark:text-amber-200 space-y-0.5">
-            <div className="font-medium">Outstanding Verification Items Preserved</div>
-            <p className="text-amber-800 dark:text-amber-200/80">
-              • Phase 11: Real Windows Blender → FFmpeg → FFprobe → Git execution test pending.
-              <br />• Phase 9: Live authenticated vault round-trip &amp; real second-device unlock pending.
+          <div className="bg-tc-panel p-6 space-y-5">
+            <p className="text-[13px] leading-relaxed text-tc-muted">
+              Manage isolated anime projects from Story Bible and Character Asset Library through Episodes, Storyboards, Continuity checks, Blender asset prep, Japanese dialogue + English subtitles, and Phase 11 local production pipelines. Zero fake renders, models, or generated audio.
             </p>
+
+            <form onSubmit={handleCreateProject} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                value={newProjName}
+                onChange={(e) => setNewProjName(e.target.value)}
+                placeholder="Project name"
+                aria-label="New anime project name"
+                className="sm:col-span-2 rounded-xl border border-tc-border bg-tc-surface px-3 py-2 text-[12.5px] outline-none focus:border-tc-accent"
+              />
+              <input
+                type="text"
+                value={newProjCode}
+                onChange={(e) => setNewProjCode(e.target.value)}
+                placeholder="Code (e.g. PROJ)"
+                aria-label="New anime project code"
+                className="rounded-xl border border-tc-border bg-tc-surface px-3 py-2 font-mono text-[12px] uppercase outline-none focus:border-tc-accent"
+              />
+              <button
+                type="submit"
+                disabled={!newProjName.trim() || !newProjCode.trim()}
+                className="tc-accent-gradient sm:col-span-3 rounded-xl px-4 py-2.5 text-[12.5px] font-semibold text-white transition-all hover:brightness-110 disabled:opacity-40"
+              >
+                Create Anime Project
+              </button>
+            </form>
+
+            <div className="border-t border-tc-border-subtle pt-4 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11.5px] text-tc-muted">Or initialize an empty structural workspace for LIGHT OF NIGHT:</span>
+              <button
+                type="button"
+                onClick={handleInitLtonStarter}
+                className="rounded-lg border border-tc-violet/40 bg-tc-violet-soft px-3 py-1.5 text-[11.5px] font-medium text-tc-violet-text hover:brightness-110 transition-all"
+              >
+                Init LTON Structure (Empty)
+              </button>
+            </div>
+
+            <details className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-3.5 py-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+              <summary className="cursor-pointer font-medium">Outstanding verification items preserved</summary>
+              <p className="mt-1.5 leading-relaxed text-amber-800/90 dark:text-amber-200/80">
+                Phase 11: Real Windows Blender → FFmpeg → FFprobe → Git execution test pending.
+                <br />Phase 9: Live authenticated vault round-trip &amp; real second-device unlock pending.
+              </p>
+            </details>
           </div>
         </div>
       </div>

@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   Columns2,
+  Copy,
   ExternalLink,
   Loader2,
   MessageSquareCode,
   Plus,
   Search,
   Sparkles,
+  Star,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -30,10 +33,17 @@ import {
 import { getRouterStatusSummary } from '../lib/aiRouter';
 import { getGlobalAiRouter, subscribeAiRouter } from '../lib/aiRouterStore';
 import { getGlobalGeminiPool, subscribeGeminiPool } from '../lib/geminiPoolStore';
+import { safeStorageGet, safeStorageSet } from '../lib/security';
 import { ModelSwitcher } from './ModelSwitcher';
 import { GeminiByokBanner } from './GeminiByokBanner';
 
 const FREE_GEN_PROVIDERS: ProviderId[] = ['router', 'gemini', 'freellmapi', 'ollama'];
+const FAVORITES_LS_KEY = 'tricode_prompt_favorites_v1';
+
+function loadFavoriteIds(): string[] {
+  const parsed = safeStorageGet<unknown>(FAVORITES_LS_KEY, []);
+  return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+}
 
 interface PromptLibraryProps {
   prompts: PromptTemplate[];
@@ -66,6 +76,8 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
 }) => {
   const [routerState, setRouterState] = useState<AiRouterConfig>(() => getGlobalAiRouter());
   const [poolState, setPoolState] = useState<GeminiKeyPoolConfig>(() => getGlobalGeminiPool());
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteIds());
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const unsubRt = subscribeAiRouter(setRouterState);
@@ -75,6 +87,14 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
       unsubPool();
     };
   }, []);
+
+  const toggleFavorite = (id: string) => {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      safeStorageSet(FAVORITES_LS_KEY, next);
+      return next;
+    });
+  };
 
   const routerReadyCount = useMemo(() => getRouterStatusSummary(routerState).readyCount, [routerState]);
   const geminiPoolCount = poolState.keys.filter((k) => k.enabled).length;
@@ -114,14 +134,15 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
   );
 
   const categories = useMemo(
-    () => ['All', ...Array.from(new Set(prompts.map((p) => p.category)))],
+    () => ['All', 'Favorites', ...Array.from(new Set(prompts.map((p) => p.category)))],
     [prompts]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return prompts.filter((p) => {
-      if (category !== 'All' && p.category !== category) return false;
+      if (category === 'Favorites' && !favoriteIds.includes(p.id)) return false;
+      if (category !== 'All' && category !== 'Favorites' && p.category !== category) return false;
       if (!q) return true;
       return (
         p.title.toLowerCase().includes(q) ||
@@ -129,7 +150,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
         p.body.toLowerCase().includes(q)
       );
     });
-  }, [prompts, search, category]);
+  }, [prompts, search, category, favoriteIds]);
 
   const active = useMemo(
     () => prompts.find((p) => p.id === activeId) || filtered[0] || null,
@@ -157,6 +178,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
     };
     onUpdatePrompts([next, ...prompts]);
     setActiveId(next.id);
+    setVarValues({});
     onToast('Created new prompt template.', 'success');
   };
 
@@ -174,6 +196,17 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
           : p
       )
     );
+  };
+
+  const handleCopyPreview = async () => {
+    try {
+      await navigator.clipboard.writeText(compiled);
+      setCopied(true);
+      onToast('Copied rendered prompt to clipboard.', 'success');
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      onToast('Could not access clipboard.', 'error');
+    }
   };
 
   const handleOpenInFreeWeb = async (brand: 'ChatGPT' | 'Claude') => {
@@ -248,41 +281,49 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-tc-canvas">
-      {/* List Sidebar */}
-      <aside className="w-72 shrink-0 border-r border-tc-border bg-tc-panel flex flex-col">
-        <div className="border-b border-tc-border p-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-tc-text">Prompt Library</h2>
+    <div className="flex h-full min-h-0 flex-col md:flex-row bg-tc-canvas text-tc-text overflow-y-auto md:overflow-hidden">
+      {/* Searchable Template Gallery Rail */}
+      <aside className="w-full md:w-[292px] shrink-0 border-b md:border-b-0 md:border-r border-tc-border bg-tc-panel flex flex-col max-h-[300px] md:max-h-none">
+        <div className="border-b border-tc-border-subtle p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[15px] font-semibold tracking-tight text-tc-text">
+                Prompt Studio
+              </h2>
+              <p className="text-[11px] text-tc-subtle tabular-nums">
+                {prompts.length} templates · {favoriteIds.length} starred
+              </p>
+            </div>
             <button
               type="button"
               onClick={handleCreate}
-              className="flex items-center gap-1 rounded bg-emerald-500 px-2 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400"
+              className="tc-accent-gradient flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap"
             >
-              <Plus className="h-3 w-3" />
+              <Plus className="h-3.5 w-3.5" />
               <span>New</span>
             </button>
           </div>
           <div className="relative">
-            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-tc-subtle" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tc-subtle" />
             <input
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search templates…"
               aria-label="Search prompt library"
-              className="w-full rounded border border-tc-border bg-tc-canvas py-1.5 pl-8 pr-2.5 text-xs text-tc-text outline-none focus:border-emerald-500"
+              className="w-full rounded-lg border border-tc-border bg-tc-surface py-1.5 pl-8 pr-2.5 text-[12px] text-tc-text placeholder:text-tc-subtle outline-none transition-colors focus:border-tc-accent"
             />
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                   category === cat
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
+                    ? 'bg-tc-accent-soft text-tc-accent-text'
+                    : 'text-tc-muted hover:bg-tc-hover hover:text-tc-text'
                 }`}
               >
                 {cat}
@@ -291,52 +332,69 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-2 space-y-1">
-          {filtered.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setActiveId(p.id);
-                setVarValues({});
-              }}
-              className={`w-full rounded-md border px-3 py-2.5 text-left transition-colors ${
-                active?.id === p.id
-                  ? 'border-emerald-500/40 bg-tc-surface text-tc-text'
-                  : 'border-transparent text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
-              }`}
-            >
-              <div className="truncate text-xs font-medium">{p.title}</div>
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-tc-subtle">
-                <span>{p.category}</span>
-                <span>·</span>
-                <span className="font-mono">v{p.version}</span>
-              </div>
-            </button>
-          ))}
+        <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+          {filtered.length === 0 ? (
+            <div className="rounded-xl border border-tc-border-subtle bg-tc-inset px-3 py-6 text-center text-[12px] text-tc-subtle">
+              No templates match this filter.
+            </div>
+          ) : (
+            filtered.map((p) => {
+              const isFav = favoriteIds.includes(p.id);
+              const isActive = active?.id === p.id;
+              return (
+                <div
+                  key={p.id}
+                  className={`group flex items-start gap-2 rounded-xl border p-3 transition-all ${
+                    isActive
+                      ? 'border-tc-accent/40 bg-tc-surface tc-shadow-sm'
+                      : 'border-transparent hover:border-tc-border hover:bg-tc-surface/70'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveId(p.id);
+                      setVarValues({});
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="truncate text-[12.5px] font-semibold text-tc-text">
+                      {p.title}
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-[11px] text-tc-subtle">
+                      <span>{p.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">v{p.version}</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(p.id)}
+                    aria-label={isFav ? `Remove ${p.title} from favorites` : `Star ${p.title}`}
+                    className={`rounded p-1 transition-colors shrink-0 ${
+                      isFav ? 'text-amber-500' : 'text-tc-subtle opacity-40 hover:opacity-100 hover:text-amber-500'
+                    }`}
+                  >
+                    <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </aside>
 
-      {/* Template Editor, Free Generator & Variable Chips */}
-      <div className="flex-1 min-w-0 overflow-auto p-6">
-        <div className="mx-auto max-w-3xl space-y-5">
-          {/* Free Prompt Generator Bar */}
-          <div className="rounded-md border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+      {/* Template Editor, AI Enhancer, Variables & Live Preview */}
+      <div className="flex-1 min-w-0 md:overflow-y-auto p-5 sm:p-7">
+        <div className="mx-auto max-w-4xl space-y-6">
+          {/* Prompt Generator & Enhancer Bar */}
+          <div className="tc-atelier-plate rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-tc-text-2">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                <span>Free Prompt Generator &amp; Enhancer</span>
-                <span
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${
-                    activeGen.provider.id === 'gemini' && !geminiHasKey
-                      ? 'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-200'
-                      : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  }`}
-                >
-                  {getFreeProviderBadge(
-                    activeGen.provider.id,
-                    activeGen.provider.id === 'gemini' ? geminiHasKey : undefined
-                  )}
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-tc-text">
+                <Sparkles className="h-3.5 w-3.5 text-tc-accent-text" />
+                <span>Draft or Enhance Template</span>
+                <span className="font-mono text-[10.5px] font-normal text-tc-subtle">
+                  · {getFreeProviderBadge(activeGen.provider.id, activeGen.provider.id === 'gemini' ? geminiHasKey : undefined)}
                 </span>
               </div>
               <ModelSwitcher
@@ -370,7 +428,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
               />
             )}
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
                 value={goalInput}
@@ -381,96 +439,128 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                     handleGeneratePrompt('generate');
                   }
                 }}
-                placeholder="Describe a task to draft a reusable {{variable}} prompt template…"
+                placeholder="Describe a task to draft a reusable {{variable}} prompt…"
                 aria-label="Prompt generator goal"
-                className="min-w-0 flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500"
+                className="min-w-0 flex-1 rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[12.5px] text-tc-text placeholder:text-tc-subtle outline-none focus:border-tc-accent"
               />
-              <button
-                type="button"
-                onClick={() => handleGeneratePrompt('generate')}
-                disabled={generating || !goalInput.trim()}
-                className="flex items-center gap-1.5 rounded bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 whitespace-nowrap"
-              >
-                {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                <span>Generate</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleGeneratePrompt('enhance')}
-                disabled={generating || !active}
-                className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap"
-              >
-                {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                <span>Enhance Active</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleGeneratePrompt('generate')}
+                  disabled={generating || !goalInput.trim()}
+                  className="tc-accent-gradient flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-40 whitespace-nowrap"
+                >
+                  {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  <span>Generate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGeneratePrompt('enhance')}
+                  disabled={generating || !active}
+                  className="flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12px] font-medium text-tc-text hover:border-tc-accent/50 disabled:opacity-40 whitespace-nowrap"
+                >
+                  <span>Enhance Active</span>
+                </button>
+              </div>
             </div>
           </div>
 
           {!active ? (
-            <div className="flex h-48 items-center justify-center text-xs text-tc-subtle">
-              Select or create a prompt template.
+            <div className="flex h-48 items-center justify-center rounded-2xl border border-tc-border-subtle bg-tc-panel text-[13px] text-tc-subtle">
+              Select or create a prompt template to start editing.
             </div>
           ) : (
             <div className="space-y-5">
+              {/* Template Title & Category Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-1 min-w-[200px] gap-2">
+                <div className="flex flex-1 min-w-[220px] flex-wrap sm:flex-nowrap gap-2">
                   <input
                     value={active.title}
                     onChange={(e) => patchActive({ title: e.target.value })}
                     aria-label="Template title"
-                    className="flex-1 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-sm font-semibold text-tc-text outline-none focus:border-emerald-500"
+                    className="font-display flex-1 min-w-[160px] rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-[15px] font-semibold text-tc-text outline-none focus:border-tc-accent"
                   />
                   <input
                     value={active.category}
                     onChange={(e) => patchActive({ category: e.target.value })}
                     aria-label="Template category"
-                    className="w-32 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs text-tc-text-2 outline-none"
+                    className="w-36 rounded-xl border border-tc-border bg-tc-surface px-3 py-2 text-[12px] text-tc-text-2 outline-none focus:border-tc-accent"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const rest = prompts.filter((x) => x.id !== active.id);
-                    onUpdatePrompts(rest);
-                    setActiveId(rest[0]?.id || '');
-                  }}
-                  className="flex items-center gap-1 rounded border border-red-500/30 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 hover:bg-red-500/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(active.id)}
+                    className="flex items-center gap-1.5 rounded-xl border border-tc-border bg-tc-surface px-3 py-2 text-[12px] text-tc-text-2 hover:border-tc-border-strong"
+                  >
+                    <Star className={`h-3.5 w-3.5 ${favoriteIds.includes(active.id) ? 'fill-amber-500 text-amber-500' : 'text-tc-subtle'}`} />
+                    <span>{favoriteIds.includes(active.id) ? 'Starred' : 'Star'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rest = prompts.filter((x) => x.id !== active.id);
+                      onUpdatePrompts(rest);
+                      setActiveId(rest[0]?.id || '');
+                    }}
+                    className="flex items-center gap-1 rounded-xl border border-red-500/30 px-3 py-2 text-[12px] text-red-700 dark:text-red-300 hover:bg-red-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-tc-muted">
-                  <span>
-                    Template Body (use <code className="text-emerald-700 dark:text-emerald-400">{'{{variable}}'}</code> placeholders)
-                  </span>
-                  <span className="font-mono text-tc-subtle">v{active.version}</span>
+              {/* Editor + Live Interpolated Preview Split */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11.5px] text-tc-muted">
+                    <span>
+                      Template Body (<code className="font-mono text-tc-accent-text">{'{{variable}}'}</code>)
+                    </span>
+                    <span className="font-mono tabular-nums text-tc-subtle">v{active.version}</span>
+                  </div>
+                  <textarea
+                    rows={7}
+                    value={active.body}
+                    onChange={(e) => patchActive({ body: e.target.value })}
+                    aria-label="Template body"
+                    className="w-full rounded-xl border border-tc-border bg-tc-panel p-3.5 font-mono text-[12px] leading-relaxed text-tc-text outline-none transition-colors focus:border-tc-accent"
+                  />
                 </div>
-                <textarea
-                  rows={9}
-                  value={active.body}
-                  onChange={(e) => patchActive({ body: e.target.value })}
-                  aria-label="Template body"
-                  className="w-full rounded-md border border-tc-border bg-tc-panel p-3 font-mono text-xs leading-relaxed text-tc-text outline-none focus:border-emerald-500"
-                />
+
+                <div className="flex flex-col space-y-2">
+                  <div className="flex items-center justify-between text-[11.5px] text-tc-muted">
+                    <span>Live Preview</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyPreview}
+                      className="inline-flex items-center gap-1 font-medium text-tc-accent-text hover:underline"
+                    >
+                      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      <span>{copied ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-[218px] rounded-xl border border-tc-border bg-tc-inset p-3.5 font-mono text-[12px] leading-relaxed text-tc-text-2 whitespace-pre-wrap overflow-y-auto">
+                    {compiled || <span className="text-tc-subtle">Preview appears here as you edit…</span>}
+                  </div>
+                </div>
               </div>
 
               {variables.length > 0 && (
-                <div className="rounded-md border border-tc-border bg-tc-surface p-4 space-y-3">
-                  <h3 className="text-xs font-semibold text-tc-text-2">Fill Template Variables</h3>
+                <div className="tc-atelier-plate rounded-2xl p-4 space-y-3">
+                  <h3 className="text-[12.5px] font-semibold text-tc-text">Template Variables</h3>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {variables.map((v) => (
-                      <label key={v} className="block text-[11px]">
-                        <span className="mb-1 block font-mono text-emerald-700 dark:text-emerald-400">{`{{${v}}}`}</span>
+                      <label key={v} className="block text-[11.5px]">
+                        <span className="mb-1 block font-mono text-tc-accent-text">{`{{${v}}}`}</span>
                         <input
                           value={varValues[v] || ''}
                           onChange={(e) =>
                             setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
                           }
                           placeholder={`Value for ${v}`}
-                          className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none focus:border-emerald-500"
+                          className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-1.5 text-[12px] text-tc-text outline-none focus:border-tc-accent"
                         />
                       </label>
                     ))}
@@ -478,46 +568,47 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-tc-border pt-4">
+              {/* Clear Usage Actions */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-tc-border-subtle pt-4">
                 <button
                   type="button"
                   onClick={() => onRunInArena(compiled)}
-                  className="flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
+                  className="tc-accent-gradient flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12px] font-semibold text-white hover:brightness-110"
                 >
                   <Columns2 className="h-3.5 w-3.5" />
                   <span>Run in Compare Arena</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleOpenInFreeWeb('ChatGPT')}
-                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Open in ChatGPT (Free)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenInFreeWeb('Claude')}
-                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Open in Claude (Free)</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => onRunInChat(compiled)}
-                  className="flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-2 text-xs font-medium text-tc-text-2 hover:border-tc-border-strong"
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12px] font-medium text-tc-text hover:bg-tc-elevated"
                 >
-                  <MessageSquareCode className="h-3.5 w-3.5" />
-                  <span>Run in Chat</span>
+                  <MessageSquareCode className="h-3.5 w-3.5 text-tc-accent-text" />
+                  <span>Open in Chat</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onRunInTerminal(compiled)}
-                  className="flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-2 text-xs font-medium text-tc-text-2 hover:border-tc-border-strong"
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12px] font-medium text-tc-text hover:bg-tc-elevated"
                 >
-                  <Terminal className="h-3.5 w-3.5" />
-                  <span>Run in Claude Code</span>
+                  <Terminal className="h-3.5 w-3.5 text-tc-violet-text" />
+                  <span>Send to Terminal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenInFreeWeb('ChatGPT')}
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border bg-tc-panel px-3 py-2 text-[12px] text-tc-muted hover:border-tc-border-strong hover:text-tc-text"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>ChatGPT Web</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenInFreeWeb('Claude')}
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border bg-tc-panel px-3 py-2 text-[12px] text-tc-muted hover:border-tc-border-strong hover:text-tc-text"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Claude Web</span>
                 </button>
               </div>
             </div>

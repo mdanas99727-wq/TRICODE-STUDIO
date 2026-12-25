@@ -9,6 +9,7 @@
  * ============================================================ */
 
 @theme inline {
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -310,6 +311,72 @@ html.light .tc-showcase-frame {
 
 .tc-drawer-in {
   animation: tc-drawer-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Phase 28.2 — Obsidian Atelier Identity & Composition Primitives */
+.font-display {
+  font-family: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+.tc-atelier-canvas {
+  background-color: var(--tc-canvas);
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% -4%, var(--tc-accent-soft), transparent 72%),
+    linear-gradient(to right, var(--tc-border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--tc-border-subtle) 1px, transparent 1px);
+  background-size: 100% 100%, 72px 72px, 72px 72px;
+}
+
+.tc-atelier-plate {
+  background-color: var(--tc-panel);
+  border: 1px solid var(--tc-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+html.light .tc-atelier-plate {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.tc-atelier-rule {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--tc-border-strong) 18%,
+    var(--tc-border-strong) 82%,
+    transparent 100%
+  );
+}
+
+.tc-atelier-stage {
+  background-color: var(--tc-chrome);
+  border: 1px solid var(--tc-border-strong);
+  box-shadow:
+    var(--tc-shadow-lg),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html.light .tc-atelier-stage {
+  box-shadow:
+    0 28px 72px -24px rgba(15, 23, 42, 0.18),
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.tc-stage-swap {
+  animation: tc-fade-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tc-diagnostic-surface {
+  background-color: color-mix(in srgb, #ef4444 7%, var(--tc-panel));
+  border: 1px solid color-mix(in srgb, #ef4444 26%, var(--tc-border));
+}
+
+html.light .tc-diagnostic-surface {
+  background-color: color-mix(in srgb, #dc2626 5%, #ffffff);
+  border: 1px solid color-mix(in srgb, #dc2626 22%, var(--tc-border));
 }
 
 /* Refined dual-theme scrollbars */

@@ -1912,10 +1912,18 @@ function StudioApp() {
               <span className="truncate font-semibold tracking-tight text-tc-text">
                 {activeNavItem.label}
               </span>
-              <span aria-hidden="true" className="hidden sm:inline text-tc-subtle">/</span>
-              <span className="hidden sm:inline truncate max-w-[180px] font-mono text-[11px] text-tc-muted">
-                {activeWorkspace.name}
-              </span>
+              {mode === 'projects' ? (
+                <span className="hidden sm:inline truncate max-w-[220px] font-mono text-[11px] text-tc-subtle">
+                  · workspace: {activeWorkspace.name}
+                </span>
+              ) : (
+                <>
+                  <span aria-hidden="true" className="hidden sm:inline text-tc-subtle">/</span>
+                  <span className="hidden sm:inline truncate max-w-[180px] font-mono text-[11px] text-tc-muted">
+                    {activeWorkspace.name}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -2235,6 +2243,11 @@ function StudioApp() {
               unifiedSnap={unifiedSnap}
               userId={user?.uid}
               localWorkspacePath={activeWorkspace.localPath}
+              workspaces={workspaces}
+              activeWorkspace={activeWorkspace}
+              onSelectWorkspace={(id) => setActiveWorkspaceId(id)}
+              onOpenTerminal={() => setMode('terminal')}
+              onOpenLocalFolder={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
               onLaunchPipelineTemplate={(templateId) => {
                 setPipelineLaunch({ templateId, nonce: Date.now() });
                 setMode('auto-cli');

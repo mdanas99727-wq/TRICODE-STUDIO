@@ -890,13 +890,14 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <h2 className="text-base font-semibold text-tc-text">Live Compare Arena</h2>
-            <p className="mt-1.5 max-w-lg text-xs text-tc-muted leading-relaxed">
+            <p className="font-mono text-[11px] text-tc-violet-text">Side-by-Side Evaluation</p>
+            <h2 className="font-display mt-1.5 text-2xl font-semibold tracking-tight text-tc-text">Live Compare Arena</h2>
+            <p className="mt-2 max-w-lg text-[13px] text-tc-muted leading-relaxed">
               Streams real responses side-by-side across your connected{' '}
-              <span className="text-emerald-700 dark:text-emerald-300">FreeLLMAPI (auto)</span>,{' '}
-              <span className="text-emerald-700 dark:text-emerald-300">Own Gemini Key</span>,{' '}
-              <span className="text-emerald-700 dark:text-emerald-300">Ollama</span>, and optional{' '}
-              <span className="text-amber-800 dark:text-amber-200">Paid Claude CLI / OpenAI</span> with zero copy-paste required.
+              <span className="text-tc-accent-text font-medium">FreeLLMAPI (auto)</span>,{' '}
+              <span className="text-tc-accent-text font-medium">Own Gemini Key</span>,{' '}
+              <span className="text-tc-accent-text font-medium">Ollama</span>, and optional{' '}
+              <span className="text-amber-800 dark:text-amber-200 font-medium">Claude CLI / OpenAI</span> with zero copy-paste required.
             </p>
             {!geminiHasKey && !freeLlmReady && routerReadyCount === 0 && (
               <div className="mt-5 w-full max-w-xl">
@@ -907,7 +908,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                 />
               </div>
             )}
-            <div className="mt-4 flex flex-wrap justify-center gap-2 text-[11px]">
+            <div className="mt-6 flex flex-wrap justify-center gap-2 text-[11.5px]">
               {[
                 'Compare React 19 useOptimistic vs manual rollback pattern',
                 'Write a fast Python retry decorator with jitter',
@@ -917,7 +918,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                   key={sample}
                   type="button"
                   onClick={() => setPrompt(sample)}
-                  className="rounded-md border border-tc-border bg-tc-surface px-3 py-1.5 text-tc-text-2 hover:border-emerald-500/40 hover:text-emerald-200"
+                  className="tc-card-lift rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-tc-text-2 hover:border-tc-accent/45 hover:text-tc-text"
                 >
                   {sample}
                 </button>

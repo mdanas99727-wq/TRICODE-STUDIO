@@ -155,7 +155,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           >
             <BrandMark size={22} />
             {!isCompact && (
-              <span className="truncate text-[13.5px] font-bold tracking-tight text-tc-text whitespace-nowrap">
+              <span className="font-display truncate text-[14px] font-semibold tracking-tight text-tc-text whitespace-nowrap">
                 TriCode Studio
               </span>
             )}

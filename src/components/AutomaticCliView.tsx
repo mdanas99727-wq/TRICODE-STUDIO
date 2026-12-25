@@ -1358,18 +1358,18 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       <div
         role="tablist"
         aria-label="Automatic CLI modes"
-        className="flex items-center justify-between border-b border-tc-border bg-tc-panel px-3 py-1 shrink-0"
+        className="flex items-center justify-between gap-2 overflow-x-auto border-b border-tc-border bg-tc-panel px-3 py-1.5 shrink-0"
       >
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             role="tab"
             type="button"
             aria-selected={subView === 'orchestrator'}
             onClick={() => setSubView('orchestrator')}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
               subView === 'orchestrator'
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
-                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
+                ? 'bg-tc-accent-soft text-tc-accent-text border border-tc-accent/35'
+                : 'text-tc-muted hover:text-tc-text hover:bg-tc-hover/60 border border-transparent'
             }`}
           >
             <Brain className="h-3.5 w-3.5" />
@@ -1380,10 +1380,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             type="button"
             aria-selected={subView === 'brain'}
             onClick={() => setSubView('brain')}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
               subView === 'brain'
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
-                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
+                ? 'bg-tc-accent-soft text-tc-accent-text border border-tc-accent/35'
+                : 'text-tc-muted hover:text-tc-text hover:bg-tc-hover/60 border border-transparent'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -1394,17 +1394,17 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             type="button"
             aria-selected={subView === 'mission-control'}
             onClick={() => setSubView('mission-control')}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
               subView === 'mission-control'
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
-                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
+                ? 'bg-tc-accent-soft text-tc-accent-text border border-tc-accent/35'
+                : 'text-tc-muted hover:text-tc-text hover:bg-tc-hover/60 border border-transparent'
             }`}
           >
             <Zap className="h-3.5 w-3.5" />
             <span>Mission Control</span>
             {runtimeReadiness.operatorPendingApprovals > 0 && (
-              <span className="rounded bg-amber-500/20 px-1 font-mono text-[9.5px] text-amber-800 dark:text-amber-200 tabular-nums">
-                {runtimeReadiness.operatorPendingApprovals}
+              <span className="font-mono text-[10px] text-amber-700 dark:text-amber-300 tabular-nums">
+                ({runtimeReadiness.operatorPendingApprovals})
               </span>
             )}
           </button>
@@ -1413,10 +1413,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             type="button"
             aria-selected={subView === 'pipelines'}
             onClick={() => setSubView('pipelines')}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium transition-colors whitespace-nowrap ${
               subView === 'pipelines'
-                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
-                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
+                ? 'bg-tc-accent-soft text-tc-accent-text border border-tc-accent/35'
+                : 'text-tc-muted hover:text-tc-text hover:bg-tc-hover/60 border border-transparent'
             }`}
           >
             <Workflow className="h-3.5 w-3.5" />

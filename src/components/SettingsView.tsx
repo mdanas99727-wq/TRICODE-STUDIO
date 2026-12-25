@@ -599,7 +599,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex flex-wrap sm:flex-nowrap items-end justify-between gap-4 border-b border-tc-border pb-5">
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-tc-accent-text">Studio Configuration</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-tc-text">Settings &amp; Providers</h1>
+            <h1 className="font-display mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-tc-text">Settings &amp; Providers</h1>
             <p className="mt-1 text-[13px] text-tc-muted">
               Appearance, provider routing, FreeLLMAPI Desktop, Claude CLI, Ollama, and Local Companion Bridge.
             </p>

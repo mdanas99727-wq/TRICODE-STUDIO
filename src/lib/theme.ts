@@ -23,6 +23,18 @@ export function applyTheme(theme: ThemeMode): void {
   root.setAttribute('data-theme', theme);
 }
 
+const themeListeners = new Set<(next: ThemeMode) => void>();
+
+function commitTheme(next: ThemeMode): void {
+  applyTheme(next);
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+  themeListeners.forEach((listener) => listener(next));
+}
+
 export function useTheme(): {
   theme: ThemeMode;
   setTheme: (next: ThemeMode) => void;
@@ -32,29 +44,43 @@ export function useTheme(): {
 
   useEffect(() => {
     applyTheme(theme);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // ignore storage errors
-    }
   }, [theme]);
 
   useEffect(() => {
+    const syncListener = (next: ThemeMode) => {
+      setThemeState(next);
+    };
+    themeListeners.add(syncListener);
+
     const onStorage = (e: StorageEvent) => {
       if (e.key === THEME_STORAGE_KEY && (e.newValue === 'light' || e.newValue === 'dark')) {
-        setThemeState(e.newValue);
+        applyTheme(e.newValue);
+        themeListeners.forEach((listener) => listener(e.newValue as ThemeMode));
       }
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+
+    // Reconcile on mount in case another component toggled theme before subscription attached
+    const current = getStoredTheme();
+    if (current !== theme) {
+      setThemeState(current);
+      applyTheme(current);
+    }
+
+    return () => {
+      themeListeners.delete(syncListener);
+      window.removeEventListener('storage', onStorage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
+    commitTheme(next);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const next: ThemeMode = getStoredTheme() === 'dark' ? 'light' : 'dark';
+    commitTheme(next);
   }, []);
 
   return { theme, setTheme, toggleTheme };

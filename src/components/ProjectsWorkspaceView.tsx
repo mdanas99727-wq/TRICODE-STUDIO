@@ -18,6 +18,11 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  ArrowUpRight,
+  Clock,
+  FileCode2,
+  FolderOpen,
+  Terminal,
   Trash2,
   Upload,
   Workflow,
@@ -68,6 +73,7 @@ import {
   pushCustomDomainPacksToCloud,
   pushUniversalProjectsToCloud,
 } from '../lib/sync/cloudSyncEngine';
+import type { WorkspaceProject } from '../shared/types';
 
 type WorkspaceTab =
   | 'dashboard'
@@ -83,6 +89,11 @@ interface ProjectsWorkspaceViewProps {
   unifiedSnap: UnifiedRuntimeSnapshot;
   userId?: string;
   localWorkspacePath?: string;
+  workspaces?: WorkspaceProject[];
+  activeWorkspace?: WorkspaceProject;
+  onSelectWorkspace?: (id: string) => void;
+  onOpenTerminal?: () => void;
+  onOpenLocalFolder?: () => void;
   onLaunchPipelineTemplate: (templateId: string) => void;
   onOpenAnimeStudio: () => void;
   onToast: (msg: string, kind?: 'info' | 'success' | 'error') => void;
@@ -107,6 +118,11 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
   unifiedSnap,
   userId,
   localWorkspacePath,
+  workspaces = [],
+  activeWorkspace,
+  onSelectWorkspace,
+  onOpenTerminal,
+  onOpenLocalFolder,
   onLaunchPipelineTemplate,
   onOpenAnimeStudio,
   onToast,
@@ -118,6 +134,7 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
   const [newDesc, setNewDesc] = useState('');
   const [newDomain, setNewDomain] = useState<DomainPackId>('software-dev');
   const [domainFilter, setDomainFilter] = useState<string>('all');
+  const [packSearch, setPackSearch] = useState('');
 
   // Task form
   const [taskTitle, setTaskTitle] = useState('');
@@ -376,33 +393,54 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
     [searchQuery, unifiedSnap.universalProjects, unifiedSnap.memoryEntries, unifiedSnap.animeProjects, userId, searchScope, activeProject?.id, searchKind]
   );
 
-  // ---------- Empty State (Zero Fake Projects — Studio Dashboard) ----------
+  // ---------- Obsidian Atelier Projects Hub (Zero Fake Projects, Accurate Workspace Context) ----------
   if (liveProjects.length === 0 && !showNewModal) {
     const categories = Array.from(new Set(allPacks.map((p) => p.category)));
-    const visiblePacks =
-      domainFilter === 'all' ? allPacks : allPacks.filter((p) => p.category === domainFilter);
-    const featuredIds = ['software-dev', 'web-app-dev', 'ai-automation', 'anime-production'];
-    const featuredPacks = featuredIds
-      .map((fid) => allPacks.find((p) => p.id === fid))
-      .filter((p): p is DomainPackDefinition => Boolean(p));
+    const normalizedSearch = packSearch.trim().toLowerCase();
+    const visiblePacks = allPacks.filter((p) => {
+      if (domainFilter !== 'all' && p.category !== domainFilter) return false;
+      if (!normalizedSearch) return true;
+      return (
+        p.name.toLowerCase().includes(normalizedSearch) ||
+        p.description.toLowerCase().includes(normalizedSearch) ||
+        p.category.toLowerCase().includes(normalizedSearch) ||
+        p.workflowStages.some((st) => st.toLowerCase().includes(normalizedSearch))
+      );
+    });
+
+    const activeFileNames = activeWorkspace ? Object.keys(activeWorkspace.files || {}) : [];
+    const previewFiles = activeFileNames.slice(0, 6);
+    const recentWorkspaces = [...workspaces]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 4);
 
     return (
       <div className="h-full overflow-y-auto bg-tc-canvas text-tc-text">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 py-7 sm:px-7 sm:py-9">
-          {/* Studio Hero Header */}
-          <div className="tc-hero-ambient flex flex-wrap items-end justify-between gap-6 rounded-2xl border border-tc-border p-6 sm:p-8 tc-shadow-sm">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-9 px-5 py-7 sm:px-8 sm:py-10">
+          {/* Editorial Hub Header */}
+          <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <p className="text-[12px] font-medium text-tc-accent-text">
-                Universal Project Studio
+              <p className="font-mono text-[11px] tracking-wide text-tc-accent-text">
+                Project Hub &amp; Active Workspace
               </p>
-              <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-tc-text [text-wrap:balance]">
-                Start a project tailored to your workflow.
+              <h1 className="font-display mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-tc-text [text-wrap:balance]">
+                One hub for your workspaces and structured projects.
               </h1>
               <p className="mt-2 text-[13.5px] leading-relaxed text-tc-muted">
-                One shared workspace for engineering, automation, design, video, and anime production. No demo clutter—pick a domain pack to create your first project.
+                Coding workspaces hold files for Terminal and Auto CLI. Universal Projects layer structured tasks, docs, milestones, assets, and domain workflows on top.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onOpenLocalFolder && (
+                <button
+                  type="button"
+                  onClick={onOpenLocalFolder}
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated whitespace-nowrap"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-tc-muted" />
+                  <span>Open Folder</span>
+                </button>
+              )}
               {unifiedSnap.animeProjects.length > 0 && (
                 <button
                   type="button"
@@ -410,7 +448,7 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
                   className="flex items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated whitespace-nowrap"
                 >
                   <Film className="h-3.5 w-3.5 text-tc-violet-text" />
-                  Link Anime ({unifiedSnap.animeProjects.length})
+                  <span>Link Anime ({unifiedSnap.animeProjects.length})</span>
                 </button>
               )}
               <button
@@ -419,24 +457,198 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
                 className="tc-accent-gradient flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12.5px] font-semibold text-white transition-all hover:brightness-110 tc-shadow-sm whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" />
-                New Project
+                <span>New Project</span>
               </button>
             </div>
           </div>
 
-          {/* Quick Start Tracks */}
-          {featuredPacks.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[13px] font-semibold tracking-tight text-tc-text">
-                  Quick start
-                </h2>
-                <span className="text-[12px] text-tc-subtle">
-                  {allPacks.length} domain packs available
-                </span>
+          {/* Active Coding Workspace Spotlight (REAL state — resolves tricode-demo-app clarity) */}
+          {activeWorkspace && (
+            <section className="grid gap-4 lg:grid-cols-[1.45fr_0.55fr]">
+              <div className="tc-atelier-plate tc-card-lift flex flex-col justify-between gap-5 rounded-2xl p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-tc-subtle">
+                      <span className="font-mono text-tc-accent-text">
+                        {activeWorkspace.source === 'local' ? 'Local folder workspace' : 'Virtual browser workspace'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">{activeFileNames.length} {activeFileNames.length === 1 ? 'file' : 'files'}</span>
+                      {activeWorkspace.updatedAt ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Clock className="h-3 w-3" />
+                            {new Date(activeWorkspace.updatedAt).toLocaleDateString()}
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
+                    <h2 className="font-display mt-2 truncate text-xl font-semibold tracking-tight text-tc-text">
+                      {activeWorkspace.name}
+                    </h2>
+                    <p className="mt-1 text-[13px] leading-relaxed text-tc-muted">
+                      {activeWorkspace.source === 'local' && activeWorkspace.localPath
+                        ? activeWorkspace.localPath
+                        : activeWorkspace.description || 'Active coding workspace ready in Terminal and Auto CLI.'}
+                    </p>
+                  </div>
+                  {onOpenTerminal && (
+                    <button
+                      type="button"
+                      onClick={onOpenTerminal}
+                      className="flex shrink-0 items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12px] font-semibold text-tc-text transition-colors hover:border-tc-accent/50 hover:text-tc-accent-text whitespace-nowrap"
+                    >
+                      <Terminal className="h-3.5 w-3.5" />
+                      <span>Open in Terminal</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Real File Preview Strip */}
+                {previewFiles.length > 0 && (
+                  <div className="border-t border-tc-border-subtle pt-4">
+                    <div className="mb-2 text-[11px] font-medium text-tc-subtle">
+                      Files in active workspace
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                      {previewFiles.map((filePath) => (
+                        <button
+                          key={filePath}
+                          type="button"
+                          onClick={onOpenTerminal}
+                          className="flex items-center gap-2 rounded-lg border border-tc-border-subtle bg-tc-inset px-2.5 py-1.5 text-left font-mono text-[11px] text-tc-text-2 transition-colors hover:border-tc-border-strong hover:text-tc-text truncate"
+                          title={filePath}
+                        >
+                          <FileCode2 className="h-3.5 w-3.5 shrink-0 text-tc-subtle" />
+                          <span className="truncate">{filePath}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {featuredPacks.map((pack, idx) => (
+
+              {/* Recent Workspaces / Universal Projects Status */}
+              <div className="tc-atelier-plate flex flex-col justify-between gap-4 rounded-2xl p-6">
+                <div>
+                  <h3 className="text-[12.5px] font-semibold text-tc-text">
+                    Universal Projects
+                  </h3>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-tc-muted">
+                    No structured Universal Projects created yet. Pick a domain pack below to track tasks, assets, docs, and milestones alongside <span className="font-mono text-tc-text-2">{activeWorkspace.name}</span>.
+                  </p>
+                </div>
+
+                {recentWorkspaces.length > 1 && onSelectWorkspace && (
+                  <div className="border-t border-tc-border-subtle pt-3">
+                    <div className="mb-1.5 text-[11px] text-tc-subtle">Recent workspaces</div>
+                    <div className="space-y-1">
+                      {recentWorkspaces.map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => onSelectWorkspace(w.id)}
+                          className={`flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-[11.5px] transition-colors ${
+                            w.id === activeWorkspace.id
+                              ? 'bg-tc-accent-soft text-tc-text font-medium'
+                              : 'text-tc-muted hover:bg-tc-hover hover:text-tc-text'
+                          }`}
+                        >
+                          <span className="truncate font-mono">{w.name}</span>
+                          <span className="shrink-0 text-[10px] text-tc-subtle">
+                            {w.source === 'local' ? 'Local' : 'Virtual'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(true)}
+                  className="flex w-full items-center justify-between rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-[12px] font-medium text-tc-text transition-colors hover:border-tc-accent/45 hover:bg-tc-elevated"
+                >
+                  <span>Create first Universal Project</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-tc-accent-text" />
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Separate Searchable & Filterable Domain Pack Library (no duplicate Quick Start row) */}
+          <section className="space-y-4">
+            <div className="flex flex-col gap-3 border-b border-tc-border-subtle pb-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <h2 className="font-display text-lg font-semibold tracking-tight text-tc-text">
+                  Domain Pack Library
+                </h2>
+                <p className="mt-0.5 text-[12.5px] text-tc-muted">
+                  <span className="tabular-nums">{visiblePacks.length}</span> of{' '}
+                  <span className="tabular-nums">{allPacks.length}</span> workflow blueprints ready to launch a new project.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tc-subtle" />
+                  <input
+                    type="search"
+                    value={packSearch}
+                    onChange={(e) => setPackSearch(e.target.value)}
+                    placeholder="Search domain packs…"
+                    aria-label="Search domain packs"
+                    className="w-full sm:w-52 rounded-lg border border-tc-border bg-tc-surface py-1.5 pl-8 pr-3 text-[12px] text-tc-text placeholder:text-tc-subtle outline-none transition-colors focus:border-tc-accent"
+                  />
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-tc-border bg-tc-panel p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setDomainFilter('all')}
+                    className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
+                      domainFilter === 'all'
+                        ? 'bg-tc-surface text-tc-text tc-shadow-sm'
+                        : 'text-tc-muted hover:text-tc-text'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {categories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setDomainFilter(cat)}
+                      className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
+                        domainFilter === cat
+                          ? 'bg-tc-surface text-tc-text tc-shadow-sm'
+                          : 'text-tc-muted hover:text-tc-text'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {visiblePacks.length === 0 ? (
+              <div className="rounded-2xl border border-tc-border bg-tc-panel p-8 text-center">
+                <p className="text-[13px] text-tc-muted">No domain packs match &ldquo;{packSearch}&rdquo;.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPackSearch('');
+                    setDomainFilter('all');
+                  }}
+                  className="mt-3 text-[12px] font-medium text-tc-accent-text hover:underline"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {visiblePacks.map((pack) => (
                   <button
                     key={pack.id}
                     type="button"
@@ -444,98 +656,32 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
                       setNewDomain(pack.id);
                       setShowNewModal(true);
                     }}
-                    className="tc-card-lift group flex flex-col items-start gap-2 rounded-xl border border-tc-border bg-tc-surface p-4 text-left"
+                    className="tc-card-lift group flex flex-col items-start gap-2.5 rounded-xl border border-tc-border bg-tc-panel p-4.5 text-left hover:bg-tc-surface"
                   >
-                    <div className="flex w-full items-center justify-between">
-                      <span
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg border border-tc-border bg-tc-panel ${
-                          idx % 2 === 0 ? 'text-tc-accent-text' : 'text-tc-violet-text'
-                        }`}
-                      >
-                        {pack.id === 'anime-production' ? (
-                          <Film className="h-4 w-4" />
-                        ) : pack.id === 'ai-automation' ? (
-                          <Workflow className="h-4 w-4" />
-                        ) : (
-                          <FolderKanban className="h-4 w-4" />
-                        )}
+                    <div className="flex w-full items-baseline justify-between gap-2">
+                      <span className="text-[13.5px] font-semibold text-tc-text group-hover:text-tc-accent-text transition-colors">
+                        {pack.name}
                       </span>
-                      <Plus className="h-3.5 w-3.5 text-tc-subtle opacity-0 transition-opacity group-hover:opacity-100" />
+                      <span className="shrink-0 text-[11px] text-tc-subtle capitalize">
+                        {pack.category}
+                      </span>
                     </div>
-                    <div>
-                      <div className="text-[13px] font-semibold text-tc-text">{pack.name}</div>
-                      <div className="mt-0.5 text-[11px] text-tc-subtle">
-                        {pack.workflowStages.length} stages · {pack.category}
-                      </div>
+                    <p className="line-clamp-2 text-[12px] leading-relaxed text-tc-muted">
+                      {pack.description}
+                    </p>
+                    <div className="mt-auto flex w-full items-center justify-between gap-2 border-t border-tc-border-subtle pt-2.5">
+                      <span className="truncate font-mono text-[10.5px] text-tc-subtle">
+                        {pack.workflowStages.slice(0, 3).join(' → ')}
+                        {pack.workflowStages.length > 3 ? ` +${pack.workflowStages.length - 3}` : ''}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium text-tc-accent-text opacity-0 transition-opacity group-hover:opacity-100">
+                        Use
+                      </span>
                     </div>
                   </button>
                 ))}
               </div>
-            </section>
-          )}
-
-          {/* All Domain Packs with Category Filter */}
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-tc-border-subtle pb-3">
-              <h2 className="text-[13px] font-semibold tracking-tight text-tc-text">
-                Explore domain packs
-              </h2>
-              <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-tc-border bg-tc-panel p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setDomainFilter('all')}
-                  className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
-                    domainFilter === 'all'
-                      ? 'bg-tc-surface text-tc-text tc-shadow-sm'
-                      : 'text-tc-muted hover:text-tc-text'
-                  }`}
-                >
-                  All
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setDomainFilter(cat)}
-                    className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
-                      domainFilter === cat
-                        ? 'bg-tc-surface text-tc-text tc-shadow-sm'
-                        : 'text-tc-muted hover:text-tc-text'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {visiblePacks.map((pack) => (
-                <button
-                  key={pack.id}
-                  type="button"
-                  onClick={() => {
-                    setNewDomain(pack.id);
-                    setShowNewModal(true);
-                  }}
-                  className="tc-card-lift flex flex-col items-start gap-2 rounded-xl border border-tc-border bg-tc-panel p-4 text-left hover:bg-tc-surface"
-                >
-                  <div className="flex w-full items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-tc-text">{pack.name}</span>
-                    <span className="shrink-0 text-[11px] text-tc-subtle capitalize">
-                      {pack.category}
-                    </span>
-                  </div>
-                  <p className="line-clamp-2 text-[12px] leading-relaxed text-tc-muted">
-                    {pack.description}
-                  </p>
-                  <div className="mt-auto pt-2 text-[11px] font-mono text-tc-accent-text/90">
-                    {pack.workflowStages.slice(0, 4).join(' → ')}
-                    {pack.workflowStages.length > 4 ? ' …' : ''}
-                  </div>
-                </button>
-              ))}
-            </div>
+            )}
           </section>
 
           {/* Compact Collapsible Verification Disclosure */}

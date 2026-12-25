@@ -3790,8 +3790,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {/* Row 2: Compact Live Heartbeat / Terminal Sub-header */}
-        <div className="flex flex-row items-center justify-between gap-2 shrink-0 w-full border-b border-tc-border bg-tc-panel px-3 py-1.5 text-[11px] min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0 w-full border-b border-tc-border bg-tc-panel px-3 py-1.5 text-[11px] min-w-0">
+          <div className="flex min-w-[140px] flex-1 items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -3817,7 +3817,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
             {/* Dual Engine Toggle when Local Folder is active */}
             {isLocalWorkspace && (
               <div className="hidden md:flex items-center rounded border border-tc-border bg-tc-surface p-0.5 text-[10px] font-mono">
@@ -3915,10 +3915,10 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
             {/* Context window meter */}
             <div
-              className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-tc-muted tabular-nums"
+              className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-tc-muted tabular-nums shrink-0"
               title={`Context used: ${contextBreakdown.totalTokens.toLocaleString()} / ${contextBreakdown.maxTokens.toLocaleString()} tokens`}
             >
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-tc-elevated">
+              <div className="h-1.5 w-11 overflow-hidden rounded-full bg-tc-elevated">
                 <div
                   className={`h-full transition-all ${
                     contextBreakdown.percent > 80
@@ -3936,17 +3936,71 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             <button
               type="button"
               onClick={() => setShowRewindModal(true)}
-              className="flex items-center gap-1 rounded border border-tc-border px-2 py-0.5 text-[10px] text-tc-text-2 hover:bg-tc-elevated whitespace-nowrap"
+              className="flex items-center gap-1 rounded border border-tc-border px-2 py-0.5 text-[10px] text-tc-text-2 hover:bg-tc-elevated whitespace-nowrap shrink-0"
               title="Rewind conversation or files (Esc Esc)"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Rewind</span>
             </button>
 
+            {/* Obsidian Atelier Layout Presets: Focus / Split / Full IDE */}
+            <div
+              role="group"
+              aria-label="Terminal layout preset"
+              className="hidden lg:inline-flex items-center rounded-lg border border-tc-border bg-tc-surface p-0.5 font-mono text-[10px] shrink-0"
+            >
+              {[
+                {
+                  id: 'focus',
+                  label: 'Focus',
+                  active: fullTerminal || (!showLeft && !showRight),
+                  onClick: () => {
+                    setShowLeft(false);
+                    setShowRight(false);
+                    setFullTerminal(true);
+                  },
+                },
+                {
+                  id: 'split',
+                  label: 'Split',
+                  active: !fullTerminal && !showLeft && showRight,
+                  onClick: () => {
+                    setFullTerminal(false);
+                    setShowLeft(false);
+                    setShowRight(true);
+                  },
+                },
+                {
+                  id: 'ide',
+                  label: 'Full IDE',
+                  active: !fullTerminal && showLeft && showRight,
+                  onClick: () => {
+                    setFullTerminal(false);
+                    setShowLeft(true);
+                    setShowRight(true);
+                  },
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={preset.active}
+                  onClick={preset.onClick}
+                  className={`rounded-md px-2 py-0.5 transition-colors whitespace-nowrap ${
+                    preset.active
+                      ? 'bg-tc-accent-soft text-tc-accent-text font-medium'
+                      : 'text-tc-muted hover:text-tc-text'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={() => setFullTerminal((v) => !v)}
-              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
+              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text shrink-0"
               title={fullTerminal ? 'Exit full terminal mode' : 'Full terminal mode'}
               aria-label="Toggle full terminal mode"
             >
@@ -3959,7 +4013,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 setFullTerminal(false);
                 setShowRight((v) => !v);
               }}
-              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
+              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text shrink-0"
               aria-label="Toggle right inspector panel"
             >
               {showRight && !fullTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
