@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -8,7 +9,10 @@ import {
   FileDiff,
   FolderOpen,
   GitPullRequest,
+  Globe,
+  ImagePlus,
   Loader2,
+  Package,
   Play,
   Plus,
   Plug,
@@ -39,14 +43,27 @@ import type {
   CodexStreamEvent,
   CodexThreadSummary,
 } from '../shared/codexTypes';
+import type {
+  CodexAllowedImageMime,
+  CodexDiscoveryResult,
+  CodexImageAttachment,
+  CodexPluginInfo,
+  CodexSubagentRecord,
+  CodexWebSearchEvent,
+  CodexWebSearchMode,
+} from '../shared/codexAdvancedTypes';
 import {
+  codexDiscoverLocal,
   codexFetchMcpServers,
   codexFetchModels,
+  codexFetchPlugins,
   codexFetchSkills,
   codexFetchThreads,
   codexGetStatus,
   codexInterruptTurn,
   codexReadAccount,
+  codexReadConfig,
+  codexReadThread,
   codexReconnect,
   codexReloadMcp,
   codexRespondApproval,
@@ -57,8 +74,9 @@ import {
   codexStartThread,
   codexStartTurn,
   codexStop,
-  createCodexCapabilityMatrix,
+  createDynamicCodexCapabilities,
   loadCodexLocalPrefs,
+  modelSupportsImage,
   saveCodexLocalPrefs,
   subscribeCodexEvents,
 } from '../lib/codexClient';
@@ -78,14 +96,25 @@ const SANDBOX_DESCRIPTIONS: Record<CodexSandboxMode, string> = {
 };
 
 const SUPPORT_BADGE_CLASSES: Record<string, string> = {
+  verified: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  available: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
   stable: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
   experimental: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
-  cli_only: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
-  sdk_only: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-200',
+  version_dependent: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
+  model_dependent: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-200',
+  config_required: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
   account_dependent: 'border-violet-500/35 bg-violet-500/10 text-violet-200',
-  unavailable: 'border-red-500/35 bg-red-500/10 text-red-200',
-  unconfirmed: 'border-zinc-500/35 bg-zinc-500/10 text-zinc-300',
+  unsupported: 'border-red-500/35 bg-red-500/10 text-red-200',
+  unverified: 'border-zinc-500/35 bg-zinc-500/10 text-zinc-300',
 };
+
+const ALLOWED_IMAGE_MIME_SET = new Set<string>(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES_PER_TURN = 4;
+
+function isSafeHttpLink(raw: string): boolean {
+  return /^https?:\/\//i.test(String(raw || '').trim());
+}
 
 const CONNECTION_BADGE: Record<
   CodexRuntimeStatus['connectionState'],
@@ -148,12 +177,23 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const [skills, setSkills] = useState<CodexSkillInfo[]>([]);
   const [extraSkillRoot, setExtraSkillRoot] = useState<string>('');
   const [codexMcpServers, setCodexMcpServers] = useState<CodexMcpServerStatus[]>([]);
-  const [rightTab, setRightTab] = useState<'skills' | 'mcp' | 'changes' | 'capabilities'>('skills');
+  const [subagents, setSubagents] = useState<CodexSubagentRecord[]>([]);
+  const [webSearches, setWebSearches] = useState<CodexWebSearchEvent[]>([]);
+  const [discovery, setDiscovery] = useState<CodexDiscoveryResult | null>(null);
+  const [runtimePlugins, setRuntimePlugins] = useState<CodexPluginInfo[]>([]);
+  const [pluginListSupported, setPluginListSupported] = useState<boolean | null>(null);
+  const [threadReadSupported, setThreadReadSupported] = useState<boolean | null>(null);
+  const [webSearchModeOverride, setWebSearchModeOverride] = useState<CodexWebSearchMode | undefined>(undefined);
+  const [attachments, setAttachments] = useState<CodexImageAttachment[]>([]);
+  const [rightTab, setRightTab] = useState<
+    'subagents' | 'skills' | 'mcp' | 'plugins' | 'changes' | 'commands' | 'capabilities'
+  >('skills');
   const [promptInput, setPromptInput] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [loginInfo, setLoginInfo] = useState<{ authUrl?: string; message: string } | null>(null);
   const [showInspector, setShowInspector] = useState<boolean>(true);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!selectedCwd && approvedRoots[0]) {
@@ -194,16 +234,20 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     async (forceReloadSkills = false) => {
       if (!bridge.connected) return;
       try {
-        const [modelRes, threadRes, skillRes, mcpRes] = await Promise.allSettled([
-          codexFetchModels(bridge),
-          codexFetchThreads(bridge, 30),
-          codexFetchSkills(bridge, {
-            cwd: selectedCwd || undefined,
-            forceReload: forceReloadSkills,
-            extraUserRoots: extraSkillRoot.trim() ? [extraSkillRoot.trim()] : undefined,
-          }),
-          codexFetchMcpServers(bridge),
-        ]);
+        const [modelRes, threadRes, skillRes, mcpRes, discRes, pluginRes, cfgRes] =
+          await Promise.allSettled([
+            codexFetchModels(bridge),
+            codexFetchThreads(bridge, 30),
+            codexFetchSkills(bridge, {
+              cwd: selectedCwd || undefined,
+              forceReload: forceReloadSkills,
+              extraUserRoots: extraSkillRoot.trim() ? [extraSkillRoot.trim()] : undefined,
+            }),
+            codexFetchMcpServers(bridge),
+            codexDiscoverLocal(bridge, selectedCwd || undefined),
+            codexFetchPlugins(bridge),
+            codexReadConfig(bridge),
+          ]);
         if (modelRes.status === 'fulfilled') {
           setModels(modelRes.value);
           if (!selectedModel) {
@@ -224,6 +268,23 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         }
         if (mcpRes.status === 'fulfilled') {
           setCodexMcpServers(mcpRes.value);
+        }
+        if (discRes.status === 'fulfilled') {
+          setDiscovery(discRes.value);
+        }
+        if (pluginRes.status === 'fulfilled') {
+          setPluginListSupported(pluginRes.value.supported);
+          setRuntimePlugins(pluginRes.value.plugins);
+        }
+        if (cfgRes.status === 'fulfilled' && cfgRes.value) {
+          const raw = (cfgRes.value as Record<string, unknown>).config || cfgRes.value;
+          const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+          const ws = String(obj.web_search || obj.webSearch || '').toLowerCase();
+          if (ws === 'live' || ws === 'cached' || ws === 'disabled') {
+            setWebSearchModeOverride(ws);
+          } else if (ws === 'indexed') {
+            setWebSearchModeOverride('cached');
+          }
         }
       } catch {
         // individual errors are surfaced cleanly per call
@@ -353,6 +414,34 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
               return Array.from(map.values());
             });
             setRightTab('changes');
+          }
+          return;
+        case 'web_search':
+          if (evt.webSearch) {
+            const ws = evt.webSearch;
+            setWebSearches((prev) => {
+              const idx = prev.findIndex((x) => x.id === ws.id);
+              if (idx >= 0) {
+                const copy = [...prev];
+                copy[idx] = ws;
+                return copy;
+              }
+              return [ws, ...prev].slice(0, 30);
+            });
+          }
+          return;
+        case 'subagent_update':
+          if (evt.subagent) {
+            const sub = evt.subagent;
+            setSubagents((prev) => {
+              const idx = prev.findIndex((x) => x.id === sub.id);
+              if (idx >= 0) {
+                const copy = [...prev];
+                copy[idx] = sub;
+                return copy;
+              }
+              return [sub, ...prev].slice(0, 30);
+            });
           }
           return;
         case 'approval_requested':
@@ -520,6 +609,9 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       setMessages([]);
       setCommands([]);
       setChangedFiles([]);
+      setSubagents([]);
+      setWebSearches([]);
+      setAttachments([]);
       setThreads((prev) => [thread, ...prev.filter((t) => t.id !== thread.id)].slice(0, 50));
       onToast(`Started Codex thread ${thread.id.slice(0, 8)}.`, 'success');
     } catch (err) {
@@ -533,12 +625,62 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
 
   const handleResumeThread = async (threadId: string) => {
     setBusy(true);
+    setAttachments([]);
     try {
       const resumed = await codexResumeThread(bridge, threadId);
       setActiveThreadId(resumed.id);
       if (resumed.cwd) setSelectedCwd(resumed.cwd);
-      appendNotice(`Resumed Codex thread ${resumed.id}.`, 'notice');
-      onToast('Resumed Codex conversation.', 'success');
+      try {
+        const snapshot = await codexReadThread(bridge, resumed.id);
+        setThreadReadSupported(true);
+        const restoredMessages: CodexMessageItem[] = [];
+        const restoredCommands: CodexCommandExecution[] = [];
+        const restoredFiles: CodexChangedFile[] = [];
+        const restoredWeb: CodexWebSearchEvent[] = [];
+        const restoredSubs: CodexSubagentRecord[] = [];
+        const seenMsg = new Set<string>();
+        for (const it of snapshot.items) {
+          if (it.kind === 'command' && it.command) {
+            restoredCommands.push(it.command);
+          } else if (it.kind === 'file_change' && it.changes) {
+            restoredFiles.push(...it.changes);
+          } else if (it.kind === 'web_search' && it.webSearch) {
+            restoredWeb.push(it.webSearch);
+          } else if (it.kind === 'subagent' && it.subagent) {
+            restoredSubs.push(it.subagent);
+          } else if (!seenMsg.has(it.id)) {
+            seenMsg.add(it.id);
+            restoredMessages.push({
+              id: it.id,
+              role: it.role,
+              kind: it.kind,
+              text: it.text,
+              status: it.status,
+              timestamp: it.timestamp,
+            });
+          }
+        }
+        if (snapshot.interruptedTurnIds.length > 0) {
+          restoredMessages.push({
+            id: `interrupted_${resumed.id}`,
+            role: 'system',
+            kind: 'notice',
+            text: `Restored conversation contains ${snapshot.interruptedTurnIds.length} interrupted turn(s).`,
+            status: 'completed',
+            timestamp: Date.now(),
+          });
+        }
+        setMessages(restoredMessages);
+        setCommands(restoredCommands);
+        setChangedFiles(restoredFiles);
+        setWebSearches(restoredWeb);
+        setSubagents(restoredSubs);
+        onToast(`Resumed and restored ${snapshot.items.length} item(s).`, 'success');
+      } catch {
+        setThreadReadSupported(false);
+        appendNotice(`Resumed Codex thread ${resumed.id} (history restoration unavailable on this CLI version).`, 'notice');
+        onToast('Resumed Codex conversation.', 'success');
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to resume thread.';
       appendNotice(msg, 'error');
@@ -548,9 +690,52 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     }
   };
 
+  const handleImagePick = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    if (!imageInputSupported) {
+      onToast('The selected model does not report image input support.', 'error');
+      return;
+    }
+    const remaining = MAX_IMAGES_PER_TURN - attachments.length;
+    if (remaining <= 0) {
+      onToast(`At most ${MAX_IMAGES_PER_TURN} images may be attached per turn.`, 'error');
+      return;
+    }
+    const next: CodexImageAttachment[] = [];
+    for (const file of Array.from(files).slice(0, remaining)) {
+      if (!ALLOWED_IMAGE_MIME_SET.has(file.type)) {
+        onToast(`Skipped "${file.name}": only PNG, JPEG, WebP, and GIF images are allowed.`, 'error');
+        continue;
+      }
+      if (file.size > MAX_IMAGE_SIZE_BYTES) {
+        onToast(`Skipped "${file.name}": exceeds 5 MB limit.`, 'error');
+        continue;
+      }
+      const dataUrl = await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+      if (dataUrl) {
+        next.push({
+          id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          mimeType: file.type as CodexAllowedImageMime,
+          sizeBytes: file.size,
+          dataUrl,
+        });
+      }
+    }
+    if (next.length > 0) {
+      setAttachments((prev) => [...prev, ...next].slice(0, MAX_IMAGES_PER_TURN));
+    }
+  };
+
   const handleSendPrompt = async () => {
     const prompt = promptInput.trim();
-    if (!prompt || !status.appServerRunning || status.account.status !== 'authenticated') {
+    const pendingImages = [...attachments];
+    if ((!prompt && pendingImages.length === 0) || !status.appServerRunning || status.account.status !== 'authenticated') {
       if (status.appServerRunning && status.account.status !== 'authenticated') {
         onToast('Sign in to Codex (`codex login`) and verify authentication before running prompts.', 'error');
       }
@@ -561,6 +746,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       return;
     }
     setPromptInput('');
+    setAttachments([]);
     setBusy(true);
     try {
       let threadId = activeThreadId;
@@ -580,7 +766,9 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
           id: `usr_${Date.now()}`,
           role: 'user',
           kind: 'message',
-          text: prompt,
+          text: pendingImages.length > 0
+            ? `${prompt}${prompt ? '\n' : ''}[${pendingImages.length} image attachment(s)]`
+            : prompt,
           status: 'completed',
           timestamp: Date.now(),
         },
@@ -591,6 +779,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         cwd: selectedCwd,
         model: selectedModel || undefined,
         effort: selectedEffort || undefined,
+        images: pendingImages.length > 0 ? pendingImages : undefined,
         security,
       });
       if (turn.turnId) setActiveTurnId(turn.turnId);
@@ -654,15 +843,44 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
 
   const activeModelObj = models.find((m) => (m.model || m.id) === selectedModel);
   const supportedEfforts = activeModelObj?.supportedReasoningEfforts || [];
-  const capabilities = useMemo(
+  const imageInputSupported = modelSupportsImage(activeModelObj);
+  const effectiveWebSearchMode = webSearchModeOverride ?? discovery?.webSearchConfig.mode ?? 'unknown';
+  const dynamicCapabilities = useMemo(
     () =>
-      createCodexCapabilityMatrix({
-        connected: status.connectionState === 'connected',
+      createDynamicCodexCapabilities({
+        status,
+        activeModel: activeModelObj,
+        webSearchMode: effectiveWebSearchMode,
         hasModels: models.length > 0,
         hasSkills: skills.length > 0,
         hasMcp: codexMcpServers.length > 0,
+        threadReadSupported,
+        pluginListSupported,
+        subagentEventSeen: subagents.length > 0,
+        customAgentCount: discovery?.customAgents.length || 0,
+        pluginCount: (discovery?.plugins.length || 0) + runtimePlugins.length,
       }),
-    [status.connectionState, models.length, skills.length, codexMcpServers.length]
+    [
+      status,
+      activeModelObj,
+      effectiveWebSearchMode,
+      models.length,
+      skills.length,
+      codexMcpServers.length,
+      threadReadSupported,
+      pluginListSupported,
+      subagents.length,
+      discovery,
+      runtimePlugins.length,
+    ]
+  );
+  const allPluginBundledSkills = useMemo(
+    () => (discovery?.plugins || []).flatMap((p) => p.bundledSkills.map((s) => ({ ...s, plugin: p.name }))),
+    [discovery]
+  );
+  const allPluginBundledMcp = useMemo(
+    () => (discovery?.plugins || []).flatMap((p) => p.bundledMcpServers.map((s) => ({ ...s, plugin: p.name }))),
+    [discovery]
   );
 
   const isAuthenticated = status.account.status === 'authenticated';
@@ -975,7 +1193,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-zinc-100">
                       {!bridge.connected || status.connectionState === 'bridge_required'
-                        ? 'Connect Local Companion Bridge (v3.5.0+)'
+                        ? 'Connect Local Companion Bridge (v3.6.0+)'
                         : status.connectionState === 'cli_missing'
                         ? 'Install OpenAI Codex CLI Locally'
                         : 'Sign in to Your Codex Account'}
@@ -997,7 +1215,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Open Settings → Companion Bridge
                     </button>
                     <span className="text-[10.5px] text-zinc-500">
-                      Download the updated v3.5.0 bridge script and connect using your pairing token.
+                      Download the updated v3.6.0 bridge script and connect using your pairing token.
                     </span>
                   </div>
                 )}
@@ -1082,6 +1300,70 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 <div className="whitespace-pre-wrap break-words font-sans">{m.text}</div>
               </div>
             ))}
+
+            {webSearches.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Web Search Activity
+                </div>
+                {webSearches.slice(0, 6).map((ws) => (
+                  <div key={ws.id} className="rounded-md border border-sky-500/25 bg-sky-500/5 p-2 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-sky-200">
+                        <Globe className="h-3 w-3" />
+                        {ws.query || 'Web search'}
+                      </span>
+                      <span className="font-mono text-[9.5px] text-sky-300">{ws.status}</span>
+                    </div>
+                    {ws.results.length > 0 && (
+                      <ul className="space-y-0.5 pl-4 list-disc text-[10px]">
+                        {ws.results.map((r, i) =>
+                          isSafeHttpLink(r.url) ? (
+                            <li key={`${ws.id}_${i}`}>
+                              <a
+                                href={r.url}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="text-sky-300 hover:underline break-all"
+                              >
+                                {r.title || r.url}
+                              </a>
+                            </li>
+                          ) : null
+                        )}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {subagents.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Subagent Activity
+                </div>
+                {subagents.slice(0, 6).map((sub) => (
+                  <div key={sub.id} className="rounded-md border border-violet-500/25 bg-violet-500/5 p-2 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-violet-200">
+                        <Bot className="h-3 w-3" />
+                        {sub.action}
+                      </span>
+                      <span className="font-mono text-[9.5px] text-violet-300">{sub.status}</span>
+                    </div>
+                    {sub.task && <p className="text-[10.5px] text-zinc-300">{sub.task}</p>}
+                    {sub.receiverThreadIds.length > 0 && (
+                      <div className="text-[9.5px] font-mono text-zinc-400">
+                        {sub.parentThreadId ? `${sub.parentThreadId.slice(0, 8)} → ` : ''}
+                        {sub.receiverThreadIds.map((id) => id.slice(0, 8)).join(', ')}
+                      </div>
+                    )}
+                    {sub.result && <p className="text-[10px] text-zinc-400 whitespace-pre-wrap">{sub.result}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {commands.length > 0 && (
               <div className="space-y-1.5">
@@ -1173,7 +1455,59 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 <GitPullRequest className="h-3 w-3" />
                 Review Changes
               </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  void handleImagePick(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={!isReadyForTasks || !imageInputSupported || attachments.length >= MAX_IMAGES_PER_TURN}
+                title={
+                  imageInputSupported
+                    ? 'Attach PNG, JPEG, WebP, or GIF image (max 5 MB, in-memory only)'
+                    : 'Selected model does not report image input support'
+                }
+                className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-[#16181f] px-2 py-0.5 text-[10.5px] text-zinc-300 hover:border-white/[0.2] disabled:opacity-40"
+              >
+                <ImagePlus className="h-3 w-3" />
+                Attach Image{attachments.length > 0 ? ` (${attachments.length}/${MAX_IMAGES_PER_TURN})` : ''}
+              </button>
             </div>
+
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {attachments.map((img) => (
+                  <div
+                    key={img.id}
+                    className="relative flex items-center gap-1.5 rounded border border-white/[0.1] bg-[#14151c] p-1 pr-5 text-[10px]"
+                  >
+                    <img
+                      src={img.dataUrl}
+                      alt={img.name}
+                      className="h-8 w-8 rounded object-cover"
+                    />
+                    <span className="max-w-[120px] truncate text-zinc-300">{img.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== img.id))}
+                      className="absolute right-1 top-1 text-zinc-500 hover:text-zinc-200"
+                      aria-label={`Remove ${img.name}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="flex items-end gap-2">
               <textarea
@@ -1209,7 +1543,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSendPrompt}
-                  disabled={!isReadyForTasks || !promptInput.trim() || busy}
+                  disabled={!isReadyForTasks || (!promptInput.trim() && attachments.length === 0) || busy}
                   className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" />
@@ -1220,15 +1554,18 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
           </div>
         </main>
 
-        {/* Right Inspector: Skills, MCP, Changed Files & Capabilities */}
+        {/* Right Inspector: Subagents, Skills, MCP, Plugins, Diff, Commands & Status */}
         {showInspector && (
-          <aside className="hidden w-72 shrink-0 flex-col border-l border-white/[0.08] bg-[#0b0c10] lg:flex">
-            <div className="flex items-center border-b border-white/[0.08] px-1">
+          <aside className="hidden w-80 shrink-0 flex-col border-l border-white/[0.08] bg-[#0b0c10] lg:flex">
+            <div className="flex flex-wrap items-center border-b border-white/[0.08] px-1">
               {(
                 [
+                  { id: 'subagents', label: 'Agents', Icon: Bot },
                   { id: 'skills', label: 'Skills', Icon: Sparkles },
                   { id: 'mcp', label: 'MCP', Icon: Plug },
+                  { id: 'plugins', label: 'Plugins', Icon: Package },
                   { id: 'changes', label: `Diff (${changedFiles.length})`, Icon: FileDiff },
+                  { id: 'commands', label: 'Cmds', Icon: Terminal },
                   { id: 'capabilities', label: 'Status', Icon: Wrench },
                 ] as const
               ).map(({ id, label, Icon }) => (
@@ -1236,7 +1573,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setRightTab(id)}
-                  className={`flex flex-1 items-center justify-center gap-1 border-b-2 px-1 py-2 text-[10px] font-medium transition ${
+                  className={`flex items-center justify-center gap-1 border-b-2 px-2 py-2 text-[10px] font-medium transition ${
                     rightTab === id
                       ? 'border-emerald-400 text-emerald-200'
                       : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -1249,6 +1586,64 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-2.5 text-[11px] space-y-2">
+              {rightTab === 'subagents' && (
+                <>
+                  <div className="font-semibold text-zinc-200">Runtime Subagents ({subagents.length})</div>
+                  {subagents.length === 0 ? (
+                    <p className="text-[10.5px] text-zinc-500">
+                      No <code className="text-zinc-300">collabAgentToolCall</code> events observed in this session yet. Subagents inherit parent sandbox and approval boundaries.
+                    </p>
+                  ) : (
+                    subagents.map((s) => (
+                      <div key={s.id} className="rounded border border-violet-500/25 bg-[#14151c] p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-medium text-violet-200">{s.action}</span>
+                          <span className="rounded bg-black/40 px-1 font-mono text-[9.5px] text-violet-300">{s.status}</span>
+                        </div>
+                        {s.task && <p className="text-[10px] text-zinc-300">{s.task}</p>}
+                        {s.receiverThreadIds.length > 0 && (
+                          <div className="font-mono text-[9.5px] text-zinc-400">
+                            {s.parentThreadId ? `${s.parentThreadId.slice(0, 8)} → ` : ''}
+                            {s.receiverThreadIds.map((id) => id.slice(0, 8)).join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                  <div className="border-t border-white/[0.06] pt-2 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-zinc-200">
+                        Custom Agents ({discovery?.customAgents.length || 0})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => refreshRuntimeMetadata(false)}
+                        className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-zinc-300"
+                      >
+                        <RefreshCw className="h-2.5 w-2.5" />
+                        Scan
+                      </button>
+                    </div>
+                    {(discovery?.customAgents || []).length === 0 ? (
+                      <p className="text-[10px] text-zinc-500">
+                        Place TOML files in <code className="text-zinc-300">~/.codex/agents/</code> or <code className="text-zinc-300">.codex/agents/</code>.
+                      </p>
+                    ) : (
+                      (discovery?.customAgents || []).map((ag) => (
+                        <div key={ag.path} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-medium text-zinc-200">{ag.name}</span>
+                            <span className="rounded bg-black/40 px-1 text-[9px] text-zinc-400">{ag.scope}</span>
+                          </div>
+                          {ag.description && <p className="text-[10px] text-zinc-400">{ag.description}</p>}
+                          {!ag.valid && ag.error && <p className="text-[10px] text-red-300">{ag.error}</p>}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+
               {rightTab === 'skills' && (
                 <>
                   <div className="flex items-center justify-between gap-2">
@@ -1294,6 +1689,19 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       </div>
                     ))
                   )}
+                  {allPluginBundledSkills.length > 0 && (
+                    <div className="border-t border-white/[0.06] pt-2 space-y-1">
+                      <div className="text-[10px] font-semibold text-zinc-400">
+                        Plugin-Bundled Skills ({allPluginBundledSkills.length})
+                      </div>
+                      {allPluginBundledSkills.map((s) => (
+                        <div key={s.path} className="rounded border border-white/[0.06] bg-[#121319] p-1.5 text-[10px]">
+                          <span className="text-zinc-200">{s.name}</span>
+                          <span className="ml-1.5 text-zinc-500">({s.plugin})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 
@@ -1331,6 +1739,20 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       </div>
                     ))
                   )}
+                  {allPluginBundledMcp.length > 0 && (
+                    <div className="border-t border-white/[0.06] pt-2 space-y-1">
+                      <div className="text-[10px] font-semibold text-zinc-400">
+                        Plugin-Bundled MCP Names ({allPluginBundledMcp.length})
+                      </div>
+                      <p className="text-[9.5px] text-zinc-500">Names only — credentials are never surfaced.</p>
+                      {allPluginBundledMcp.map((s) => (
+                        <div key={`${s.plugin}_${s.name}`} className="rounded border border-white/[0.06] bg-[#121319] p-1.5 text-[10px]">
+                          <span className="text-zinc-200">{s.name}</span>
+                          <span className="ml-1.5 text-zinc-500">({s.plugin})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="border-t border-white/[0.06] pt-2">
                     <div className="text-[10px] font-semibold text-zinc-400">
                       TriCode MCP Registry ({mcpServers.length})
@@ -1339,6 +1761,62 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Configured in Extensions → MCP. Codex runtime servers are queried separately from your local Codex config.
                     </p>
                   </div>
+                </>
+              )}
+
+              {rightTab === 'plugins' && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-200">Codex Plugins</span>
+                    <button
+                      type="button"
+                      onClick={() => refreshRuntimeMetadata(false)}
+                      className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-zinc-300"
+                    >
+                      <RefreshCw className="h-2.5 w-2.5" />
+                      Scan
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-zinc-500">
+                    Runtime <code className="text-zinc-300">plugin/list</code>:{' '}
+                    {pluginListSupported === true
+                      ? 'Supported & verified'
+                      : pluginListSupported === false
+                      ? 'Unavailable on this CLI version'
+                      : 'Pending runtime check'}
+                  </p>
+                  {runtimePlugins.map((p) => (
+                    <div key={`rt_${p.name}`} className="rounded border border-emerald-500/30 bg-[#14151c] p-2 space-y-0.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-emerald-200">{p.name}</span>
+                        <span className="text-[9px] text-emerald-300">runtime active</span>
+                      </div>
+                      {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}
+                    </div>
+                  ))}
+                  {(discovery?.plugins || []).length === 0 && runtimePlugins.length === 0 ? (
+                    <p className="text-[10.5px] text-zinc-500">
+                      No local plugin manifests discovered. Local manifests are never marked active without runtime confirmation.
+                    </p>
+                  ) : (
+                    (discovery?.plugins || []).map((p) => (
+                      <div key={p.manifestPath} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-medium text-zinc-200">{p.name}</span>
+                          <span className="rounded bg-black/40 px-1 text-[9px] text-zinc-400">
+                            {p.valid ? 'unconfirmed' : 'invalid'}
+                          </span>
+                        </div>
+                        {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}
+                        <div className="text-[9.5px] text-zinc-500">
+                          {p.bundledSkills.length} skill(s) · {p.bundledMcpServers.length} MCP server name(s)
+                        </div>
+                        {p.errors.map((err, idx) => (
+                          <div key={idx} className="text-[10px] text-red-300">{err}</div>
+                        ))}
+                      </div>
+                    ))
+                  )}
                 </>
               )}
 
@@ -1366,6 +1844,31 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                 </>
               )}
 
+              {rightTab === 'commands' && (
+                <>
+                  <div className="font-semibold text-zinc-200">Commands ({commands.length})</div>
+                  {commands.length === 0 ? (
+                    <p className="text-[10.5px] text-zinc-500">No commands executed in this session yet.</p>
+                  ) : (
+                    commands.map((cmd) => (
+                      <div key={cmd.id} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <code className="truncate font-mono text-[10px] text-zinc-200">{cmd.command}</code>
+                          <span className="font-mono text-[9px] text-zinc-400">
+                            {cmd.status}{typeof cmd.exitCode === 'number' ? ` (${cmd.exitCode})` : ''}
+                          </span>
+                        </div>
+                        {cmd.output && (
+                          <pre className="max-h-32 overflow-auto rounded bg-black/50 p-1 font-mono text-[9.5px] text-zinc-300 whitespace-pre-wrap">
+                            {cmd.output}
+                          </pre>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+
               {rightTab === 'capabilities' && (
                 <div className="space-y-1.5">
                   <div className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1 text-[10px]">
@@ -1376,19 +1879,20 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                     <div className="flex justify-between"><span className="text-zinc-400">Process running</span><span className={status.appServerRunning ? 'text-emerald-300' : 'text-zinc-500'}>{status.appServerRunning ? 'Running' : 'Stopped'}</span></div>
                     <div className="flex justify-between"><span className="text-zinc-400">JSON-RPC initialized</span><span className={status.initialized ? 'text-emerald-300' : 'text-zinc-500'}>{status.initialized ? 'Confirmed' : 'Pending'}</span></div>
                     <div className="flex justify-between"><span className="text-zinc-400">Account authenticated</span><span className={isAuthenticated ? 'text-emerald-300' : 'text-amber-300'}>{isAuthenticated ? 'Authenticated' : status.account.status}</span></div>
+                    <div className="flex justify-between"><span className="text-zinc-400">Web search config</span><span className="font-mono text-zinc-300">{effectiveWebSearchMode}</span></div>
                   </div>
-                  <div className="font-semibold text-zinc-200 pt-1">Runtime Capability Matrix</div>
-                  {capabilities.map((cap) => (
+                  <div className="font-semibold text-zinc-200 pt-1">Dynamic Capability Matrix</div>
+                  {dynamicCapabilities.map((cap) => (
                     <div key={cap.id} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1">
                       <div className="flex items-start justify-between gap-1.5">
                         <span className="font-medium text-zinc-200">{cap.label}</span>
-                        <span className={`shrink-0 rounded border px-1 py-0.5 text-[9px] ${SUPPORT_BADGE_CLASSES[cap.support] || SUPPORT_BADGE_CLASSES.unconfirmed}`}>
-                          {cap.support.replace('_', ' ')}
+                        <span className={`shrink-0 rounded border px-1 py-0.5 text-[9px] ${SUPPORT_BADGE_CLASSES[cap.status] || SUPPORT_BADGE_CLASSES.unverified}`}>
+                          {cap.status.replace('_', ' ')}
                         </span>
                       </div>
-                      <p className="text-[10px] leading-snug text-zinc-400">{cap.notes}</p>
+                      <p className="text-[10px] leading-snug text-zinc-400">{cap.detail}</p>
                       <div className="flex items-center gap-1 text-[9.5px] text-zinc-500">
-                        {cap.confirmedByRuntime ? (
+                        {cap.runtimeConfirmed ? (
                           <>
                             <CheckCircle2 className="h-2.5 w-2.5 text-emerald-400" />
                             <span className="text-emerald-300">Confirmed by runtime</span>

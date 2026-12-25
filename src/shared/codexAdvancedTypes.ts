@@ -1,0 +1,165 @@
+/**
+ * Phase 26.2 — Advanced Native OpenAI Codex App Server shared types.
+ * Strictly aligned with documented Codex App Server primitives and config formats.
+ * Never holds credentials, API keys, or localStorage-persisted image payloads.
+ */
+
+export type CodexSubagentAction =
+  | 'spawnAgent'
+  | 'sendInput'
+  | 'wait'
+  | 'closeAgent'
+  | 'resumeAgent'
+  | 'unknown';
+
+export type CodexSubagentStatus =
+  | 'inProgress'
+  | 'completed'
+  | 'failed'
+  | 'interrupted'
+  | 'unknown';
+
+export interface CodexSubagentRecord {
+  id: string;
+  action: CodexSubagentAction;
+  parentThreadId?: string;
+  turnId?: string;
+  receiverThreadIds: string[];
+  task?: string;
+  status: CodexSubagentStatus;
+  agentStates: Array<{
+    threadId: string;
+    nickname?: string;
+    role?: string;
+    status: CodexSubagentStatus;
+    summary?: string;
+  }>;
+  result?: string;
+  updatedAt: number;
+}
+
+export interface CodexCustomAgentDef {
+  name: string;
+  description?: string;
+  model?: string;
+  reasoningEffort?: string;
+  instructions?: string;
+  scope: 'user' | 'project';
+  path: string;
+  valid: boolean;
+  error?: string;
+}
+
+export interface CodexAgentsConfigSummary {
+  enabled?: boolean;
+  maxConcurrentThreads?: number;
+  defaultSubagentModel?: string;
+  source?: string;
+}
+
+export type CodexAllowedImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+
+export interface CodexImageAttachment {
+  id: string;
+  name: string;
+  mimeType: CodexAllowedImageMime;
+  sizeBytes: number;
+  /** In-memory only data URL (never written to localStorage or project disk). */
+  dataUrl: string;
+}
+
+export type CodexWebSearchMode = 'cached' | 'live' | 'disabled' | 'unknown';
+
+export interface CodexWebSearchConfig {
+  mode: CodexWebSearchMode;
+  source?: string;
+  note: string;
+}
+
+export interface CodexWebSearchResultItem {
+  title?: string;
+  url: string;
+  snippet?: string;
+}
+
+export interface CodexWebSearchEvent {
+  id: string;
+  threadId?: string;
+  turnId?: string;
+  query?: string;
+  status: 'inProgress' | 'completed' | 'failed';
+  results: CodexWebSearchResultItem[];
+  timestamp: number;
+}
+
+export interface CodexPluginInfo {
+  name: string;
+  version?: string;
+  description?: string;
+  path: string;
+  manifestPath: string;
+  scope: 'user' | 'project' | 'runtime';
+  enabled?: boolean;
+  runtimeConfirmed: boolean;
+  bundledSkills: Array<{ name: string; path: string }>;
+  bundledMcpServers: Array<{ name: string }>;
+  valid: boolean;
+  errors: string[];
+}
+
+export interface CodexDiscoveryResult {
+  customAgents: CodexCustomAgentDef[];
+  agentsConfig: CodexAgentsConfigSummary;
+  plugins: CodexPluginInfo[];
+  webSearchConfig: CodexWebSearchConfig;
+  scannedAt: number;
+}
+
+export interface CodexRestoredItem {
+  id: string;
+  role: 'user' | 'assistant' | 'system' | 'tool';
+  kind: 'message' | 'reasoning' | 'command' | 'file_change' | 'web_search' | 'subagent' | 'review' | 'error' | 'notice';
+  text: string;
+  status?: 'completed' | 'failed' | 'interrupted';
+  timestamp: number;
+  command?: {
+    id: string;
+    command: string;
+    cwd?: string;
+    output: string;
+    status: 'running' | 'completed' | 'failed' | 'declined' | 'pending_approval';
+    exitCode?: number;
+  };
+  changes?: Array<{ path: string; kind?: string; diff?: string }>;
+  webSearch?: CodexWebSearchEvent;
+  subagent?: CodexSubagentRecord;
+}
+
+export interface CodexConversationSnapshot {
+  threadId: string;
+  title?: string;
+  cwd?: string;
+  createdAt?: number;
+  updatedAt?: number;
+  interruptedTurnIds: string[];
+  items: CodexRestoredItem[];
+}
+
+export type CodexDynamicCapabilityStatus =
+  | 'available'
+  | 'verified'
+  | 'experimental'
+  | 'account_dependent'
+  | 'model_dependent'
+  | 'version_dependent'
+  | 'config_required'
+  | 'unsupported'
+  | 'unverified';
+
+export interface CodexDynamicCapabilityItem {
+  id: string;
+  label: string;
+  status: CodexDynamicCapabilityStatus;
+  detail: string;
+  runtimeConfirmed: boolean;
+}

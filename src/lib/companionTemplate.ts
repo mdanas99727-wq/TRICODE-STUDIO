@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.5.0';
+export const BRIDGE_VERSION = '3.6.0';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.5.0';
+const BRIDGE_VERSION = '3.6.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -89,6 +89,7 @@ const BRIDGE_CAPABILITIES = [
   'resources',
   'claude-cli',
   'codex.app-server',
+  'codex.discover',
   'mcp.stdio',
   'mcp.http',
   'hooks.exec',
@@ -4051,19 +4052,502 @@ const server = http.createServer(async (req, res) => {
         'account/login/start',
         'model/list',
         'thread/list',
+        'thread/read',
         'thread/start',
         'thread/resume',
         'turn/start',
         'turn/interrupt',
         'skills/list',
         'mcpServerStatus/list',
+        'config/read',
         'config/mcpServer/reload',
+        'plugin/list',
         'review/start',
       ]);
       const CODEX_ALLOWED_DECISIONS = new Set(['accept', 'acceptForSession', 'decline', 'cancel']);
       const CODEX_ALLOWED_SANDBOX = new Set(['read-only', 'workspace-write', 'danger-full-access']);
       const CODEX_ALLOWED_APPROVAL_POLICY = new Set(['on-request', 'never']);
       const CODEX_ALLOWED_SANDBOX_POLICY_KEYS = new Set(['type', 'writableRoots', 'networkAccess']);
+      const CODEX_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+      const CODEX_MAX_IMAGES_PER_TURN = 4;
+      const CODEX_SECRET_KEY_RE = /(api[_-]?key|token|secret|password|authorization|bearer|credential|cookie)/i;
+
+      const requireCodexAuthenticated = (res, actionLabel) => {
+        if (!codexState.account || codexState.account.status !== 'authenticated') {
+          const curStatus = (codexState.account && codexState.account.status) || 'unknown';
+          sendJson(res, 403, {
+            ok: false,
+            error:
+              'Codex authentication must be confirmed before ' +
+              actionLabel +
+              ' (status: ' +
+              curStatus +
+              '). Run codex login locally and verify your account.',
+          });
+          return false;
+        }
+        return true;
+      };
+
+      const redactCodexConfigObj = (raw) => {
+        if (raw === null || raw === undefined) return raw;
+        if (typeof raw === 'string') return redactBridgeSecrets(raw);
+        if (Array.isArray(raw)) return raw.map((item) => redactCodexConfigObj(item));
+        if (typeof raw !== 'object') return raw;
+        const out = {};
+        for (const [k, v] of Object.entries(raw)) {
+          if (CODEX_SECRET_KEY_RE.test(k) || k.toLowerCase() === 'env' || k.toLowerCase() === 'headers') {
+            out[k] = '[redacted]';
+          } else {
+            out[k] = redactCodexConfigObj(v);
+          }
+        }
+        return out;
+      };
+
+      const safeHttpUrlBridge = (raw) => {
+        const s = String(raw || '').trim();
+        if (!s) return null;
+        try {
+          const u = new URL(s);
+          if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+          return u.toString();
+        } catch {
+          return null;
+        }
+      };
+
+      const parseWebSearchItemBridge = (item, threadId, turnId) => {
+        if (!item || item.type !== 'webSearch') return null;
+        const id = String(item.id || '').trim();
+        if (!id) return null;
+        const rawResults = Array.isArray(item.results) ? item.results : [];
+        const results = [];
+        for (const r of rawResults) {
+          if (!r || typeof r !== 'object') continue;
+          const u = safeHttpUrlBridge(r.url || r.link);
+          if (!u) continue;
+          results.push({
+            url: u,
+            title: typeof r.title === 'string' ? redactBridgeSecrets(r.title).slice(0, 180) : undefined,
+            snippet: typeof r.snippet === 'string' ? redactBridgeSecrets(r.snippet).slice(0, 320) : undefined,
+          });
+        }
+        const st = String(item.status || 'completed').toLowerCase();
+        return {
+          id,
+          threadId,
+          turnId,
+          query: typeof item.query === 'string' ? redactBridgeSecrets(item.query) : undefined,
+          status: st === 'failed' ? 'failed' : (st === 'inprogress' || st === 'in_progress') ? 'inProgress' : 'completed',
+          results,
+          timestamp: Date.now(),
+        };
+      };
+
+      const parseCollabAgentItemBridge = (item, parentThreadId, turnId) => {
+        if (!item || item.type !== 'collabAgentToolCall') return null;
+        const id = String(item.id || '').trim();
+        if (!id) return null;
+        const validActions = new Set(['spawnAgent', 'sendInput', 'wait', 'closeAgent', 'resumeAgent']);
+        const rawAction = String(item.tool || item.action || '');
+        const mapSt = (s) => {
+          const lo = String(s || '').toLowerCase();
+          if (lo === 'inprogress' || lo === 'in_progress' || lo === 'running' || lo === 'pending') return 'inProgress';
+          if (lo === 'completed' || lo === 'done' || lo === 'success') return 'completed';
+          if (lo === 'failed' || lo === 'error' || lo === 'errored') return 'failed';
+          if (lo === 'interrupted' || lo === 'cancelled' || lo === 'canceled') return 'interrupted';
+          return 'unknown';
+        };
+        const receiverThreadIds = Array.isArray(item.receiverThreadIds)
+          ? item.receiverThreadIds.map((v) => String(v || '').trim()).filter(Boolean)
+          : [];
+        const rawStates = item.agentStates && typeof item.agentStates === 'object' && !Array.isArray(item.agentStates)
+          ? item.agentStates
+          : {};
+        const agentStates = [];
+        for (const [tid, st] of Object.entries(rawStates)) {
+          const cleanTid = String(tid || '').trim();
+          if (!cleanTid) continue;
+          if (st && typeof st === 'object') {
+            agentStates.push({
+              threadId: cleanTid,
+              nickname: typeof st.nickname === 'string' ? st.nickname : undefined,
+              role: typeof st.role === 'string' ? st.role : undefined,
+              status: mapSt(st.status),
+              summary: typeof st.message === 'string'
+                ? redactBridgeSecrets(st.message)
+                : (typeof st.summary === 'string' ? redactBridgeSecrets(st.summary) : undefined),
+            });
+          } else {
+            agentStates.push({ threadId: cleanTid, status: mapSt(st) });
+          }
+        }
+        return {
+          id,
+          action: validActions.has(rawAction) ? rawAction : 'unknown',
+          parentThreadId: typeof item.senderThreadId === 'string' && item.senderThreadId.trim() ? item.senderThreadId.trim() : parentThreadId,
+          turnId,
+          receiverThreadIds,
+          task: typeof item.prompt === 'string' ? redactBridgeSecrets(item.prompt) : undefined,
+          status: mapSt(item.status),
+          agentStates,
+          result: typeof item.result === 'string'
+            ? redactBridgeSecrets(item.result)
+            : (typeof item.message === 'string' ? redactBridgeSecrets(item.message) : undefined),
+          updatedAt: Date.now(),
+        };
+      };
+
+      const detectCodexImageMime = (buf) => {
+        if (!buf || buf.length < 12) return null;
+        if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a) return 'image/png';
+        if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+        if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38 && (buf[4] === 0x37 || buf[4] === 0x39) && buf[5] === 0x61) return 'image/gif';
+        if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+        return null;
+      };
+
+      const validateCodexTurnInput = (rawInput) => {
+        if (!Array.isArray(rawInput)) {
+          return { ok: false, error: 'input must be an array.' };
+        }
+        const out = [];
+        let imageCount = 0;
+        for (const item of rawInput) {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            return { ok: false, error: 'Each input item must be an object.' };
+          }
+          if (item.type === 'text') {
+            if (typeof item.text !== 'string') {
+              return { ok: false, error: 'Text input item requires a string text field.' };
+            }
+            out.push({ type: 'text', text: item.text });
+          } else if (item.type === 'image') {
+            imageCount++;
+            if (imageCount > CODEX_MAX_IMAGES_PER_TURN) {
+              return { ok: false, error: 'At most ' + CODEX_MAX_IMAGES_PER_TURN + ' images are allowed per turn.' };
+            }
+            const dataUrl = typeof item.url === 'string' ? item.url.trim() : '';
+            const m = dataUrl.match(/^data:(image\\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\\s]+)$/i);
+            if (!m) {
+              return { ok: false, error: 'Only PNG, JPEG, WebP, and GIF base64 image data URLs are allowed.' };
+            }
+            const declared = m[1].toLowerCase();
+            const b64 = m[2].replace(/\\s+/g, '');
+            const buf = Buffer.from(b64, 'base64');
+            if (!buf.length) return { ok: false, error: 'Image payload is empty.' };
+            if (buf.length > CODEX_MAX_IMAGE_BYTES) {
+              return { ok: false, error: 'Image exceeds maximum size of 5 MB.' };
+            }
+            const detected = detectCodexImageMime(buf);
+            if (!detected || detected !== declared) {
+              return { ok: false, error: 'Image bytes do not match declared MIME type.' };
+            }
+            out.push({ type: 'image', url: 'data:' + declared + ';base64,' + buf.toString('base64') });
+          } else if (item.type === 'localImage') {
+            return { ok: false, error: 'Arbitrary localImage paths are blocked. Upload an image attachment instead.' };
+          } else {
+            return { ok: false, error: 'Unsupported turn input item type: ' + String(item.type || '') };
+          }
+        }
+        return { ok: true, input: out };
+      };
+
+      const canonicalizeBridgePathSafe = (target) => {
+        const resolved = path.resolve(target);
+        const trailing = [];
+        let cur = resolved;
+        while (true) {
+          if (fs.existsSync(cur)) {
+            const realBase = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+            return trailing.length ? path.join(realBase, ...trailing.reverse()) : realBase;
+          }
+          const parent = path.dirname(cur);
+          if (parent === cur) return resolved;
+          trailing.push(path.basename(cur));
+          cur = parent;
+        }
+      };
+
+      const isInsideBridgeDir = (candidate, root) => {
+        const ck = normalizePathKeyCrossPlatform(canonicalizeBridgePathSafe(candidate));
+        const rk = normalizePathKeyCrossPlatform(canonicalizeBridgePathSafe(root));
+        const sep = rk.endsWith(path.sep) ? rk : rk + path.sep;
+        return ck === rk || ck.startsWith(sep);
+      };
+
+      const parseSimpleTomlBridge = (raw) => {
+        if (typeof raw !== 'string') return { ok: false, error: 'TOML must be text.' };
+        const root = {};
+        let cur = root;
+        const lines = raw.split(/\\r?\\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line || line.startsWith('#')) continue;
+          const sec = line.match(/^\\[([A-Za-z0-9_.\\-"']+)\\]\\s*(?:#.*)?$/);
+          if (sec) {
+            const parts = sec[1].replace(/["']/g, '').split('.').filter(Boolean);
+            let cursor = root;
+            for (const p of parts) {
+              if (!cursor[p] || typeof cursor[p] !== 'object' || Array.isArray(cursor[p])) cursor[p] = {};
+              cursor = cursor[p];
+            }
+            cur = cursor;
+            continue;
+          }
+          const kv = line.match(/^([A-Za-z0-9_-]+)\\s*=\\s*(.*)$/);
+          if (!kv) return { ok: false, error: 'Invalid TOML syntax at line ' + (i + 1) + '.' };
+          const key = kv[1];
+          const valRaw = kv[2].trim();
+          if (valRaw.startsWith('"""')) {
+            const rest = valRaw.slice(3);
+            const endIdx = rest.indexOf('"""');
+            if (endIdx >= 0) {
+              cur[key] = rest.slice(0, endIdx).trim();
+              continue;
+            }
+            const chunks = [rest];
+            let closed = false;
+            while (++i < lines.length) {
+              const ln = lines[i];
+              const cp = ln.indexOf('"""');
+              if (cp >= 0) {
+                chunks.push(ln.slice(0, cp));
+                closed = true;
+                break;
+              }
+              chunks.push(ln);
+            }
+            if (!closed) return { ok: false, error: 'Unclosed multiline string for key "' + key + '".' };
+            cur[key] = chunks.join('\\n').trim();
+          } else if (valRaw.startsWith('"')) {
+            const ms = valRaw.match(/^"((?:\\\\.|[^"\\\\])*)"\\s*(?:#.*)?$/);
+            if (!ms) return { ok: false, error: 'Malformed string value for key "' + key + '" at line ' + (i + 1) + '.' };
+            cur[key] = ms[1].replace(/\\\\"/g, '"').replace(/\\\\n/g, '\\n').replace(/\\\\\\\\/g, '\\\\');
+          } else if (valRaw.startsWith("'")) {
+            const ml = valRaw.match(/^'([^']*)'\\s*(?:#.*)?$/);
+            if (!ml) return { ok: false, error: 'Malformed literal string for key "' + key + '" at line ' + (i + 1) + '.' };
+            cur[key] = ml[1];
+          } else {
+            const bare = valRaw.split('#')[0].trim();
+            if (bare === 'true') cur[key] = true;
+            else if (bare === 'false') cur[key] = false;
+            else if (/^-?\\d+(\\.\\d+)?$/.test(bare)) cur[key] = Number(bare);
+            else return { ok: false, error: 'Unsupported TOML value for key "' + key + '" at line ' + (i + 1) + '.' };
+          }
+        }
+        return { ok: true, data: root };
+      };
+
+      const scanCodexDiscoveryBridge = (workspaceRoot) => {
+        const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+        const customAgents = [];
+        const scanAgents = (dir, scope) => {
+          if (!dir || !fs.existsSync(dir)) return;
+          const realDir = canonicalizeBridgePathSafe(dir);
+          let entries = [];
+          try { entries = fs.readdirSync(realDir, { withFileTypes: true }); } catch { return; }
+          for (const ent of entries) {
+            if (!ent.name.endsWith('.toml')) continue;
+            const full = path.join(realDir, ent.name);
+            if (!isInsideBridgeDir(full, realDir)) {
+              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: 'Blocked symlink escaping agents directory.' });
+              continue;
+            }
+            let raw = '';
+            try { raw = fs.readFileSync(full, 'utf8'); } catch (err) {
+              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: redactBridgeSecrets(err.message) });
+              continue;
+            }
+            const parsed = parseSimpleTomlBridge(raw);
+            if (!parsed.ok) {
+              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: parsed.error });
+              continue;
+            }
+            const d = parsed.data;
+            const name = typeof d.name === 'string' ? d.name.trim() : '';
+            const description = typeof d.description === 'string' ? d.description.trim() : '';
+            const instructions = typeof d.developer_instructions === 'string' ? d.developer_instructions.trim() : (typeof d.instructions === 'string' ? d.instructions.trim() : '');
+            const missing = [];
+            if (!name) missing.push('name');
+            if (!description) missing.push('description');
+            if (!instructions) missing.push('developer_instructions');
+            if (missing.length) {
+              customAgents.push({ name: name || ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: 'Missing required field(s): ' + missing.join(', ') });
+              continue;
+            }
+            customAgents.push({
+              name,
+              description,
+              model: typeof d.model === 'string' ? d.model.trim() : undefined,
+              reasoningEffort: typeof d.reasoning_effort === 'string' ? d.reasoning_effort.trim() : undefined,
+              instructions: redactBridgeSecrets(instructions),
+              scope,
+              path: full,
+              valid: true,
+            });
+          }
+        };
+        scanAgents(path.join(codexHome, 'agents'), 'user');
+        if (workspaceRoot) scanAgents(path.join(workspaceRoot, '.codex', 'agents'), 'project');
+
+        const plugins = [];
+        const seenManifests = new Set();
+        const inspectPlugin = (dir, scope, realRoot) => {
+          if (!isInsideBridgeDir(dir, realRoot)) return;
+          const portable = path.join(dir, 'plugin.json');
+          const codexSub = path.join(dir, '.codex-plugin', 'plugin.json');
+          const manifestPath = fs.existsSync(portable) ? portable : (fs.existsSync(codexSub) ? codexSub : '');
+          if (!manifestPath) return;
+          const key = normalizePathKeyCrossPlatform(manifestPath);
+          if (seenManifests.has(key)) return;
+          seenManifests.add(key);
+          const dirReal = canonicalizeBridgePathSafe(dir);
+          if (!isInsideBridgeDir(manifestPath, dirReal)) {
+            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest escapes plugin directory via symlink.'] });
+            return;
+          }
+          let m;
+          try { m = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (err) {
+            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Malformed plugin manifest JSON: ' + redactBridgeSecrets(err.message)] });
+            return;
+          }
+          const errors = [];
+          if (!m || typeof m !== 'object' || Array.isArray(m)) {
+            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest must be an object.'] });
+            return;
+          }
+          const name = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : path.basename(dir);
+          if (typeof m.name !== 'string' || !m.name.trim()) errors.push('Missing required "name" field.');
+          const checkPtr = (rel, label) => {
+            if (typeof rel !== 'string' || !rel.trim()) return null;
+            if (rel.includes('\\0') || path.isAbsolute(rel)) {
+              errors.push(label + ' path "' + rel + '" must be relative to plugin root.');
+              return null;
+            }
+            const resolved = path.resolve(dirReal, rel);
+            if (!isInsideBridgeDir(resolved, dirReal)) {
+              errors.push(label + ' path "' + rel + '" escapes plugin root.');
+              return null;
+            }
+            return canonicalizeBridgePathSafe(resolved);
+          };
+          const bundledSkills = [];
+          const skillsDir = m.skills !== undefined ? checkPtr(m.skills, 'skills') : path.join(dirReal, 'skills');
+          if (skillsDir && fs.existsSync(skillsDir) && isInsideBridgeDir(skillsDir, dirReal)) {
+            try {
+              for (const e of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+                if (e.isDirectory()) {
+                  const skMd = path.join(skillsDir, e.name, 'SKILL.md');
+                  if (fs.existsSync(skMd) && isInsideBridgeDir(skMd, dirReal)) bundledSkills.push({ name: e.name, path: skMd });
+                }
+              }
+            } catch {}
+          }
+          const bundledMcpServers = [];
+          const mcpFiles = [];
+          if (typeof m.mcpServers === 'string') {
+            const mp = checkPtr(m.mcpServers, 'mcpServers');
+            if (mp) mcpFiles.push(mp);
+          } else {
+            mcpFiles.push(path.join(dirReal, '.mcp.json'), path.join(dirReal, 'mcp.json'));
+          }
+          for (const mf of mcpFiles) {
+            if (!fs.existsSync(mf) || !isInsideBridgeDir(mf, dirReal)) continue;
+            try {
+              const mp = JSON.parse(fs.readFileSync(mf, 'utf8'));
+              const srvs = mp && mp.mcpServers && typeof mp.mcpServers === 'object' ? mp.mcpServers : {};
+              for (const sn of Object.keys(srvs)) {
+                if (sn && !bundledMcpServers.some((x) => x.name === sn)) bundledMcpServers.push({ name: sn });
+              }
+            } catch {
+              errors.push('Invalid JSON in ' + path.basename(mf));
+            }
+            break;
+          }
+          plugins.push({
+            name,
+            version: typeof m.version === 'string' ? m.version : undefined,
+            description: typeof m.description === 'string' ? redactBridgeSecrets(m.description) : undefined,
+            path: dirReal,
+            manifestPath,
+            scope,
+            runtimeConfirmed: false,
+            bundledSkills,
+            bundledMcpServers,
+            valid: errors.length === 0,
+            errors,
+          });
+        };
+        const scanPluginsRoot = (rootDir, scope) => {
+          if (!rootDir || !fs.existsSync(rootDir)) return;
+          const realRoot = canonicalizeBridgePathSafe(rootDir);
+          inspectPlugin(realRoot, scope, realRoot);
+          try {
+            for (const ent of fs.readdirSync(realRoot, { withFileTypes: true })) {
+              if (ent.isDirectory()) inspectPlugin(path.join(realRoot, ent.name), scope, realRoot);
+            }
+          } catch {}
+        };
+        scanPluginsRoot(path.join(codexHome, 'plugins'), 'user');
+        if (workspaceRoot) {
+          scanPluginsRoot(workspaceRoot, 'project');
+          scanPluginsRoot(path.join(workspaceRoot, '.codex', 'plugins'), 'project');
+        }
+
+        let tomlText = '';
+        let configSource;
+        for (const cand of [workspaceRoot ? path.join(workspaceRoot, '.codex', 'config.toml') : '', path.join(codexHome, 'config.toml')]) {
+          if (cand && fs.existsSync(cand)) {
+            try {
+              tomlText = fs.readFileSync(cand, 'utf8');
+              configSource = cand;
+              break;
+            } catch {}
+          }
+        }
+        let wsMode = 'unknown';
+        let agentsConfig = {};
+        if (tomlText) {
+          const parsedCfg = parseSimpleTomlBridge(tomlText);
+          if (parsedCfg.ok) {
+            let rm = parsedCfg.data.web_search;
+            if (rm === undefined && parsedCfg.data.tools && typeof parsedCfg.data.tools === 'object') {
+              if (parsedCfg.data.tools.web_search === true) rm = 'cached';
+              if (parsedCfg.data.tools.web_search === false) rm = 'disabled';
+            }
+            const rs = String(rm === undefined ? '' : rm).toLowerCase().trim();
+            if (rs === 'live') wsMode = 'live';
+            else if (rs === 'cached' || rs === 'indexed') wsMode = 'cached';
+            else if (rs === 'disabled' || rm === false) wsMode = 'disabled';
+            if (parsedCfg.data.agents && typeof parsedCfg.data.agents === 'object') {
+              const a = parsedCfg.data.agents;
+              agentsConfig = {
+                enabled: typeof a.enabled === 'boolean' ? a.enabled : undefined,
+                maxConcurrentThreads: typeof a.max_concurrent_threads_per_session === 'number' ? a.max_concurrent_threads_per_session : undefined,
+                defaultSubagentModel: typeof a.default_subagent_model === 'string' ? a.default_subagent_model : undefined,
+                source: configSource,
+              };
+            }
+          }
+        }
+        const wsNote =
+          wsMode === 'live'
+            ? 'Codex is configured for live web search (subject to account/model support).'
+            : wsMode === 'cached'
+            ? 'Codex is configured for cached/indexed web search (default safe mode).'
+            : wsMode === 'disabled'
+            ? 'Web search is explicitly disabled in your Codex configuration.'
+            : 'No explicit web_search mode detected in config.toml.';
+        return {
+          customAgents,
+          agentsConfig,
+          plugins,
+          webSearchConfig: { mode: wsMode, source: configSource, note: wsNote },
+          scannedAt: Date.now(),
+        };
+      };
 
       const broadcastCodex = (evt) => {
         const line = 'data: ' + JSON.stringify(Object.assign({ timestamp: Date.now() }, evt)) + '\\n\\n';
@@ -4449,11 +4933,24 @@ const server = http.createServer(async (req, res) => {
                   });
                 } else if (it.type === 'fileChange') {
                   broadcastCodex({ type: 'file_change', itemId: it.id, status: it.status, changes: Array.isArray(it.changes) ? it.changes : [] });
+                } else if (it.type === 'webSearch') {
+                  const ws = parseWebSearchItemBridge(it, params.threadId || codexState.activeThreadId, params.turnId || codexState.activeTurnId);
+                  if (ws) broadcastCodex({ type: 'web_search', threadId: ws.threadId, turnId: ws.turnId, itemId: ws.id, status: ws.status, webSearch: ws });
+                } else if (it.type === 'collabAgentToolCall') {
+                  const sub = parseCollabAgentItemBridge(it, params.threadId || codexState.activeThreadId, params.turnId || codexState.activeTurnId);
+                  if (sub) broadcastCodex({ type: 'subagent_update', threadId: sub.parentThreadId, turnId: sub.turnId, itemId: sub.id, status: sub.status, subagent: sub });
                 } else if (msg.method === 'item/completed') {
                   broadcastCodex({ type: 'item_completed', itemId: it.id, text: typeof it.text === 'string' ? it.text : undefined, status: it.type });
                 }
               } else if (msg.method === 'account/updated') {
                 codexState.account = parseAcct(params);
+                if (codexState.account.status === 'authenticated' && codexState.state === 'auth_required') {
+                  codexState.state = 'connected';
+                  broadcastCodex({ type: 'connection', state: 'connected' });
+                } else if (codexState.account.status !== 'authenticated' && codexState.state === 'connected') {
+                  codexState.state = 'auth_required';
+                  broadcastCodex({ type: 'connection', state: 'auth_required' });
+                }
                 broadcastCodex({ type: 'account', account: codexState.account });
               } else if (msg.method === 'error') {
                 broadcastCodex({ type: 'protocol_error', error: redactBridgeSecrets(String((params.error && params.error.message) || params.message || 'Codex error')) });
@@ -4497,10 +4994,15 @@ const server = http.createServer(async (req, res) => {
         try {
           const acctRaw = await sendCodexRpc('account/read', { refreshToken: false });
           codexState.account = parseAcct(acctRaw);
-          codexState.state = codexState.account.status === 'unauthenticated' ? 'auth_required' : 'connected';
+          codexState.state = codexState.account.status === 'authenticated' ? 'connected' : 'auth_required';
         } catch {
-          codexState.account = { status: 'unknown', loginCommand: 'codex login' };
-          codexState.state = 'connected';
+          // Fail closed: cannot confirm authentication, so block coding operations until verified.
+          codexState.account = {
+            status: 'unknown',
+            loginCommand: 'codex login',
+            note: 'Could not verify Codex account status. Run codex login locally and retry.',
+          };
+          codexState.state = 'auth_required';
         }
         broadcastCodex({ type: 'connection', state: codexState.state });
         broadcastCodex({ type: 'account', account: codexState.account });
@@ -4595,6 +5097,7 @@ const server = http.createServer(async (req, res) => {
         const params = body.params ? Object.assign({}, body.params) : {};
 
         if (method === 'thread/start') {
+          if (!requireCodexAuthenticated(res, 'starting a thread')) return;
           let safeCwd;
           try {
             safeCwd = findApprovedRoot(params.cwd || codexState.cwd || WORKSPACE_ROOT);
@@ -4700,14 +5203,60 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        if (method === 'turn/start') {
-          if (codexState.account && codexState.account.status === 'unauthenticated') {
-            sendJson(res, 403, {
-              ok: false,
-              error: 'Codex authentication is required before running prompts. Run codex login locally.',
-            });
+        if (method === 'thread/read') {
+          const requestedThreadId = String(params.threadId || '').trim();
+          if (!requestedThreadId) {
+            sendJson(res, 400, { ok: false, error: 'threadId is required.' });
             return;
           }
+          try {
+            const result = await sendCodexRpc('thread/read', {
+              threadId: requestedThreadId,
+              includeTurns: params.includeTurns !== false,
+            });
+            const threadObj = (result && result.thread) || {};
+            if (typeof threadObj.cwd === 'string' && threadObj.cwd.trim()) {
+              try {
+                const verifiedCwd = findApprovedRoot(threadObj.cwd);
+                threadObj.cwd = verifiedCwd;
+                codexState.threadWorkspaces.set(requestedThreadId, verifiedCwd);
+              } catch (err) {
+                codexState.threadWorkspaces.delete(requestedThreadId);
+                sendJson(res, 403, { ok: false, error: 'Thread workspace rejected: ' + redactBridgeSecrets(err.message) });
+                return;
+              }
+            }
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
+        }
+
+        if (method === 'config/read') {
+          try {
+            const result = await sendCodexRpc('config/read', { includeLayers: false });
+            sendJson(res, 200, { ok: true, result: redactCodexConfigObj(result) });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
+        }
+
+        if (method === 'plugin/list') {
+          try {
+            const result = await sendCodexRpc('plugin/list', {});
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            const msg = redactBridgeSecrets(err instanceof Error ? err.message : String(err));
+            const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
+            sendJson(res, unsupported ? 501 : 500, { ok: false, unsupported, error: msg });
+          }
+          return;
+        }
+
+        if (method === 'turn/start') {
+          if (!requireCodexAuthenticated(res, 'running prompts')) return;
           const threadId = String(params.threadId || '').trim();
           if (!threadId) {
             sendJson(res, 400, { ok: false, error: 'threadId is required.' });
@@ -4845,9 +5394,15 @@ const server = http.createServer(async (req, res) => {
               ? { type: 'dangerFullAccess' }
               : { type: 'workspaceWrite', writableRoots: [trustedRoot], networkAccess };
 
+          const inputCheck = validateCodexTurnInput(params.input !== undefined ? params.input : []);
+          if (!inputCheck.ok) {
+            sendJson(res, 400, { ok: false, error: inputCheck.error });
+            return;
+          }
+
           const forwardParams = {
             threadId,
-            input: Array.isArray(params.input) ? params.input : [],
+            input: inputCheck.input,
             sandboxPolicy: reconstructedSandboxPolicy,
             approvalPolicy: ap,
             ...(typeof params.model === 'string' && params.model.trim() ? { model: params.model.trim() } : {}),
@@ -4863,15 +5418,40 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (method === 'review/start') {
-          if (codexState.account && codexState.account.status === 'unauthenticated') {
-            sendJson(res, 403, { ok: false, error: 'Codex authentication is required before running a review.' });
+          if (!requireCodexAuthenticated(res, 'running a review')) return;
+          const threadId = String(params.threadId || '').trim();
+          if (!threadId) {
+            sendJson(res, 400, { ok: false, error: 'threadId is required for review.' });
             return;
           }
-          const threadId = String(params.threadId || '').trim();
-          if (!codexState.threadWorkspaces.has(threadId)) {
+          const storedReviewRoot = codexState.threadWorkspaces.get(threadId);
+          if (!storedReviewRoot) {
             sendJson(res, 403, { ok: false, error: 'Unknown or unverified thread for review.' });
             return;
           }
+          try {
+            findApprovedRoot(storedReviewRoot);
+          } catch (err) {
+            codexState.threadWorkspaces.delete(threadId);
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Thread workspace is no longer approved for review: ' + redactBridgeSecrets(err.message),
+            });
+            return;
+          }
+          // Never forward browser-supplied cwd or unvalidated fields as review root.
+          const reviewForward = {
+            threadId,
+            target: params.target && typeof params.target === 'object' ? params.target : { type: 'uncommittedChanges' },
+            delivery: params.delivery === 'detached' ? 'detached' : 'inline',
+          };
+          try {
+            const result = await sendCodexRpc('review/start', reviewForward);
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
         }
 
         try {
@@ -4925,6 +5505,24 @@ const server = http.createServer(async (req, res) => {
             approval: entry.approval,
           });
           sendJson(res, 200, { ok: true, requestId, decision });
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+        }
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/codex/discover') {
+        const reqCwd = url.searchParams.get('cwd') || codexState.cwd || WORKSPACE_ROOT;
+        let verifiedCwd = '';
+        try {
+          verifiedCwd = findApprovedRoot(reqCwd);
+        } catch (err) {
+          sendJson(res, 403, { ok: false, error: redactBridgeSecrets(err.message) });
+          return;
+        }
+        try {
+          const discovery = scanCodexDiscoveryBridge(verifiedCwd);
+          sendJson(res, 200, { ok: true, cwd: verifiedCwd, discovery });
         } catch (err) {
           sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
         }

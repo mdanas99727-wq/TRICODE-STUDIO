@@ -14,6 +14,15 @@ import {
   type CodexStreamEvent,
   type CodexThreadSummary,
 } from '../shared/codexTypes';
+import type {
+  CodexConversationSnapshot,
+  CodexDiscoveryResult,
+  CodexDynamicCapabilityItem,
+  CodexImageAttachment,
+  CodexPluginInfo,
+  CodexRestoredItem,
+  CodexWebSearchMode,
+} from '../shared/codexAdvancedTypes';
 import { formatHttpStatusMessage, redactSecrets, safeReadJson } from './security';
 import { recordDiagnostic } from './diagnostics';
 
@@ -234,6 +243,161 @@ export function createCodexCapabilityMatrix(confirmed: {
   ];
 }
 
+export function modelSupportsImage(model?: CodexModelInfo | null): boolean {
+  if (!model || !Array.isArray(model.inputModalities)) return false;
+  return model.inputModalities.some((m) => String(m).toLowerCase() === 'image');
+}
+
+export function createDynamicCodexCapabilities(input: {
+  status: CodexRuntimeStatus;
+  activeModel?: CodexModelInfo | null;
+  webSearchMode?: CodexWebSearchMode;
+  hasModels?: boolean;
+  hasSkills?: boolean;
+  hasMcp?: boolean;
+  threadReadSupported?: boolean | null;
+  pluginListSupported?: boolean | null;
+  subagentEventSeen?: boolean;
+  customAgentCount?: number;
+  pluginCount?: number;
+}): CodexDynamicCapabilityItem[] {
+  const connected = input.status.appServerRunning && input.status.initialized === true;
+  const authed = input.status.account.status === 'authenticated';
+  const imgSupported = modelSupportsImage(input.activeModel);
+
+  return [
+    {
+      id: 'app-server',
+      label: 'Codex App Server (stdio)',
+      status: connected
+        ? 'verified'
+        : input.status.appServerSubcommandAvailable
+        ? 'available'
+        : 'unverified',
+      detail: input.status.codexVersion
+        ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
+        : 'Requires local Codex CLI + Companion Bridge v3.6.0+',
+      runtimeConfirmed: connected,
+    },
+    {
+      id: 'auth',
+      label: 'Authentication (fail-closed)',
+      status: authed
+        ? 'verified'
+        : input.status.account.status === 'unauthenticated'
+        ? 'config_required'
+        : 'unverified',
+      detail: authed
+        ? 'Verified authenticated account; coding tasks unlocked.'
+        : 'Only confirmed authenticated accounts may run threads, turns, or reviews.',
+      runtimeConfirmed: authed,
+    },
+    {
+      id: 'thread-read',
+      label: 'Conversation Restore (thread/read)',
+      status:
+        input.threadReadSupported === true
+          ? 'verified'
+          : input.threadReadSupported === false
+          ? 'unsupported'
+          : 'version_dependent',
+      detail:
+        input.threadReadSupported === true
+          ? 'Verified on this runtime; restores messages, commands, diffs, web search, and subagents.'
+          : input.threadReadSupported === false
+          ? 'Not supported by the installed Codex App Server version.'
+          : 'Probed dynamically when resuming a conversation.',
+      runtimeConfirmed: input.threadReadSupported === true,
+    },
+    {
+      id: 'subagents',
+      label: 'Native Subagents',
+      status: input.subagentEventSeen ? 'verified' : 'experimental',
+      detail: input.subagentEventSeen
+        ? 'Observed collabAgentToolCall events on this runtime; inherits parent sandbox.'
+        : 'Depends on runtime multi-agent support and [agents].enabled config.',
+      runtimeConfirmed: Boolean(input.subagentEventSeen),
+    },
+    {
+      id: 'custom-agents',
+      label: 'Custom Agents (.codex/agents)',
+      status: (input.customAgentCount || 0) > 0 ? 'available' : 'config_required',
+      detail:
+        (input.customAgentCount || 0) > 0
+          ? `${input.customAgentCount} custom agent definition(s) found locally.`
+          : 'No .codex/agents/*.toml files found in user or workspace folders.',
+      runtimeConfirmed: false,
+    },
+    {
+      id: 'image-inputs',
+      label: 'Image / Visual Inputs',
+      status: !input.activeModel
+        ? 'model_dependent'
+        : imgSupported
+        ? 'available'
+        : 'unsupported',
+      detail: !input.activeModel
+        ? 'Connect and select a model from model/list to check image support.'
+        : imgSupported
+        ? `${input.activeModel.displayName || input.activeModel.id} reports image input modality.`
+        : `${input.activeModel.displayName || input.activeModel.id} does not report image input support.`,
+      runtimeConfirmed: Boolean(input.activeModel),
+    },
+    {
+      id: 'web-search',
+      label: 'Native Web Search',
+      status:
+        input.webSearchMode === 'disabled'
+          ? 'unsupported'
+          : input.webSearchMode === 'live' || input.webSearchMode === 'cached'
+          ? 'account_dependent'
+          : 'config_required',
+      detail:
+        input.webSearchMode === 'live'
+          ? 'Mode: live (subject to account/model availability).'
+          : input.webSearchMode === 'cached'
+          ? 'Mode: cached/indexed (default safe mode).'
+          : input.webSearchMode === 'disabled'
+          ? 'Explicitly disabled in Codex config.toml.'
+          : 'No explicit web_search mode detected in config.toml.',
+      runtimeConfirmed: false,
+    },
+    {
+      id: 'plugins',
+      label: 'Codex Plugins',
+      status:
+        input.pluginListSupported === true
+          ? 'verified'
+          : input.pluginListSupported === false
+          ? 'version_dependent'
+          : (input.pluginCount || 0) > 0
+          ? 'available'
+          : 'experimental',
+      detail:
+        input.pluginListSupported === true
+          ? 'Runtime plugin/list confirmed active plugin inventory.'
+          : (input.pluginCount || 0) > 0
+          ? `${input.pluginCount} local manifest(s) discovered (not yet confirmed active by runtime).`
+          : 'Local manifest discovery available; runtime plugin/list varies by CLI version.',
+      runtimeConfirmed: input.pluginListSupported === true,
+    },
+    {
+      id: 'skills',
+      label: 'Skills Discovery & Reload',
+      status: input.hasSkills ? 'verified' : 'available',
+      detail: 'Uses skills/list with forceReload and validated extra directories.',
+      runtimeConfirmed: Boolean(input.hasSkills),
+    },
+    {
+      id: 'mcp',
+      label: 'MCP Server Status & Reload',
+      status: input.hasMcp ? 'verified' : 'available',
+      detail: 'Uses mcpServerStatus/list and config/mcpServer/reload (secrets redacted).',
+      runtimeConfirmed: Boolean(input.hasMcp),
+    },
+  ];
+}
+
 function bridgeBase(bridge: BridgeConfig): string {
   return bridge.url.replace(/\/+$/, '');
 }
@@ -272,7 +436,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
   if (!bridge.url || !bridge.token) {
     return disconnectedCodexStatus(
       'bridge_required',
-      'Connect your Local Companion Bridge (v3.5.0+) in Settings to use local OpenAI Codex.'
+      'Connect your Local Companion Bridge (v3.6.0+) in Settings to use local OpenAI Codex.'
     );
   }
   try {
@@ -283,7 +447,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
     if (res.status === 404) {
       return disconnectedCodexStatus(
         'bridge_required',
-        'Update and restart your Local Companion Bridge to v3.5.0+ to enable hardened Codex App Server routes.'
+        'Update and restart your Local Companion Bridge to v3.6.0+ to enable hardened Codex App Server routes.'
       );
     }
     const parsed = await safeReadJson<CodexRuntimeStatus & { error?: string }>(res);
@@ -471,18 +635,28 @@ export async function codexStartTurn(
     cwd: string;
     model?: string;
     effort?: string;
+    images?: CodexImageAttachment[];
     security: CodexSecurityPolicy;
   }
 ): Promise<{ turnId: string; status: string }> {
-  // Send security intent only — the Companion Bridge validates the thread workspace and
-  // reconstructs sandboxPolicy + writableRoots strictly server-side.
+  // Send security intent only — the Companion Bridge validates the thread workspace,
+  // image payloads (MIME/magic bytes/size), and reconstructs sandboxPolicy server-side.
+  const input: Array<Record<string, unknown>> = [];
+  if (params.prompt.trim()) {
+    input.push({ type: 'text', text: params.prompt });
+  }
+  if (params.images?.length) {
+    for (const img of params.images) {
+      input.push({ type: 'image', url: img.dataUrl });
+    }
+  }
   const res = await codexRpc<{ turn?: { id?: string; status?: string }; turnId?: string }>(
     bridge,
     'turn/start',
     {
       threadId: params.threadId,
       cwd: params.cwd,
-      input: [{ type: 'text', text: params.prompt }],
+      input,
       sandboxMode: params.security.sandboxMode,
       approvalPolicy: params.security.approvalPolicy,
       networkAccess: Boolean(params.security.networkAccess),
@@ -496,6 +670,231 @@ export async function codexStartTurn(
     turnId: res?.turn?.id || res?.turnId || '',
     status: res?.turn?.status || 'inProgress',
   };
+}
+
+export async function codexDiscoverLocal(
+  bridge: BridgeConfig,
+  cwd?: string
+): Promise<CodexDiscoveryResult> {
+  const qs = cwd ? `?cwd=${encodeURIComponent(cwd)}` : '';
+  const res = await fetch(`${bridgeBase(bridge)}/codex/discover${qs}`, {
+    headers: bridge.token ? { Authorization: `Bearer ${bridge.token.trim()}` } : {},
+    signal: AbortSignal.timeout(12000),
+  });
+  const parsed = await safeReadJson<{ ok?: boolean; discovery?: CodexDiscoveryResult; error?: string }>(res);
+  if (!res.ok || !parsed.data?.ok || !parsed.data.discovery) {
+    throw new Error(
+      redactSecrets(parsed.data?.error || parsed.parseError || formatHttpStatusMessage(res.status), [
+        bridge.token,
+      ])
+    );
+  }
+  return parsed.data.discovery;
+}
+
+export async function codexReadThread(
+  bridge: BridgeConfig,
+  threadId: string,
+  existingIds: Set<string> = new Set()
+): Promise<CodexConversationSnapshot> {
+  const res = await codexRpc<{ thread?: Record<string, unknown> }>(bridge, 'thread/read', {
+    threadId,
+    includeTurns: true,
+  });
+  const t = res?.thread || {};
+  const turns = Array.isArray(t.turns) ? t.turns : [];
+  const items: CodexRestoredItem[] = [];
+  const interruptedTurnIds: string[] = [];
+
+  const pushUnique = (item: CodexRestoredItem) => {
+    if (existingIds.has(item.id) || items.some((x) => x.id === item.id)) return;
+    items.push(item);
+  };
+
+  for (const rawTurn of turns) {
+    if (!rawTurn || typeof rawTurn !== 'object') continue;
+    const turn = rawTurn as Record<string, unknown>;
+    const turnId = String(turn.id || '');
+    const turnStatus = String(turn.status || '').toLowerCase();
+    if (turnStatus === 'interrupted' && turnId) interruptedTurnIds.push(turnId);
+    const turnItems = Array.isArray(turn.items) ? turn.items : [];
+    const baseTs =
+      typeof turn.createdAt === 'number'
+        ? turn.createdAt
+        : typeof t.updatedAt === 'number'
+        ? t.updatedAt
+        : Date.now();
+
+    for (let i = 0; i < turnItems.length; i++) {
+      const it = turnItems[i] as Record<string, unknown> | undefined;
+      if (!it || typeof it !== 'object') continue;
+      const itemId = String(it.id || `${threadId}_${turnId}_${i}`);
+      const kind = String(it.type || '');
+      if (kind === 'userMessage') {
+        const content = Array.isArray(it.content) ? it.content : [];
+        const text = content
+          .map((c) => {
+            if (!c || typeof c !== 'object') return '';
+            const cc = c as Record<string, unknown>;
+            if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
+            if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
+            return '';
+          })
+          .filter(Boolean)
+          .join('\n');
+        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: baseTs });
+      } else if (kind === 'agentMessage') {
+        pushUnique({
+          id: itemId,
+          role: 'assistant',
+          kind: 'message',
+          text: String(it.text || ''),
+          status: turnStatus === 'interrupted' ? 'interrupted' : turnStatus === 'failed' ? 'failed' : 'completed',
+          timestamp: baseTs,
+        });
+      } else if (kind === 'commandExecution') {
+        pushUnique({
+          id: itemId,
+          role: 'tool',
+          kind: 'command',
+          text: String(it.command || ''),
+          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+          timestamp: baseTs,
+          command: {
+            id: itemId,
+            command: String(it.command || ''),
+            cwd: typeof it.cwd === 'string' ? it.cwd : undefined,
+            output: String(it.aggregatedOutput || ''),
+            status:
+              String(it.status || '') === 'failed'
+                ? 'failed'
+                : String(it.status || '') === 'declined'
+                ? 'declined'
+                : 'completed',
+            exitCode: typeof it.exitCode === 'number' ? it.exitCode : undefined,
+          },
+        });
+      } else if (kind === 'fileChange') {
+        const changes = Array.isArray(it.changes)
+          ? (it.changes as Array<{ path: string; kind?: string; diff?: string }>)
+          : [];
+        pushUnique({
+          id: itemId,
+          role: 'tool',
+          kind: 'file_change',
+          text: `${changes.length} file change(s)`,
+          status: 'completed',
+          timestamp: baseTs,
+          changes,
+        });
+      } else if (kind === 'webSearch') {
+        const rawResults = Array.isArray(it.results) ? it.results : [];
+        const results = rawResults
+          .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+          .map((r) => {
+            const u = String(r.url || r.link || '').trim();
+            if (!/^https?:\/\//i.test(u)) return null;
+            return {
+              url: u,
+              title: typeof r.title === 'string' ? r.title : undefined,
+              snippet: typeof r.snippet === 'string' ? r.snippet : undefined,
+            };
+          })
+          .filter((x): x is { url: string; title: string | undefined; snippet: string | undefined } => Boolean(x));
+        pushUnique({
+          id: itemId,
+          role: 'tool',
+          kind: 'web_search',
+          text: typeof it.query === 'string' ? `Web search: ${it.query}` : 'Web search',
+          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+          timestamp: baseTs,
+          webSearch: {
+            id: itemId,
+            threadId,
+            turnId,
+            query: typeof it.query === 'string' ? it.query : undefined,
+            status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+            results,
+            timestamp: baseTs,
+          },
+        });
+      } else if (kind === 'collabAgentToolCall') {
+        const receiverThreadIds = Array.isArray(it.receiverThreadIds)
+          ? it.receiverThreadIds.map((v) => String(v))
+          : [];
+        pushUnique({
+          id: itemId,
+          role: 'tool',
+          kind: 'subagent',
+          text: typeof it.prompt === 'string' ? it.prompt : `Subagent: ${String(it.tool || 'call')}`,
+          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+          timestamp: baseTs,
+          subagent: {
+            id: itemId,
+            action: (['spawnAgent', 'sendInput', 'wait', 'closeAgent', 'resumeAgent'].includes(String(it.tool || ''))
+              ? String(it.tool)
+              : 'unknown') as 'spawnAgent' | 'sendInput' | 'wait' | 'closeAgent' | 'resumeAgent' | 'unknown',
+            parentThreadId: typeof it.senderThreadId === 'string' ? it.senderThreadId : threadId,
+            turnId,
+            receiverThreadIds,
+            task: typeof it.prompt === 'string' ? it.prompt : undefined,
+            status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+            agentStates: [],
+            result: typeof it.result === 'string' ? it.result : undefined,
+            updatedAt: baseTs,
+          },
+        });
+      }
+    }
+  }
+
+  return {
+    threadId: String(t.id || threadId),
+    title: typeof t.title === 'string' ? t.title : undefined,
+    cwd: typeof t.cwd === 'string' ? t.cwd : undefined,
+    createdAt: typeof t.createdAt === 'number' ? t.createdAt : undefined,
+    updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : undefined,
+    interruptedTurnIds,
+    items,
+  };
+}
+
+export async function codexReadConfig(bridge: BridgeConfig): Promise<Record<string, unknown>> {
+  return codexRpc<Record<string, unknown>>(bridge, 'config/read', { includeLayers: false });
+}
+
+export async function codexFetchPlugins(
+  bridge: BridgeConfig
+): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+  try {
+    const res = await codexRpc<{ plugins?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> }>(
+      bridge,
+      'plugin/list',
+      {}
+    );
+    const list = Array.isArray(res?.plugins) ? res.plugins : Array.isArray(res?.data) ? res.data : [];
+    const plugins: CodexPluginInfo[] = list
+      .filter((p) => Boolean(p && typeof p === 'object'))
+      .map((p) => ({
+        name: String(p.name || p.id || '').trim(),
+        version: typeof p.version === 'string' ? p.version : undefined,
+        description: typeof p.description === 'string' ? p.description : undefined,
+        path: typeof p.path === 'string' ? p.path : '',
+        manifestPath: typeof p.manifestPath === 'string' ? p.manifestPath : '',
+        scope: 'runtime' as const,
+        enabled: typeof p.enabled === 'boolean' ? p.enabled : undefined,
+        runtimeConfirmed: true,
+        bundledSkills: [],
+        bundledMcpServers: [],
+        valid: true,
+        errors: [],
+      }))
+      .filter((p) => Boolean(p.name));
+    return { supported: true, plugins };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { supported: false, plugins: [], error: msg };
+  }
 }
 
 export async function codexInterruptTurn(

@@ -29,6 +29,18 @@ import {
   isUncPath,
   isWindowsReservedName,
 } from './bridgeGuards.js';
+import type {
+  CodexConversationSnapshot,
+  CodexImageAttachment,
+  CodexPluginInfo,
+} from '../src/shared/codexAdvancedTypes.js';
+import {
+  buildCodexTurnInputItems,
+  parseCollabAgentToolCall,
+  parseWebSearchItem,
+  redactCodexConfigSecrets,
+  restoreConversationFromThreadRead,
+} from './codexAdvanced.js';
 
 const MAX_RPC_LINE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_RPC_TIMEOUT_MS = 25_000;
@@ -627,6 +639,14 @@ export class CodexAppServerClient extends EventEmitter {
     });
   }
 
+  private requireAuthenticated(action: string): void {
+    if (this.account.status !== 'authenticated') {
+      throw new Error(
+        `Codex authentication must be confirmed before ${action} (current status: ${this.account.status}). Run \`codex login\` locally and verify your account.`
+      );
+    }
+  }
+
   public isRunning(): boolean {
     return Boolean(this.child && this.child.exitCode === null && !this.child.killed);
   }
@@ -749,20 +769,28 @@ export class CodexAppServerClient extends EventEmitter {
       this.initialized = true;
       this.appServerSubcommandAvailable = true;
 
-      // Best-effort account status read immediately after handshake.
+      // Fail-closed account verification immediately after handshake.
       try {
         const acctRes = await this.sendRawRequest('account/read', { refreshToken: false });
         this.account = parseAccountInfo(acctRes);
         this.emitEvent({ type: 'account', account: this.account });
-        if (this.account.status === 'unauthenticated') {
-          this.setState('auth_required', this.account.note);
-        } else {
+        if (this.account.status === 'authenticated') {
           this.setState('connected', '');
+        } else {
+          this.setState(
+            'auth_required',
+            this.account.note || 'Run `codex login` in your local terminal and verify your account.'
+          );
         }
       } catch {
-        // Account read unavailable on this runtime; keep auth status honest as unknown.
-        this.account = { status: 'unknown', loginCommand: 'codex login' };
-        this.setState('connected', '');
+        // Account read failed: fail closed with unknown status and auth_required state.
+        this.account = {
+          status: 'unknown',
+          loginCommand: 'codex login',
+          note: 'Could not verify Codex account status. Run `codex login` locally and re-check authentication.',
+        };
+        this.emitEvent({ type: 'account', account: this.account });
+        this.setState('auth_required', this.account.note);
       }
     } catch (err) {
       const msg = redactCodexText(err instanceof Error ? err.message : String(err));
@@ -1183,6 +1211,42 @@ export class CodexAppServerClient extends EventEmitter {
           });
           return;
         }
+        if (itemType === 'webSearch') {
+          const ws = parseWebSearchItem(
+            item,
+            typeof params.threadId === 'string' ? params.threadId : this.activeThreadId,
+            typeof params.turnId === 'string' ? params.turnId : this.activeTurnId
+          );
+          if (ws) {
+            this.emitEvent({
+              type: 'web_search',
+              threadId: ws.threadId,
+              turnId: ws.turnId,
+              itemId: ws.id,
+              status: ws.status,
+              webSearch: ws,
+            });
+          }
+          return;
+        }
+        if (itemType === 'collabAgentToolCall') {
+          const sub = parseCollabAgentToolCall(
+            item,
+            typeof params.threadId === 'string' ? params.threadId : this.activeThreadId,
+            typeof params.turnId === 'string' ? params.turnId : this.activeTurnId
+          );
+          if (sub) {
+            this.emitEvent({
+              type: 'subagent_update',
+              threadId: sub.parentThreadId,
+              turnId: sub.turnId,
+              itemId: sub.id,
+              status: sub.status,
+              subagent: sub,
+            });
+          }
+          return;
+        }
         if (method === 'item/completed') {
           this.emitEvent({
             type: 'item_completed',
@@ -1200,6 +1264,8 @@ export class CodexAppServerClient extends EventEmitter {
         this.emitEvent({ type: 'account', account: this.account });
         if (this.account.status === 'authenticated' && this.connectionState === 'auth_required') {
           this.setState('connected', '');
+        } else if (this.account.status !== 'authenticated' && this.connectionState === 'connected') {
+          this.setState('auth_required', this.account.note || 'Codex authentication required.');
         }
         return;
       }
@@ -1259,10 +1325,26 @@ export class CodexAppServerClient extends EventEmitter {
   }
 
   public async readAccount(): Promise<CodexAccountInfo> {
-    const res = await this.sendRawRequest('account/read', { refreshToken: false });
-    this.account = parseAccountInfo(res);
-    this.emitEvent({ type: 'account', account: this.account });
-    return this.account;
+    try {
+      const res = await this.sendRawRequest('account/read', { refreshToken: false });
+      this.account = parseAccountInfo(res);
+      this.emitEvent({ type: 'account', account: this.account });
+      if (this.account.status === 'authenticated' && this.connectionState === 'auth_required') {
+        this.setState('connected', '');
+      } else if (this.account.status !== 'authenticated' && this.connectionState === 'connected') {
+        this.setState('auth_required', this.account.note || 'Codex authentication required.');
+      }
+      return this.account;
+    } catch (err) {
+      this.account = {
+        status: 'unknown',
+        loginCommand: 'codex login',
+        note: 'Could not verify Codex account status. Run `codex login` locally and retry.',
+      };
+      this.emitEvent({ type: 'account', account: this.account });
+      this.setState('auth_required', this.account.note);
+      throw err;
+    }
   }
 
   public async startLogin(): Promise<{
@@ -1335,6 +1417,7 @@ export class CodexAppServerClient extends EventEmitter {
     model?: string;
     security?: Partial<CodexSecurityPolicy>;
   }): Promise<CodexThreadSummary> {
+    this.requireAuthenticated('starting a thread');
     const rootCheck = validateCodexWorkspaceRoot(params.cwd, this.approvedRoots);
     if (!rootCheck.ok) throw new Error(rootCheck.error);
     const secCheck = normalizeCodexSecurityPolicy(params.security);
@@ -1408,11 +1491,11 @@ export class CodexAppServerClient extends EventEmitter {
     cwd?: string;
     model?: string;
     effort?: string;
+    images?: CodexImageAttachment[];
+    activeModel?: CodexModelInfo | null;
     security?: Partial<CodexSecurityPolicy>;
   }): Promise<{ turnId: string; status: string }> {
-    if (this.account.status === 'unauthenticated') {
-      throw new Error('Codex authentication is required before running prompts. Run `codex login` locally.');
-    }
+    this.requireAuthenticated('running prompts');
     const cleanThreadId = String(params.threadId || '').trim();
     if (!cleanThreadId) throw new Error('threadId is required.');
     const trustedRoot = this.threadWorkspaces.get(cleanThreadId);
@@ -1435,14 +1518,18 @@ export class CodexAppServerClient extends EventEmitter {
         throw new Error('Requested workspace directory does not match this thread’s verified workspace root.');
       }
     }
-    const cleanPrompt = String(params.prompt || '').trim();
-    if (!cleanPrompt) throw new Error('Prompt cannot be empty.');
+    const inputCheck = buildCodexTurnInputItems({
+      prompt: params.prompt,
+      images: params.images,
+      activeModel: params.activeModel,
+    });
+    if (!inputCheck.ok) throw new Error(inputCheck.error);
     const secCheck = normalizeCodexSecurityPolicy(params.security);
     if (!secCheck.ok) throw new Error(secCheck.error);
 
     const res = (await this.sendRawRequest('turn/start', {
       threadId: cleanThreadId,
-      input: [{ type: 'text', text: cleanPrompt }],
+      input: inputCheck.input,
       sandboxPolicy: buildCodexSandboxPolicy(secCheck.policy, trustedCheck.cwd),
       approvalPolicy: secCheck.policy.approvalPolicy,
       ...(params.model ? { model: params.model } : {}),
@@ -1455,6 +1542,71 @@ export class CodexAppServerClient extends EventEmitter {
       turnId,
       status: String(turn.status || 'inProgress'),
     };
+  }
+
+  public async readThread(
+    threadId: string,
+    includeTurns = true,
+    existingIds: Set<string> = new Set()
+  ): Promise<CodexConversationSnapshot> {
+    const cleanId = String(threadId || '').trim();
+    if (!cleanId) throw new Error('threadId is required.');
+    const res = (await this.sendRawRequest('thread/read', {
+      threadId: cleanId,
+      includeTurns: Boolean(includeTurns),
+    })) as Record<string, unknown> | undefined;
+    const thread = (res?.thread as Record<string, unknown> | undefined) || {};
+    const rawCwd = typeof thread.cwd === 'string' ? thread.cwd.trim() : '';
+    if (rawCwd) {
+      const check = validateCodexWorkspaceRoot(rawCwd, this.approvedRoots);
+      if (!check.ok) {
+        this.threadWorkspaces.delete(cleanId);
+        throw new Error(`Thread workspace rejected: ${check.error}`);
+      }
+      thread.cwd = check.cwd;
+      this.threadWorkspaces.set(cleanId, check.cwd);
+    }
+    return restoreConversationFromThreadRead(thread, cleanId, existingIds);
+  }
+
+  public async readConfig(): Promise<Record<string, unknown>> {
+    const res = (await this.sendRawRequest('config/read', {
+      includeLayers: false,
+    })) as Record<string, unknown> | undefined;
+    return redactCodexConfigSecrets(res?.config || res || {}) as Record<string, unknown>;
+  }
+
+  public async listPlugins(): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+    try {
+      const res = (await this.sendRawRequest('plugin/list', {})) as Record<string, unknown> | undefined;
+      const rawList = Array.isArray(res?.plugins)
+        ? res.plugins
+        : Array.isArray(res?.data)
+        ? res.data
+        : [];
+      const plugins: CodexPluginInfo[] = rawList
+        .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+        .map((p) => ({
+          name: String(p.name || p.id || '').trim(),
+          version: typeof p.version === 'string' ? p.version : undefined,
+          description: typeof p.description === 'string' ? redactCodexText(p.description) : undefined,
+          path: typeof p.path === 'string' ? p.path : '',
+          manifestPath: typeof p.manifestPath === 'string' ? p.manifestPath : '',
+          scope: 'runtime' as const,
+          enabled: typeof p.enabled === 'boolean' ? p.enabled : undefined,
+          runtimeConfirmed: true,
+          bundledSkills: [],
+          bundledMcpServers: [],
+          valid: true,
+          errors: [],
+        }))
+        .filter((p) => Boolean(p.name));
+      return { supported: true, plugins };
+    } catch (err) {
+      const msg = redactCodexText(err instanceof Error ? err.message : String(err));
+      const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
+      return { supported: !unsupported ? false : false, plugins: [], error: msg };
+    }
   }
 
   public async interruptTurn(threadId: string, turnId: string): Promise<{ ok: true }> {
@@ -1547,14 +1699,21 @@ export class CodexAppServerClient extends EventEmitter {
     instructions?: string;
     delivery?: 'inline' | 'detached';
   }): Promise<{ turnId?: string; reviewThreadId?: string }> {
-    if (this.account.status === 'unauthenticated') {
-      throw new Error('Codex authentication is required before running a review.');
-    }
+    this.requireAuthenticated('running a code review');
     const cleanThreadId = String(params.threadId || '').trim();
-    if (!this.threadWorkspaces.has(cleanThreadId)) {
+    if (!cleanThreadId) {
+      throw new Error('threadId is required.');
+    }
+    const storedRoot = this.threadWorkspaces.get(cleanThreadId);
+    if (!storedRoot) {
       throw new Error(
         `Thread "${cleanThreadId}" does not have a verified workspace mapping. Start or resume the thread first.`
       );
+    }
+    const trustedCheck = validateCodexWorkspaceRoot(storedRoot, this.approvedRoots);
+    if (!trustedCheck.ok) {
+      this.threadWorkspaces.delete(cleanThreadId);
+      throw new Error(`Thread workspace is no longer approved for review: ${trustedCheck.error}`);
     }
     const targetKind = params.target || 'uncommittedChanges';
     const target =

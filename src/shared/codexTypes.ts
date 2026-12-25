@@ -4,6 +4,12 @@
  * Never includes credentials, tokens, or passwords.
  */
 
+import type {
+  CodexImageAttachment,
+  CodexSubagentRecord,
+  CodexWebSearchEvent,
+} from './codexAdvancedTypes';
+
 export type CodexConnectionState =
   | 'disconnected'
   | 'bridge_required'
@@ -149,9 +155,12 @@ export interface CodexMessageItem {
   role: 'user' | 'assistant' | 'system' | 'tool';
   text: string;
   status?: 'streaming' | 'completed' | 'failed' | 'interrupted';
-  kind?: 'message' | 'reasoning' | 'command' | 'file_change' | 'review' | 'error' | 'notice';
+  kind?: 'message' | 'reasoning' | 'command' | 'file_change' | 'web_search' | 'subagent' | 'review' | 'error' | 'notice';
   command?: CodexCommandExecution;
   changes?: CodexChangedFile[];
+  images?: CodexImageAttachment[];
+  webSearch?: CodexWebSearchEvent;
+  subagent?: CodexSubagentRecord;
   timestamp: number;
 }
 
@@ -202,6 +211,8 @@ export interface CodexStreamEvent {
     | 'item_completed'
     | 'approval_requested'
     | 'approval_resolved'
+    | 'subagent_update'
+    | 'web_search'
     | 'protocol_error'
     | 'stderr'
     | 'exit';
@@ -216,6 +227,8 @@ export interface CodexStreamEvent {
   changes?: CodexChangedFile[];
   approval?: CodexApprovalRequest;
   decision?: CodexApprovalDecision;
+  subagent?: CodexSubagentRecord;
+  webSearch?: CodexWebSearchEvent;
   status?: string;
   error?: string;
   exitCode?: number | null;
@@ -227,6 +240,7 @@ export const ALLOWED_CODEX_RPC_METHODS = [
   'account/login/start',
   'model/list',
   'thread/list',
+  'thread/read',
   'thread/start',
   'thread/resume',
   'turn/start',
@@ -234,6 +248,8 @@ export const ALLOWED_CODEX_RPC_METHODS = [
   'skills/list',
   'mcpServerStatus/list',
   'config/mcpServer/reload',
+  'config/read',
+  'plugin/list',
   'review/start',
 ] as const;
 

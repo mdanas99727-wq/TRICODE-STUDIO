@@ -323,7 +323,7 @@ test('P26.1 [1-5,8-10,13-15]: real companion-bridge.mjs HTTP route hardening aga
   });
 
   try {
-    assert.equal(BRIDGE_VERSION, '3.5.0');
+    assert.equal(BRIDGE_VERSION, '3.6.0');
 
     // [14] Auth & Origin protections remain enforced on /codex/*
     const noAuth = await fetch(`${bridge.baseUrl}/codex/status`);
@@ -555,7 +555,7 @@ test('P26.1 [11-12]: app-server support is not falsely confirmed from --version 
       params: { threadId: 'thr_any', input: [{ type: 'text', text: 'hello' }] },
     });
     assert.equal(turnBlocked.status, 403);
-    assert.match(String(turnBlocked.data.error || ''), /authentication is required/i);
+    assert.match(String(turnBlocked.data.error || ''), /authentication must be confirmed/i);
   } finally {
     await unauthBridge.close();
     fs.rmSync(rootParent, { recursive: true, force: true });
@@ -702,17 +702,24 @@ test('P26.1 [client]: CodexAppServerClient rejects unknown threads, mismatched c
     await client.stop();
     assert.equal(client.getStatus().initialized, false);
 
-    // Verify unauthenticated client refuses turn/start
+    // Phase 26.1.1: unauthenticated client fails closed on startThread, startTurn, and startReview
     const unauthClient = new CodexAppServerClient({
       cwd: approvedRoot,
       approvedRoots: [approvedRoot],
       spawnFn: makeSpawn(false),
     });
     await unauthClient.start();
-    await unauthClient.startThread({ cwd: approvedRoot });
+    await assert.rejects(
+      () => unauthClient.startThread({ cwd: approvedRoot }),
+      /authentication must be confirmed/i
+    );
     await assert.rejects(
       () => unauthClient.startTurn({ threadId: 'thr_ok', prompt: 'nope' }),
-      /authentication is required/i
+      /authentication must be confirmed/i
+    );
+    await assert.rejects(
+      () => unauthClient.startReview({ threadId: 'thr_ok' }),
+      /authentication must be confirmed/i
     );
     await unauthClient.stop();
 
