@@ -276,7 +276,7 @@ export function createDynamicCodexCapabilities(input: {
         : 'unverified',
       detail: input.status.codexVersion
         ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
-        : 'Requires local Codex CLI + Companion Bridge v3.6.0+',
+        : 'Requires local Codex CLI + Companion Bridge v3.7.0+',
       runtimeConfirmed: connected,
     },
     {
@@ -312,11 +312,11 @@ export function createDynamicCodexCapabilities(input: {
     {
       id: 'subagents',
       label: 'Native Subagents',
-      status: input.subagentEventSeen ? 'verified' : 'experimental',
+      status: 'experimental',
       detail: input.subagentEventSeen
-        ? 'Observed collabAgentToolCall events on this runtime; inherits parent sandbox.'
+        ? 'Observed collabAgentToolCall event payload; full multi-agent operation remains experimental and inherits parent sandbox.'
         : 'Depends on runtime multi-agent support and [agents].enabled config.',
-      runtimeConfirmed: Boolean(input.subagentEventSeen),
+      runtimeConfirmed: false,
     },
     {
       id: 'custom-agents',
@@ -324,8 +324,8 @@ export function createDynamicCodexCapabilities(input: {
       status: (input.customAgentCount || 0) > 0 ? 'available' : 'config_required',
       detail:
         (input.customAgentCount || 0) > 0
-          ? `${input.customAgentCount} custom agent definition(s) found locally.`
-          : 'No .codex/agents/*.toml files found in user or workspace folders.',
+          ? `${input.customAgentCount} custom agent definition(s) found locally; not confirmed active by runtime.`
+          : 'No .codex/agents/*.toml or [agents.<name>] roles found.',
       runtimeConfirmed: false,
     },
     {
@@ -337,11 +337,11 @@ export function createDynamicCodexCapabilities(input: {
         ? 'available'
         : 'unsupported',
       detail: !input.activeModel
-        ? 'Connect and select a model from model/list to check image support.'
+        ? 'Connect and select a model from model/list to check image support (server blocks unverified models).'
         : imgSupported
-        ? `${input.activeModel.displayName || input.activeModel.id} reports image input modality.`
+        ? `${input.activeModel.displayName || input.activeModel.id} reports image input modality; end-to-end processing awaits live runtime confirmation.`
         : `${input.activeModel.displayName || input.activeModel.id} does not report image input support.`,
-      runtimeConfirmed: Boolean(input.activeModel),
+      runtimeConfirmed: false,
     },
     {
       id: 'web-search',
@@ -354,9 +354,9 @@ export function createDynamicCodexCapabilities(input: {
           : 'config_required',
       detail:
         input.webSearchMode === 'live'
-          ? 'Mode: live (subject to account/model availability).'
+          ? 'Mode: live (config detection does not guarantee active web search).'
           : input.webSearchMode === 'cached'
-          ? 'Mode: cached/indexed (default safe mode).'
+          ? 'Mode: cached/indexed (default safe mode; depends on account).'
           : input.webSearchMode === 'disabled'
           ? 'Explicitly disabled in Codex config.toml.'
           : 'No explicit web_search mode detected in config.toml.',
@@ -436,7 +436,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
   if (!bridge.url || !bridge.token) {
     return disconnectedCodexStatus(
       'bridge_required',
-      'Connect your Local Companion Bridge (v3.6.0+) in Settings to use local OpenAI Codex.'
+      'Connect your Local Companion Bridge (v3.7.0+) in Settings to use local OpenAI Codex.'
     );
   }
   try {
@@ -447,7 +447,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
     if (res.status === 404) {
       return disconnectedCodexStatus(
         'bridge_required',
-        'Update and restart your Local Companion Bridge to v3.6.0+ to enable hardened Codex App Server routes.'
+        'Update and restart your Local Companion Bridge to v3.7.0+ to enable hardened Codex App Server routes.'
       );
     }
     const parsed = await safeReadJson<CodexRuntimeStatus & { error?: string }>(res);
@@ -697,7 +697,11 @@ export async function codexReadThread(
   threadId: string,
   existingIds: Set<string> = new Set()
 ): Promise<CodexConversationSnapshot> {
-  const res = await codexRpc<{ thread?: Record<string, unknown> }>(bridge, 'thread/read', {
+  const res = await codexRpc<{
+    thread?: Record<string, unknown>;
+    nextCursor?: string;
+    hasMore?: boolean;
+  }>(bridge, 'thread/read', {
     threadId,
     includeTurns: true,
   });
@@ -705,6 +709,28 @@ export async function codexReadThread(
   const turns = Array.isArray(t.turns) ? t.turns : [];
   const items: CodexRestoredItem[] = [];
   const interruptedTurnIds: string[] = [];
+
+  const mapCmdStatus = (
+    raw: unknown
+  ): 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown' => {
+    const s = String(raw ?? '').toLowerCase().trim();
+    if (s === 'inprogress' || s === 'in_progress' || s === 'running' || s === 'pending') return 'running';
+    if (s === 'completed' || s === 'succeeded' || s === 'success') return 'completed';
+    if (s === 'failed' || s === 'error' || s === 'errored') return 'failed';
+    if (s === 'declined' || s === 'rejected') return 'declined';
+    if (s === 'interrupted' || s === 'cancelled' || s === 'canceled') return 'interrupted';
+    return 'unknown';
+  };
+
+  const mapTurnStatus = (
+    turnStatus: string
+  ): 'running' | 'completed' | 'failed' | 'interrupted' | 'unknown' => {
+    if (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') return 'interrupted';
+    if (turnStatus === 'failed' || turnStatus === 'error') return 'failed';
+    if (turnStatus === 'inprogress' || turnStatus === 'in_progress' || turnStatus === 'running') return 'running';
+    if (turnStatus === 'completed') return 'completed';
+    return 'unknown';
+  };
 
   const pushUnique = (item: CodexRestoredItem) => {
     if (existingIds.has(item.id) || items.some((x) => x.id === item.id)) return;
@@ -715,21 +741,20 @@ export async function codexReadThread(
     if (!rawTurn || typeof rawTurn !== 'object') continue;
     const turn = rawTurn as Record<string, unknown>;
     const turnId = String(turn.id || '');
-    const turnStatus = String(turn.status || '').toLowerCase();
-    if (turnStatus === 'interrupted' && turnId) interruptedTurnIds.push(turnId);
+    const turnStatus = String(turn.status || '').toLowerCase().trim();
+    if ((turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') && turnId) {
+      interruptedTurnIds.push(turnId);
+    }
     const turnItems = Array.isArray(turn.items) ? turn.items : [];
-    const baseTs =
-      typeof turn.createdAt === 'number'
-        ? turn.createdAt
-        : typeof t.updatedAt === 'number'
-        ? t.updatedAt
-        : Date.now();
+    const turnTs = typeof turn.createdAt === 'number' ? turn.createdAt : undefined;
 
     for (let i = 0; i < turnItems.length; i++) {
       const it = turnItems[i] as Record<string, unknown> | undefined;
       if (!it || typeof it !== 'object') continue;
       const itemId = String(it.id || `${threadId}_${turnId}_${i}`);
       const kind = String(it.type || '');
+      const itemTs = typeof it.createdAt === 'number' ? it.createdAt : turnTs;
+
       if (kind === 'userMessage') {
         const content = Array.isArray(it.content) ? it.content : [];
         const text = content
@@ -742,49 +767,54 @@ export async function codexReadThread(
           })
           .filter(Boolean)
           .join('\n');
-        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: baseTs });
+        // Preserve ordinary user conversation text without mutating it.
+        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: itemTs });
       } else if (kind === 'agentMessage') {
         pushUnique({
           id: itemId,
           role: 'assistant',
           kind: 'message',
           text: String(it.text || ''),
-          status: turnStatus === 'interrupted' ? 'interrupted' : turnStatus === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          status: mapTurnStatus(turnStatus),
+          timestamp: itemTs,
         });
       } else if (kind === 'commandExecution') {
+        const cmdStatus = mapCmdStatus(it.status ?? (turnStatus === 'interrupted' ? 'interrupted' : undefined));
+        const safeCmd = redactSecrets(String(it.command || ''), [bridge.token]);
+        const safeOutput = redactSecrets(String(it.aggregatedOutput || ''), [bridge.token]);
         pushUnique({
           id: itemId,
           role: 'tool',
           kind: 'command',
-          text: String(it.command || ''),
-          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          text: safeCmd,
+          status: cmdStatus,
+          timestamp: itemTs,
           command: {
             id: itemId,
-            command: String(it.command || ''),
+            command: safeCmd,
             cwd: typeof it.cwd === 'string' ? it.cwd : undefined,
-            output: String(it.aggregatedOutput || ''),
-            status:
-              String(it.status || '') === 'failed'
-                ? 'failed'
-                : String(it.status || '') === 'declined'
-                ? 'declined'
-                : 'completed',
+            output: safeOutput,
+            status: cmdStatus,
             exitCode: typeof it.exitCode === 'number' ? it.exitCode : undefined,
           },
         });
       } else if (kind === 'fileChange') {
         const changes = Array.isArray(it.changes)
           ? (it.changes as Array<{ path: string; kind?: string; diff?: string }>)
+              .filter((c) => Boolean(c && typeof c.path === 'string' && c.path))
+              .map((c) => ({
+                path: c.path,
+                kind: c.kind,
+                diff: typeof c.diff === 'string' ? redactSecrets(c.diff, [bridge.token]) : undefined,
+              }))
           : [];
         pushUnique({
           id: itemId,
           role: 'tool',
           kind: 'file_change',
           text: `${changes.length} file change(s)`,
-          status: 'completed',
-          timestamp: baseTs,
+          status: mapTurnStatus(turnStatus || 'completed'),
+          timestamp: itemTs,
           changes,
         });
       } else if (kind === 'webSearch') {
@@ -801,34 +831,62 @@ export async function codexReadThread(
             };
           })
           .filter((x): x is { url: string; title: string | undefined; snippet: string | undefined } => Boolean(x));
+        const wsRaw = String(it.status || 'completed').toLowerCase();
+        const wsStatus =
+          wsRaw === 'failed'
+            ? ('failed' as const)
+            : wsRaw === 'inprogress' || wsRaw === 'in_progress'
+            ? ('inProgress' as const)
+            : ('completed' as const);
         pushUnique({
           id: itemId,
           role: 'tool',
           kind: 'web_search',
           text: typeof it.query === 'string' ? `Web search: ${it.query}` : 'Web search',
-          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          status: wsStatus === 'failed' ? 'failed' : wsStatus === 'inProgress' ? 'running' : 'completed',
+          timestamp: itemTs,
           webSearch: {
             id: itemId,
             threadId,
             turnId,
             query: typeof it.query === 'string' ? it.query : undefined,
-            status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+            status: wsStatus,
             results,
-            timestamp: baseTs,
+            timestamp: itemTs ?? Date.now(),
           },
         });
       } else if (kind === 'collabAgentToolCall') {
         const receiverThreadIds = Array.isArray(it.receiverThreadIds)
           ? it.receiverThreadIds.map((v) => String(v))
           : [];
+        const subRaw = String(it.status || '').toLowerCase();
+        const subStatus =
+          subRaw === 'inprogress' || subRaw === 'in_progress' || subRaw === 'running' || subRaw === 'pending'
+            ? ('inProgress' as const)
+            : subRaw === 'completed' || subRaw === 'done' || subRaw === 'success'
+            ? ('completed' as const)
+            : subRaw === 'failed' || subRaw === 'error' || subRaw === 'errored'
+            ? ('failed' as const)
+            : subRaw === 'interrupted' || subRaw === 'cancelled' || subRaw === 'canceled'
+            ? ('interrupted' as const)
+            : ('unknown' as const);
+        const itemStatus =
+          subStatus === 'failed'
+            ? ('failed' as const)
+            : subStatus === 'interrupted'
+            ? ('interrupted' as const)
+            : subStatus === 'inProgress'
+            ? ('running' as const)
+            : subStatus === 'completed'
+            ? ('completed' as const)
+            : ('unknown' as const);
         pushUnique({
           id: itemId,
           role: 'tool',
           kind: 'subagent',
           text: typeof it.prompt === 'string' ? it.prompt : `Subagent: ${String(it.tool || 'call')}`,
-          status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          status: itemStatus,
+          timestamp: itemTs,
           subagent: {
             id: itemId,
             action: (['spawnAgent', 'sendInput', 'wait', 'closeAgent', 'resumeAgent'].includes(String(it.tool || ''))
@@ -838,15 +896,28 @@ export async function codexReadThread(
             turnId,
             receiverThreadIds,
             task: typeof it.prompt === 'string' ? it.prompt : undefined,
-            status: String(it.status || '') === 'failed' ? 'failed' : 'completed',
+            status: subStatus,
             agentStates: [],
             result: typeof it.result === 'string' ? it.result : undefined,
-            updatedAt: baseTs,
+            updatedAt: itemTs ?? Date.now(),
           },
         });
       }
     }
   }
+
+  const nextCursor =
+    typeof res?.nextCursor === 'string'
+      ? res.nextCursor
+      : typeof t.nextCursor === 'string'
+      ? t.nextCursor
+      : undefined;
+  const hasMore =
+    typeof res?.hasMore === 'boolean'
+      ? res.hasMore
+      : typeof t.hasMore === 'boolean'
+      ? t.hasMore
+      : Boolean(nextCursor);
 
   return {
     threadId: String(t.id || threadId),
@@ -854,6 +925,8 @@ export async function codexReadThread(
     cwd: typeof t.cwd === 'string' ? t.cwd : undefined,
     createdAt: typeof t.createdAt === 'number' ? t.createdAt : undefined,
     updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : undefined,
+    ...(nextCursor ? { nextCursor } : {}),
+    ...(hasMore ? { hasMore } : {}),
     interruptedTurnIds,
     items,
   };

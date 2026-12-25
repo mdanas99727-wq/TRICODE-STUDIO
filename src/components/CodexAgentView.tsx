@@ -670,6 +670,16 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
             timestamp: Date.now(),
           });
         }
+        if (snapshot.hasMore) {
+          restoredMessages.push({
+            id: `more_${resumed.id}`,
+            role: 'system',
+            kind: 'notice',
+            text: 'Additional older conversation items exist on the Codex runtime (paginated response).',
+            status: 'completed',
+            timestamp: Date.now(),
+          });
+        }
         setMessages(restoredMessages);
         setCommands(restoredCommands);
         setChangedFiles(restoredFiles);
@@ -845,6 +855,13 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const supportedEfforts = activeModelObj?.supportedReasoningEfforts || [];
   const imageInputSupported = modelSupportsImage(activeModelObj);
   const effectiveWebSearchMode = webSearchModeOverride ?? discovery?.webSearchConfig.mode ?? 'unknown';
+
+  useEffect(() => {
+    if (attachments.length > 0 && !imageInputSupported) {
+      setAttachments([]);
+      onToast('Cleared attached image(s) because the selected model does not explicitly support image inputs.', 'info');
+    }
+  }, [attachments.length, imageInputSupported, selectedModel, onToast]);
   const dynamicCapabilities = useMemo(
     () =>
       createDynamicCodexCapabilities({
@@ -1193,7 +1210,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-zinc-100">
                       {!bridge.connected || status.connectionState === 'bridge_required'
-                        ? 'Connect Local Companion Bridge (v3.6.0+)'
+                        ? 'Connect Local Companion Bridge (v3.7.0+)'
                         : status.connectionState === 'cli_missing'
                         ? 'Install OpenAI Codex CLI Locally'
                         : 'Sign in to Your Codex Account'}
@@ -1215,7 +1232,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Open Settings → Companion Bridge
                     </button>
                     <span className="text-[10.5px] text-zinc-500">
-                      Download the updated v3.6.0 bridge script and connect using your pairing token.
+                      Download the updated v3.7.0 bridge script and connect using your pairing token.
                     </span>
                   </div>
                 )}
@@ -1381,6 +1398,10 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                         className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] ${
                           cmd.status === 'running'
                             ? 'bg-sky-500/15 text-sky-300'
+                            : cmd.status === 'interrupted'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : cmd.status === 'unknown'
+                            ? 'bg-zinc-500/15 text-zinc-300'
                             : cmd.status === 'failed' || cmd.status === 'declined'
                             ? 'bg-red-500/15 text-red-300'
                             : 'bg-emerald-500/15 text-emerald-300'
@@ -1640,6 +1661,14 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                         </div>
                       ))
                     )}
+                    {discovery?.diagnostics && discovery.diagnostics.length > 0 && (
+                      <div className="space-y-1 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-[9.5px] text-amber-200">
+                        <div className="font-semibold">Discovery Diagnostics</div>
+                        {discovery.diagnostics.map((d, i) => (
+                          <div key={i}>{d}</div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -1880,7 +1909,20 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                     <div className="flex justify-between"><span className="text-zinc-400">JSON-RPC initialized</span><span className={status.initialized ? 'text-emerald-300' : 'text-zinc-500'}>{status.initialized ? 'Confirmed' : 'Pending'}</span></div>
                     <div className="flex justify-between"><span className="text-zinc-400">Account authenticated</span><span className={isAuthenticated ? 'text-emerald-300' : 'text-amber-300'}>{isAuthenticated ? 'Authenticated' : status.account.status}</span></div>
                     <div className="flex justify-between"><span className="text-zinc-400">Web search config</span><span className="font-mono text-zinc-300">{effectiveWebSearchMode}</span></div>
+                    {discovery?.configSources && discovery.configSources.length > 0 && (
+                      <div className="pt-1 border-t border-white/[0.06] text-[9.5px] text-zinc-400">
+                        Sources: {discovery.configSources.length} layer(s) merged
+                      </div>
+                    )}
                   </div>
+                  {discovery?.diagnostics && discovery.diagnostics.length > 0 && (
+                    <div className="rounded border border-amber-500/30 bg-amber-500/10 p-2 space-y-0.5 text-[9.5px] text-amber-200">
+                      <div className="font-semibold">Discovery Warnings</div>
+                      {discovery.diagnostics.map((d, i) => (
+                        <div key={i}>{d}</div>
+                      ))}
+                    </div>
+                  )}
                   <div className="font-semibold text-zinc-200 pt-1">Dynamic Capability Matrix</div>
                   {dynamicCapabilities.map((cap) => (
                     <div key={cap.id} className="rounded border border-white/[0.08] bg-[#14151c] p-2 space-y-1">

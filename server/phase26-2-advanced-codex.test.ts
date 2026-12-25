@@ -305,7 +305,8 @@ test('P26.2 [17-20]: thread/read restoration deduplicates IDs, marks interrupted
   assert.equal(caps.find((c) => c.id === 'image-inputs')?.status, 'unsupported');
   assert.equal(caps.find((c) => c.id === 'thread-read')?.status, 'verified');
   assert.equal(caps.find((c) => c.id === 'plugins')?.status, 'version_dependent');
-  assert.equal(caps.find((c) => c.id === 'subagents')?.status, 'verified');
+  assert.equal(caps.find((c) => c.id === 'subagents')?.status, 'experimental');
+  assert.equal(caps.find((c) => c.id === 'subagents')?.runtimeConfirmed, false);
 
   const tomlRes = parseSimpleToml('[agents]\nenabled = true\nmax_concurrent_threads_per_session = 3\n');
   assert.equal(tomlRes.ok, true);
@@ -361,6 +362,8 @@ if (args[0] === 'app-server') {
       console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { config: { model: 'gpt-5-codex', api_key: 'sk-proj-must-be-redacted', web_search: 'live' } } }));
     } else if (msg.method === 'plugin/list') {
       console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } }));
+    } else if (msg.method === 'model/list') {
+      console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { data: [{ id: 'gpt-5-codex', model: 'gpt-5-codex', isDefault: true, inputModalities: ['text', 'image'] }] } }));
     } else if (msg.method === 'turn/start') {
       console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: 't_img', status: 'inProgress' } } }));
     } else {

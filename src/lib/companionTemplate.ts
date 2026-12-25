@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.6.0';
+export const BRIDGE_VERSION = '3.7.0';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.6.0';
+const BRIDGE_VERSION = '3.7.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -4032,6 +4032,8 @@ const server = http.createServer(async (req, res) => {
         approvals: new Map(),
         resolvedApprovals: new Set(),
         threadWorkspaces: new Map(),
+        threadModels: new Map(),
+        modelsCache: [],
         sseClients: new Set(),
         state: 'disconnected',
         cwd: '',
@@ -4277,148 +4279,478 @@ const server = http.createServer(async (req, res) => {
         return ck === rk || ck.startsWith(sep);
       };
 
-      const parseSimpleTomlBridge = (raw) => {
-        if (typeof raw !== 'string') return { ok: false, error: 'TOML must be text.' };
-        const root = {};
-        let cur = root;
-        const lines = raw.split(/\\r?\\n/);
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line || line.startsWith('#')) continue;
-          const sec = line.match(/^\\[([A-Za-z0-9_.\\-"']+)\\]\\s*(?:#.*)?$/);
-          if (sec) {
-            const parts = sec[1].replace(/["']/g, '').split('.').filter(Boolean);
-            let cursor = root;
-            for (const p of parts) {
-              if (!cursor[p] || typeof cursor[p] !== 'object' || Array.isArray(cursor[p])) cursor[p] = {};
-              cursor = cursor[p];
-            }
-            cur = cursor;
-            continue;
-          }
-          const kv = line.match(/^([A-Za-z0-9_-]+)\\s*=\\s*(.*)$/);
-          if (!kv) return { ok: false, error: 'Invalid TOML syntax at line ' + (i + 1) + '.' };
-          const key = kv[1];
-          const valRaw = kv[2].trim();
-          if (valRaw.startsWith('"""')) {
-            const rest = valRaw.slice(3);
-            const endIdx = rest.indexOf('"""');
-            if (endIdx >= 0) {
-              cur[key] = rest.slice(0, endIdx).trim();
-              continue;
-            }
-            const chunks = [rest];
-            let closed = false;
-            while (++i < lines.length) {
-              const ln = lines[i];
-              const cp = ln.indexOf('"""');
-              if (cp >= 0) {
-                chunks.push(ln.slice(0, cp));
-                closed = true;
-                break;
-              }
-              chunks.push(ln);
-            }
-            if (!closed) return { ok: false, error: 'Unclosed multiline string for key "' + key + '".' };
-            cur[key] = chunks.join('\\n').trim();
-          } else if (valRaw.startsWith('"')) {
-            const ms = valRaw.match(/^"((?:\\\\.|[^"\\\\])*)"\\s*(?:#.*)?$/);
-            if (!ms) return { ok: false, error: 'Malformed string value for key "' + key + '" at line ' + (i + 1) + '.' };
-            cur[key] = ms[1].replace(/\\\\"/g, '"').replace(/\\\\n/g, '\\n').replace(/\\\\\\\\/g, '\\\\');
-          } else if (valRaw.startsWith("'")) {
-            const ml = valRaw.match(/^'([^']*)'\\s*(?:#.*)?$/);
-            if (!ml) return { ok: false, error: 'Malformed literal string for key "' + key + '" at line ' + (i + 1) + '.' };
-            cur[key] = ml[1];
-          } else {
-            const bare = valRaw.split('#')[0].trim();
-            if (bare === 'true') cur[key] = true;
-            else if (bare === 'false') cur[key] = false;
-            else if (/^-?\\d+(\\.\\d+)?$/.test(bare)) cur[key] = Number(bare);
-            else return { ok: false, error: 'Unsupported TOML value for key "' + key + '" at line ' + (i + 1) + '.' };
-          }
+      const verifyBridgePathWithinTrustedParent = (targetPath, trustedParentRoot) => {
+        if (!targetPath || !trustedParentRoot || String(targetPath).includes('\\0') || String(trustedParentRoot).includes('\\0')) {
+          return { ok: false, reason: 'Invalid path.' };
         }
-        return { ok: true, data: root };
+        let realParent;
+        try {
+          realParent = canonicalizeBridgePathSafe(trustedParentRoot);
+        } catch {
+          return { ok: false, reason: 'Trusted parent directory could not be resolved.' };
+        }
+        const absTarget = path.resolve(targetPath);
+        try {
+          const st = fs.lstatSync(absTarget);
+          if (st.isSymbolicLink()) {
+            const realSym = canonicalizeBridgePathSafe(absTarget);
+            if (!isInsideBridgeDir(realSym, realParent)) {
+              return { ok: false, reason: 'Symlink target resolves outside its trusted root.' };
+            }
+          }
+        } catch {}
+        let realTarget;
+        try {
+          realTarget = canonicalizeBridgePathSafe(absTarget);
+        } catch {
+          return { ok: false, reason: 'Path could not be resolved safely.' };
+        }
+        if (!isInsideBridgeDir(realTarget, realParent)) {
+          return { ok: false, reason: 'Path resolves outside its trusted root.' };
+        }
+        return { ok: true, canonicalPath: realTarget };
       };
 
-      const scanCodexDiscoveryBridge = (workspaceRoot) => {
+      const parseSimpleTomlBridge = (raw) => {
+        if (typeof raw !== 'string') return { ok: false, error: 'TOML must be text.' };
+        const src = raw.replace(/\\r\\n/g, '\\n');
+        let pos = 0;
+        let line = 1;
+        const peek = (o = 0) => src[pos + o] || '';
+        const advance = () => {
+          const ch = src[pos++] || '';
+          if (ch === '\\n') line++;
+          return ch;
+        };
+        const skipWs = (allowNl = false) => {
+          while (pos < src.length) {
+            const ch = src[pos];
+            if (ch === ' ' || ch === '\\t' || (allowNl && ch === '\\n')) advance();
+            else if (allowNl && ch === '#') { while (pos < src.length && src[pos] !== '\\n') advance(); }
+            else break;
+          }
+        };
+        const skipEol = () => {
+          skipWs(false);
+          if (peek() === '#') { while (pos < src.length && src[pos] !== '\\n') advance(); }
+          if (pos < src.length) {
+            if (peek() !== '\\n') throw new Error('Unexpected trailing token "' + peek() + '" at line ' + line + '.');
+            advance();
+          }
+        };
+        const parseBasicStr = (multi) => {
+          let out = '';
+          if (multi) { pos += 3; if (peek() === '\\n') advance(); }
+          else advance();
+          while (pos < src.length) {
+            if (multi && src.startsWith('"""', pos)) { pos += 3; return out; }
+            const ch = advance();
+            if (!multi && ch === '"') return out;
+            if (!multi && ch === '\\n') throw new Error('Unclosed basic string at line ' + (line - 1) + '.');
+            if (ch === '\\\\') {
+              if (pos >= src.length) throw new Error('Incomplete escape at line ' + line + '.');
+              const esc = advance();
+              if (esc === '"') out += '"';
+              else if (esc === '\\\\') out += '\\\\';
+              else if (esc === 'n') out += '\\n';
+              else if (esc === 'r') out += '\\r';
+              else if (esc === 't') out += '\\t';
+              else if (esc === 'b') out += '\\b';
+              else if (esc === 'f') out += '\\f';
+              else if (esc === 'u' || esc === 'U') {
+                const len = esc === 'u' ? 4 : 8;
+                const hex = src.slice(pos, pos + len);
+                if (!new RegExp('^[0-9A-Fa-f]{' + len + '}$').test(hex)) throw new Error('Invalid Unicode escape at line ' + line + '.');
+                pos += len;
+                out += String.fromCodePoint(parseInt(hex, 16));
+              } else if (multi && (esc === ' ' || esc === '\\t' || esc === '\\n')) {
+                while (pos < src.length && (src[pos] === ' ' || src[pos] === '\\t' || src[pos] === '\\n')) advance();
+              } else throw new Error('Invalid escape at line ' + line + '.');
+            } else out += ch;
+          }
+          throw new Error('Unclosed ' + (multi ? 'multiline ' : '') + 'basic string.');
+        };
+        const parseLiteralStr = (multi) => {
+          let out = '';
+          if (multi) { pos += 3; if (peek() === '\\n') advance(); }
+          else advance();
+          while (pos < src.length) {
+            if (multi && src.startsWith("'''", pos)) { pos += 3; return out; }
+            const ch = advance();
+            if (!multi && ch === "'") return out;
+            if (!multi && ch === '\\n') throw new Error('Unclosed literal string at line ' + (line - 1) + '.');
+            out += ch;
+          }
+          throw new Error('Unclosed ' + (multi ? 'multiline ' : '') + 'literal string.');
+        };
+        const parseKeySeg = () => {
+          skipWs(false);
+          if (peek() === '"') return parseBasicStr(false);
+          if (peek() === "'") return parseLiteralStr(false);
+          let k = '';
+          while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) k += advance();
+          if (!k) throw new Error('Expected key name at line ' + line + '.');
+          return k;
+        };
+        const parseKeyPath = () => {
+          const parts = [parseKeySeg()];
+          while (true) {
+            skipWs(false);
+            if (peek() === '.') { advance(); parts.push(parseKeySeg()); }
+            else break;
+          }
+          return parts;
+        };
+        const setNested = (target, kp, val) => {
+          let c = target;
+          for (let i = 0; i < kp.length - 1; i++) {
+            const s = kp[i];
+            if (!c[s] || typeof c[s] !== 'object' || Array.isArray(c[s])) c[s] = {};
+            c = c[s];
+          }
+          c[kp[kp.length - 1]] = val;
+        };
+        const parseArray = () => {
+          advance();
+          const arr = [];
+          while (true) {
+            skipWs(true);
+            if (pos >= src.length) throw new Error('Unclosed array before line ' + line + '.');
+            if (peek() === ']') { advance(); return arr; }
+            arr.push(parseVal());
+            skipWs(true);
+            if (peek() === ',') { advance(); continue; }
+            if (peek() === ']') { advance(); return arr; }
+            throw new Error('Expected "," or "]" in array at line ' + line + '.');
+          }
+        };
+        const parseInlineTable = () => {
+          advance();
+          const tbl = {};
+          skipWs(true);
+          if (peek() === '}') { advance(); return tbl; }
+          while (true) {
+            skipWs(true);
+            if (pos >= src.length) throw new Error('Unclosed inline table at line ' + line + '.');
+            const kp = parseKeyPath();
+            skipWs(false);
+            if (peek() !== '=') throw new Error('Expected "=" in inline table at line ' + line + '.');
+            advance();
+            setNested(tbl, kp, parseVal());
+            skipWs(true);
+            if (peek() === ',') {
+              advance();
+              skipWs(true);
+              if (peek() === '}') { advance(); return tbl; }
+              continue;
+            }
+            if (peek() === '}') { advance(); return tbl; }
+            throw new Error('Expected "," or "}" in inline table at line ' + line + '.');
+          }
+        };
+        const parseScalar = () => {
+          const sl = line;
+          let tok = '';
+          while (pos < src.length && !/[\\s,\\]}#]/.test(src[pos])) tok += advance();
+          if (!tok) throw new Error('Expected value at line ' + sl + '.');
+          if (tok === 'true') return true;
+          if (tok === 'false') return false;
+          const cl = tok.replace(/_/g, '');
+          if (/^0x[0-9A-Fa-f]+$/.test(cl)) return parseInt(cl.slice(2), 16);
+          if (/^0o[0-7]+$/.test(cl)) return parseInt(cl.slice(2), 8);
+          if (/^0b[01]+$/.test(cl)) return parseInt(cl.slice(2), 2);
+          if (/^[+-]?\\d+$/.test(cl)) return Number(cl);
+          if (/^[+-]?(\\d+\\.\\d*|\\.\\d+|\\d+[eE][+-]?\\d+|\\d+\\.\\d*[eE][+-]?\\d+)$/.test(cl)) return Number(cl);
+          if (tok === 'inf' || tok === '+inf') return Infinity;
+          if (tok === '-inf') return -Infinity;
+          if (tok === 'nan' || tok === '+nan' || tok === '-nan') return NaN;
+          if (/^\\d{4}-\\d{2}-\\d{2}([Tt ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?([Zz]|[+-]\\d{2}:\\d{2})?)?$/.test(tok)) return tok;
+          throw new Error('Invalid TOML value "' + tok + '" at line ' + sl + '.');
+        };
+        const parseVal = () => {
+          skipWs(false);
+          if (src.startsWith('"""', pos)) return parseBasicStr(true);
+          if (src.startsWith("'''", pos)) return parseLiteralStr(true);
+          const ch = peek();
+          if (ch === '"') return parseBasicStr(false);
+          if (ch === "'") return parseLiteralStr(false);
+          if (ch === '[') return parseArray();
+          if (ch === '{') return parseInlineTable();
+          return parseScalar();
+        };
+        const root = {};
+        let cur = root;
+        try {
+          while (pos < src.length) {
+            skipWs(true);
+            if (pos >= src.length) break;
+            if (src.startsWith('[[', pos)) {
+              pos += 2;
+              const kp = parseKeyPath();
+              skipWs(false);
+              if (!src.startsWith(']]', pos)) throw new Error('Expected "]]" at line ' + line + '.');
+              pos += 2;
+              skipEol();
+              let c = root;
+              for (let i = 0; i < kp.length - 1; i++) {
+                const s = kp[i];
+                if (!c[s] || typeof c[s] !== 'object') c[s] = {};
+                if (Array.isArray(c[s])) {
+                  if (!c[s].length) c[s].push({});
+                  c = c[s][c[s].length - 1];
+                } else c = c[s];
+              }
+              const leaf = kp[kp.length - 1];
+              if (!Array.isArray(c[leaf])) c[leaf] = [];
+              const obj = {};
+              c[leaf].push(obj);
+              cur = obj;
+              continue;
+            }
+            if (peek() === '[') {
+              advance();
+              const kp = parseKeyPath();
+              skipWs(false);
+              if (peek() !== ']') throw new Error('Expected "]" at line ' + line + '.');
+              advance();
+              skipEol();
+              let c = root;
+              for (const s of kp) {
+                if (!c[s] || typeof c[s] !== 'object') c[s] = {};
+                else if (Array.isArray(c[s])) { c = c[s][c[s].length - 1]; continue; }
+                c = c[s];
+              }
+              cur = c;
+              continue;
+            }
+            const kp = parseKeyPath();
+            skipWs(false);
+            if (peek() !== '=') throw new Error('Expected "=" after key "' + kp.join('.') + '" at line ' + line + '.');
+            advance();
+            const val = parseVal();
+            skipEol();
+            setNested(cur, kp, val);
+          }
+          return { ok: true, data: root };
+        } catch (err) {
+          return { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) };
+        }
+      };
+
+      const deepMergeBridgeConfig = (base, override) => {
+        const out = Object.assign({}, base);
+        for (const [k, v] of Object.entries(override || {})) {
+          if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+            out[k] = deepMergeBridgeConfig(out[k], v);
+          } else {
+            out[k] = v;
+          }
+        }
+        return out;
+      };
+
+      const parseAgentDefBridge = (d, fallbackName, meta) => {
+        const name = typeof d.name === 'string' && d.name.trim() ? d.name.trim() : fallbackName;
+        const description = typeof d.description === 'string' ? d.description.trim() : undefined;
+        const instructions = typeof d.developer_instructions === 'string'
+          ? d.developer_instructions.trim()
+          : (typeof d.instructions === 'string' ? d.instructions.trim() : undefined);
+        if (meta.requireAllFields !== false) {
+          const missing = [];
+          if (!d.name || typeof d.name !== 'string' || !d.name.trim()) missing.push('name');
+          if (!description) missing.push('description');
+          if (!instructions) missing.push('developer_instructions');
+          if (missing.length) {
+            return {
+              name,
+              description,
+              scope: meta.scope,
+              source: meta.source,
+              configFile: meta.configFile,
+              path: meta.filePath,
+              valid: false,
+              error: 'Missing required field(s): ' + missing.join(', ') + '.',
+            };
+          }
+        }
+        return {
+          name,
+          description,
+          model: typeof d.model === 'string' ? d.model.trim() : undefined,
+          reasoningEffort: typeof d.reasoning_effort === 'string'
+            ? d.reasoning_effort.trim()
+            : (typeof d.model_reasoning_effort === 'string' ? d.model_reasoning_effort.trim() : undefined),
+          instructions: instructions ? redactBridgeSecrets(instructions) : undefined,
+          scope: meta.scope,
+          source: meta.source,
+          configFile: meta.configFile,
+          path: meta.filePath,
+          valid: true,
+        };
+      };
+
+      const scanCodexDiscoveryBridge = (workspaceRoot, runtimeConfig) => {
         const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
         const customAgents = [];
-        const scanAgents = (dir, scope) => {
+        const diagnostics = [];
+        const configSources = [];
+        const plugins = [];
+        const seenManifests = new Set();
+        let mergedConfig = {};
+
+        const scanAgents = (dir, scope, trustedParent) => {
           if (!dir || !fs.existsSync(dir)) return;
-          const realDir = canonicalizeBridgePathSafe(dir);
+          const dirCheck = verifyBridgePathWithinTrustedParent(dir, trustedParent);
+          if (!dirCheck.ok) {
+            diagnostics.push('Skipped ' + scope + ' agents directory: ' + dirCheck.reason);
+            customAgents.push({
+              name: path.basename(dir),
+              scope,
+              source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+              path: dir,
+              valid: false,
+              error: 'Blocked ' + scope + ' agents directory symlink escaping its trusted root.',
+            });
+            return;
+          }
           let entries = [];
-          try { entries = fs.readdirSync(realDir, { withFileTypes: true }); } catch { return; }
+          try { entries = fs.readdirSync(dirCheck.canonicalPath, { withFileTypes: true }); } catch { return; }
           for (const ent of entries) {
             if (!ent.name.endsWith('.toml')) continue;
-            const full = path.join(realDir, ent.name);
-            if (!isInsideBridgeDir(full, realDir)) {
-              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: 'Blocked symlink escaping agents directory.' });
+            const full = path.join(dirCheck.canonicalPath, ent.name);
+            const fileCheck = verifyBridgePathWithinTrustedParent(full, trustedParent);
+            if (!fileCheck.ok) {
+              customAgents.push({
+                name: ent.name.replace(/\\.toml$/i, ''),
+                scope,
+                source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+                path: full,
+                valid: false,
+                error: 'Blocked agent definition escaping its trusted directory via symlink.',
+              });
               continue;
             }
             let raw = '';
-            try { raw = fs.readFileSync(full, 'utf8'); } catch (err) {
-              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: redactBridgeSecrets(err.message) });
+            try { raw = fs.readFileSync(fileCheck.canonicalPath, 'utf8'); } catch (err) {
+              customAgents.push({
+                name: ent.name.replace(/\\.toml$/i, ''),
+                scope,
+                source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+                path: full,
+                valid: false,
+                error: redactBridgeSecrets(err.message),
+              });
               continue;
             }
             const parsed = parseSimpleTomlBridge(raw);
             if (!parsed.ok) {
-              customAgents.push({ name: ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: parsed.error });
+              customAgents.push({
+                name: ent.name.replace(/\\.toml$/i, ''),
+                scope,
+                source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+                path: fileCheck.canonicalPath,
+                valid: false,
+                error: parsed.error,
+              });
               continue;
             }
-            const d = parsed.data;
-            const name = typeof d.name === 'string' ? d.name.trim() : '';
-            const description = typeof d.description === 'string' ? d.description.trim() : '';
-            const instructions = typeof d.developer_instructions === 'string' ? d.developer_instructions.trim() : (typeof d.instructions === 'string' ? d.instructions.trim() : '');
-            const missing = [];
-            if (!name) missing.push('name');
-            if (!description) missing.push('description');
-            if (!instructions) missing.push('developer_instructions');
-            if (missing.length) {
-              customAgents.push({ name: name || ent.name.replace(/\\.toml$/i, ''), scope, path: full, valid: false, error: 'Missing required field(s): ' + missing.join(', ') });
-              continue;
-            }
-            customAgents.push({
-              name,
-              description,
-              model: typeof d.model === 'string' ? d.model.trim() : undefined,
-              reasoningEffort: typeof d.reasoning_effort === 'string' ? d.reasoning_effort.trim() : undefined,
-              instructions: redactBridgeSecrets(instructions),
+            customAgents.push(parseAgentDefBridge(parsed.data, ent.name.replace(/\\.toml$/i, ''), {
               scope,
-              path: full,
-              valid: true,
-            });
+              source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+              filePath: fileCheck.canonicalPath,
+              requireAllFields: true,
+            }));
           }
         };
-        scanAgents(path.join(codexHome, 'agents'), 'user');
-        if (workspaceRoot) scanAgents(path.join(workspaceRoot, '.codex', 'agents'), 'project');
 
-        const plugins = [];
-        const seenManifests = new Set();
-        const inspectPlugin = (dir, scope, realRoot) => {
-          if (!isInsideBridgeDir(dir, realRoot)) return;
-          const portable = path.join(dir, 'plugin.json');
-          const codexSub = path.join(dir, '.codex-plugin', 'plugin.json');
-          const manifestPath = fs.existsSync(portable) ? portable : (fs.existsSync(codexSub) ? codexSub : '');
-          if (!manifestPath) return;
-          const key = normalizePathKeyCrossPlatform(manifestPath);
-          if (seenManifests.has(key)) return;
-          seenManifests.add(key);
-          const dirReal = canonicalizeBridgePathSafe(dir);
-          if (!isInsideBridgeDir(manifestPath, dirReal)) {
-            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest escapes plugin directory via symlink.'] });
+        const discoverRoleAgentsBridge = (cfgData, cfgPath, scope, trustedParent) => {
+          const agentsSec = cfgData && cfgData.agents;
+          if (!agentsSec || typeof agentsSec !== 'object' || Array.isArray(agentsSec)) return;
+          const reserved = new Set(['enabled', 'max_concurrent_threads_per_session', 'max_threads', 'max_depth', 'default_subagent_model', 'default_model']);
+          const cfgDir = path.dirname(cfgPath);
+          for (const [roleName, rawRole] of Object.entries(agentsSec)) {
+            if (reserved.has(roleName) || !rawRole || typeof rawRole !== 'object' || Array.isArray(rawRole)) continue;
+            const src = scope === 'user' ? 'user_config_role' : 'project_config_role';
+            const cfgFileRef = typeof rawRole.config_file === 'string' ? rawRole.config_file.trim() : undefined;
+            if (cfgFileRef) {
+              const cand = path.isAbsolute(cfgFileRef) ? path.resolve(cfgFileRef) : path.resolve(cfgDir, cfgFileRef);
+              const check = verifyBridgePathWithinTrustedParent(cand, trustedParent);
+              if (!check.ok) {
+                customAgents.push({
+                  name: roleName,
+                  description: typeof rawRole.description === 'string' ? rawRole.description : undefined,
+                  scope,
+                  source: src,
+                  configFile: cfgFileRef,
+                  path: cfgPath,
+                  valid: false,
+                  error: 'Blocked agents.' + roleName + '.config_file escaping its trusted root.',
+                });
+                continue;
+              }
+              if (!fs.existsSync(check.canonicalPath)) {
+                customAgents.push({
+                  name: roleName,
+                  description: typeof rawRole.description === 'string' ? rawRole.description : undefined,
+                  scope,
+                  source: src,
+                  configFile: cfgFileRef,
+                  path: cfgPath,
+                  valid: false,
+                  error: 'Referenced config_file "' + cfgFileRef + '" does not exist.',
+                });
+                continue;
+              }
+              try {
+                const parsedRef = parseSimpleTomlBridge(fs.readFileSync(check.canonicalPath, 'utf8'));
+                if (!parsedRef.ok) {
+                  customAgents.push({ name: roleName, scope, source: src, configFile: cfgFileRef, path: check.canonicalPath, valid: false, error: parsedRef.error });
+                  continue;
+                }
+                customAgents.push(parseAgentDefBridge(Object.assign({}, rawRole, parsedRef.data), roleName, {
+                  scope, source: src, filePath: check.canonicalPath, configFile: cfgFileRef, requireAllFields: false,
+                }));
+              } catch (err) {
+                customAgents.push({ name: roleName, scope, source: src, configFile: cfgFileRef, path: cfgPath, valid: false, error: redactBridgeSecrets(err.message) });
+              }
+            } else {
+              customAgents.push(parseAgentDefBridge(rawRole, roleName, {
+                scope, source: src, filePath: cfgPath, requireAllFields: false,
+              }));
+            }
+          }
+        };
+
+        const inspectPlugin = (dir, scope, trustedParent) => {
+          const dirCheck = verifyBridgePathWithinTrustedParent(dir, trustedParent);
+          if (!dirCheck.ok) {
+            plugins.push({ name: path.basename(dir), path: dir, manifestPath: dir, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin directory escapes its trusted root via symlink.'] });
             return;
           }
+          const dirReal = dirCheck.canonicalPath;
+          const portable = path.join(dirReal, 'plugin.json');
+          const codexSub = path.join(dirReal, '.codex-plugin', 'plugin.json');
+          const manifestPath = fs.existsSync(portable) ? portable : (fs.existsSync(codexSub) ? codexSub : '');
+          if (!manifestPath) return;
+          const manifestCheck = verifyBridgePathWithinTrustedParent(manifestPath, dirReal);
+          if (!manifestCheck.ok || !isInsideBridgeDir(manifestCheck.canonicalPath, trustedParent)) {
+            plugins.push({ name: path.basename(dirReal), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest escapes plugin directory via symlink.'] });
+            return;
+          }
+          const key = normalizePathKeyCrossPlatform(manifestCheck.canonicalPath);
+          if (seenManifests.has(key)) return;
+          seenManifests.add(key);
           let m;
-          try { m = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (err) {
-            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Malformed plugin manifest JSON: ' + redactBridgeSecrets(err.message)] });
+          try { m = JSON.parse(fs.readFileSync(manifestCheck.canonicalPath, 'utf8')); } catch (err) {
+            plugins.push({ name: path.basename(dirReal), path: dirReal, manifestPath: manifestCheck.canonicalPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Malformed plugin manifest JSON: ' + redactBridgeSecrets(err.message)] });
             return;
           }
           const errors = [];
           if (!m || typeof m !== 'object' || Array.isArray(m)) {
-            plugins.push({ name: path.basename(dir), path: dirReal, manifestPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest must be an object.'] });
+            plugins.push({ name: path.basename(dirReal), path: dirReal, manifestPath: manifestCheck.canonicalPath, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin manifest must be an object.'] });
             return;
           }
-          const name = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : path.basename(dir);
+          const name = typeof m.name === 'string' && m.name.trim() ? m.name.trim() : path.basename(dirReal);
           if (typeof m.name !== 'string' || !m.name.trim()) errors.push('Missing required "name" field.');
           const checkPtr = (rel, label) => {
             if (typeof rel !== 'string' || !rel.trim()) return null;
@@ -4427,23 +4759,44 @@ const server = http.createServer(async (req, res) => {
               return null;
             }
             const resolved = path.resolve(dirReal, rel);
-            if (!isInsideBridgeDir(resolved, dirReal)) {
+            const pCheck = verifyBridgePathWithinTrustedParent(resolved, dirReal);
+            if (!pCheck.ok || !isInsideBridgeDir(pCheck.canonicalPath, trustedParent)) {
               errors.push(label + ' path "' + rel + '" escapes plugin root.');
               return null;
             }
-            return canonicalizeBridgePathSafe(resolved);
+            return pCheck.canonicalPath;
           };
           const bundledSkills = [];
           const skillsDir = m.skills !== undefined ? checkPtr(m.skills, 'skills') : path.join(dirReal, 'skills');
-          if (skillsDir && fs.existsSync(skillsDir) && isInsideBridgeDir(skillsDir, dirReal)) {
-            try {
-              for (const e of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-                if (e.isDirectory()) {
-                  const skMd = path.join(skillsDir, e.name, 'SKILL.md');
-                  if (fs.existsSync(skMd) && isInsideBridgeDir(skMd, dirReal)) bundledSkills.push({ name: e.name, path: skMd });
+          if (skillsDir && fs.existsSync(skillsDir)) {
+            const sdCheck = verifyBridgePathWithinTrustedParent(skillsDir, dirReal);
+            if (!sdCheck.ok || !isInsideBridgeDir(sdCheck.canonicalPath, trustedParent)) {
+              errors.push('Plugin skills directory escapes plugin root via symlink.');
+            } else {
+              try {
+                for (const e of fs.readdirSync(sdCheck.canonicalPath, { withFileTypes: true })) {
+                  const ep = path.join(sdCheck.canonicalPath, e.name);
+                  const ec = verifyBridgePathWithinTrustedParent(ep, dirReal);
+                  if (!ec.ok || !isInsideBridgeDir(ec.canonicalPath, trustedParent)) {
+                    errors.push('Bundled skill "' + e.name + '" escapes plugin root via symlink.');
+                    continue;
+                  }
+                  let isDir = false;
+                  try { isDir = fs.statSync(ec.canonicalPath).isDirectory(); } catch { continue; }
+                  if (isDir) {
+                    const skMd = path.join(ec.canonicalPath, 'SKILL.md');
+                    if (fs.existsSync(skMd)) {
+                      const mdc = verifyBridgePathWithinTrustedParent(skMd, dirReal);
+                      if (mdc.ok && isInsideBridgeDir(mdc.canonicalPath, trustedParent)) {
+                        bundledSkills.push({ name: e.name, path: mdc.canonicalPath });
+                      } else {
+                        errors.push('Bundled skill "' + e.name + '/SKILL.md" escapes plugin root via symlink.');
+                      }
+                    }
+                  }
                 }
-              }
-            } catch {}
+              } catch {}
+            }
           }
           const bundledMcpServers = [];
           const mcpFiles = [];
@@ -4454,9 +4807,14 @@ const server = http.createServer(async (req, res) => {
             mcpFiles.push(path.join(dirReal, '.mcp.json'), path.join(dirReal, 'mcp.json'));
           }
           for (const mf of mcpFiles) {
-            if (!fs.existsSync(mf) || !isInsideBridgeDir(mf, dirReal)) continue;
+            if (!fs.existsSync(mf)) continue;
+            const mfc = verifyBridgePathWithinTrustedParent(mf, dirReal);
+            if (!mfc.ok || !isInsideBridgeDir(mfc.canonicalPath, trustedParent)) {
+              errors.push('Plugin MCP config "' + path.basename(mf) + '" escapes plugin root via symlink.');
+              continue;
+            }
             try {
-              const mp = JSON.parse(fs.readFileSync(mf, 'utf8'));
+              const mp = JSON.parse(fs.readFileSync(mfc.canonicalPath, 'utf8'));
               const srvs = mp && mp.mcpServers && typeof mp.mcpServers === 'object' ? mp.mcpServers : {};
               for (const sn of Object.keys(srvs)) {
                 if (sn && !bundledMcpServers.some((x) => x.name === sn)) bundledMcpServers.push({ name: sn });
@@ -4471,7 +4829,7 @@ const server = http.createServer(async (req, res) => {
             version: typeof m.version === 'string' ? m.version : undefined,
             description: typeof m.description === 'string' ? redactBridgeSecrets(m.description) : undefined,
             path: dirReal,
-            manifestPath,
+            manifestPath: manifestCheck.canonicalPath,
             scope,
             runtimeConfirmed: false,
             bundledSkills,
@@ -4480,57 +4838,108 @@ const server = http.createServer(async (req, res) => {
             errors,
           });
         };
-        const scanPluginsRoot = (rootDir, scope) => {
+
+        const scanPluginsRoot = (rootDir, scope, trustedParent) => {
           if (!rootDir || !fs.existsSync(rootDir)) return;
-          const realRoot = canonicalizeBridgePathSafe(rootDir);
-          inspectPlugin(realRoot, scope, realRoot);
+          const rc = verifyBridgePathWithinTrustedParent(rootDir, trustedParent);
+          if (!rc.ok) {
+            diagnostics.push('Skipped ' + scope + ' plugins directory: ' + rc.reason);
+            plugins.push({ name: path.basename(rootDir), path: rootDir, manifestPath: rootDir, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Blocked ' + scope + ' plugins directory symlink escaping its trusted root.'] });
+            return;
+          }
+          const realRoot = rc.canonicalPath;
+          inspectPlugin(realRoot, scope, trustedParent);
           try {
             for (const ent of fs.readdirSync(realRoot, { withFileTypes: true })) {
-              if (ent.isDirectory()) inspectPlugin(path.join(realRoot, ent.name), scope, realRoot);
+              if (ent.isDirectory() || ent.isSymbolicLink()) {
+                const sub = path.join(realRoot, ent.name);
+                const sc = verifyBridgePathWithinTrustedParent(sub, trustedParent);
+                if (!sc.ok) {
+                  plugins.push({ name: ent.name, path: sub, manifestPath: sub, scope, runtimeConfirmed: false, bundledSkills: [], bundledMcpServers: [], valid: false, errors: ['Plugin subdirectory escapes its trusted root via symlink.'] });
+                  continue;
+                }
+                try {
+                  if (fs.statSync(sc.canonicalPath).isDirectory()) inspectPlugin(sc.canonicalPath, scope, trustedParent);
+                } catch {}
+              }
             }
           } catch {}
         };
-        scanPluginsRoot(path.join(codexHome, 'plugins'), 'user');
-        if (workspaceRoot) {
-          scanPluginsRoot(workspaceRoot, 'project');
-          scanPluginsRoot(path.join(workspaceRoot, '.codex', 'plugins'), 'project');
+
+        // 1. User layer (lower precedence)
+        if (fs.existsSync(codexHome)) {
+          scanAgents(path.join(codexHome, 'agents'), 'user', codexHome);
+          scanPluginsRoot(path.join(codexHome, 'plugins'), 'user', codexHome);
+          const uCfg = path.join(codexHome, 'config.toml');
+          if (fs.existsSync(uCfg)) {
+            const uc = verifyBridgePathWithinTrustedParent(uCfg, codexHome);
+            if (!uc.ok) diagnostics.push('Blocked user config.toml: ' + uc.reason);
+            else {
+              try {
+                const parsed = parseSimpleTomlBridge(fs.readFileSync(uc.canonicalPath, 'utf8'));
+                if (parsed.ok) {
+                  mergedConfig = deepMergeBridgeConfig(mergedConfig, parsed.data);
+                  configSources.push(uc.canonicalPath);
+                  discoverRoleAgentsBridge(parsed.data, uc.canonicalPath, 'user', codexHome);
+                } else diagnostics.push('User config.toml parse error: ' + parsed.error);
+              } catch { diagnostics.push('User config.toml could not be read.'); }
+            }
+          }
         }
 
-        let tomlText = '';
-        let configSource;
-        for (const cand of [workspaceRoot ? path.join(workspaceRoot, '.codex', 'config.toml') : '', path.join(codexHome, 'config.toml')]) {
-          if (cand && fs.existsSync(cand)) {
-            try {
-              tomlText = fs.readFileSync(cand, 'utf8');
-              configSource = cand;
-              break;
-            } catch {}
+        // 2. Project layer (higher precedence than user config)
+        if (workspaceRoot) {
+          scanAgents(path.join(workspaceRoot, '.codex', 'agents'), 'project', workspaceRoot);
+          scanPluginsRoot(workspaceRoot, 'project', workspaceRoot);
+          scanPluginsRoot(path.join(workspaceRoot, '.codex', 'plugins'), 'project', workspaceRoot);
+          const pCfg = path.join(workspaceRoot, '.codex', 'config.toml');
+          if (fs.existsSync(pCfg)) {
+            const pc = verifyBridgePathWithinTrustedParent(pCfg, workspaceRoot);
+            if (!pc.ok) diagnostics.push('Blocked project .codex/config.toml: ' + pc.reason);
+            else {
+              try {
+                const parsed = parseSimpleTomlBridge(fs.readFileSync(pc.canonicalPath, 'utf8'));
+                if (parsed.ok) {
+                  mergedConfig = deepMergeBridgeConfig(mergedConfig, parsed.data);
+                  configSources.push(pc.canonicalPath);
+                  discoverRoleAgentsBridge(parsed.data, pc.canonicalPath, 'project', workspaceRoot);
+                } else diagnostics.push('Project .codex/config.toml parse error: ' + parsed.error);
+              } catch { diagnostics.push('Project .codex/config.toml could not be read.'); }
+            }
           }
         }
+
+        // 3. Effective runtime config/read layer (highest precedence)
+        if (runtimeConfig && typeof runtimeConfig === 'object') {
+          const rtObj = runtimeConfig.config && typeof runtimeConfig.config === 'object' ? runtimeConfig.config : runtimeConfig;
+          mergedConfig = deepMergeBridgeConfig(mergedConfig, rtObj);
+          configSources.push('runtime:config/read');
+        }
+
         let wsMode = 'unknown';
+        let rm = mergedConfig.web_search !== undefined ? mergedConfig.web_search : mergedConfig.webSearch;
+        if (rm === undefined && mergedConfig.tools && typeof mergedConfig.tools === 'object') {
+          if (mergedConfig.tools.web_search === true) rm = 'cached';
+          if (mergedConfig.tools.web_search === false) rm = 'disabled';
+        }
+        const rs = String(rm === undefined ? '' : rm).toLowerCase().trim();
+        if (rs === 'live') wsMode = 'live';
+        else if (rs === 'cached' || rs === 'indexed') wsMode = 'cached';
+        else if (rs === 'disabled' || rm === false) wsMode = 'disabled';
+
         let agentsConfig = {};
-        if (tomlText) {
-          const parsedCfg = parseSimpleTomlBridge(tomlText);
-          if (parsedCfg.ok) {
-            let rm = parsedCfg.data.web_search;
-            if (rm === undefined && parsedCfg.data.tools && typeof parsedCfg.data.tools === 'object') {
-              if (parsedCfg.data.tools.web_search === true) rm = 'cached';
-              if (parsedCfg.data.tools.web_search === false) rm = 'disabled';
-            }
-            const rs = String(rm === undefined ? '' : rm).toLowerCase().trim();
-            if (rs === 'live') wsMode = 'live';
-            else if (rs === 'cached' || rs === 'indexed') wsMode = 'cached';
-            else if (rs === 'disabled' || rm === false) wsMode = 'disabled';
-            if (parsedCfg.data.agents && typeof parsedCfg.data.agents === 'object') {
-              const a = parsedCfg.data.agents;
-              agentsConfig = {
-                enabled: typeof a.enabled === 'boolean' ? a.enabled : undefined,
-                maxConcurrentThreads: typeof a.max_concurrent_threads_per_session === 'number' ? a.max_concurrent_threads_per_session : undefined,
-                defaultSubagentModel: typeof a.default_subagent_model === 'string' ? a.default_subagent_model : undefined,
-                source: configSource,
-              };
-            }
-          }
+        if (mergedConfig.agents && typeof mergedConfig.agents === 'object' && !Array.isArray(mergedConfig.agents)) {
+          const a = mergedConfig.agents;
+          agentsConfig = {
+            enabled: typeof a.enabled === 'boolean' ? a.enabled : undefined,
+            maxConcurrentThreads: typeof a.max_concurrent_threads_per_session === 'number'
+              ? a.max_concurrent_threads_per_session
+              : (typeof a.max_threads === 'number' ? a.max_threads : undefined),
+            defaultSubagentModel: typeof a.default_subagent_model === 'string'
+              ? a.default_subagent_model
+              : (typeof a.default_model === 'string' ? a.default_model : undefined),
+            source: configSources[configSources.length - 1],
+          };
         }
         const wsNote =
           wsMode === 'live'
@@ -4544,7 +4953,9 @@ const server = http.createServer(async (req, res) => {
           customAgents,
           agentsConfig,
           plugins,
-          webSearchConfig: { mode: wsMode, source: configSource, note: wsNote },
+          webSearchConfig: { mode: wsMode, source: configSources[configSources.length - 1], note: wsNote },
+          diagnostics,
+          configSources,
           scannedAt: Date.now(),
         };
       };
@@ -4634,6 +5045,8 @@ const server = http.createServer(async (req, res) => {
         codexState.pending.clear();
         codexState.approvals.clear();
         codexState.threadWorkspaces.clear();
+        codexState.threadModels.clear();
+        codexState.modelsCache = [];
         codexState.activeTurnId = '';
         codexState.state = 'disconnected';
         if (ch) {
@@ -4927,7 +5340,16 @@ const server = http.createServer(async (req, res) => {
                       command: redactBridgeSecrets(String(it.command || '')),
                       cwd: it.cwd,
                       output: redactBridgeSecrets(String(it.aggregatedOutput || '')),
-                      status: msg.method === 'item/started' ? 'running' : (it.status === 'failed' ? 'failed' : it.status === 'declined' ? 'declined' : 'completed'),
+                      status: (() => {
+                        if (msg.method === 'item/started') return 'running';
+                        const rs = String(it.status || '').toLowerCase();
+                        if (rs === 'failed' || rs === 'error') return 'failed';
+                        if (rs === 'declined' || rs === 'rejected') return 'declined';
+                        if (rs === 'interrupted' || rs === 'cancelled' || rs === 'canceled') return 'interrupted';
+                        if (rs === 'inprogress' || rs === 'in_progress' || rs === 'running') return 'running';
+                        if (!rs || rs === 'completed' || rs === 'succeeded' || rs === 'success') return 'completed';
+                        return 'unknown';
+                      })(),
                       exitCode: typeof it.exitCode === 'number' ? it.exitCode : undefined,
                     },
                   });
@@ -4974,6 +5396,8 @@ const server = http.createServer(async (req, res) => {
             codexState.initialized = false;
             codexState.approvals.clear();
             codexState.threadWorkspaces.clear();
+            codexState.threadModels.clear();
+            codexState.modelsCache = [];
             codexState.activeTurnId = '';
             codexState.state = code && code !== 0 ? 'error' : 'disconnected';
             broadcastCodex({ type: 'exit', exitCode: code });
@@ -5144,6 +5568,10 @@ const server = http.createServer(async (req, res) => {
               }
             }
             codexState.threadWorkspaces.set(threadId, verifiedRoot);
+            const tModel = typeof threadObj.model === 'string' && threadObj.model.trim()
+              ? threadObj.model.trim()
+              : (typeof params.model === 'string' && params.model.trim() ? params.model.trim() : '');
+            if (tModel) codexState.threadModels.set(threadId, tModel);
             codexState.savedThreadIds.add(threadId);
             codexState.activeThreadId = threadId;
             codexState.cwd = verifiedRoot;
@@ -5193,9 +5621,25 @@ const server = http.createServer(async (req, res) => {
               return;
             }
             codexState.threadWorkspaces.set(resumedId, verifiedCwd);
+            if (typeof threadObj.model === 'string' && threadObj.model.trim()) {
+              codexState.threadModels.set(resumedId, threadObj.model.trim());
+            }
             codexState.savedThreadIds.add(resumedId);
             codexState.activeThreadId = resumedId;
             codexState.cwd = verifiedCwd;
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
+          }
+          return;
+        }
+
+        if (method === 'model/list') {
+          try {
+            const result = await sendCodexRpc('model/list', {});
+            if (result && Array.isArray(result.data)) {
+              codexState.modelsCache = result.data.filter((m) => m && typeof m === 'object');
+            }
             sendJson(res, 200, { ok: true, result });
           } catch (err) {
             sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });
@@ -5209,22 +5653,65 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 400, { ok: false, error: 'threadId is required.' });
             return;
           }
+          // Workstream A: require a previously verified thread-to-workspace mapping.
+          const storedRoot = codexState.threadWorkspaces.get(requestedThreadId);
+          if (!storedRoot) {
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Unknown or unverified thread. Start or resume this thread within an approved workspace first.',
+            });
+            return;
+          }
+          let trustedRoot;
+          try {
+            trustedRoot = findApprovedRoot(storedRoot);
+          } catch (err) {
+            codexState.threadWorkspaces.delete(requestedThreadId);
+            codexState.threadModels.delete(requestedThreadId);
+            sendJson(res, 403, {
+              ok: false,
+              error: 'Thread workspace is no longer approved: ' + redactBridgeSecrets(err.message),
+            });
+            return;
+          }
           try {
             const result = await sendCodexRpc('thread/read', {
               threadId: requestedThreadId,
               includeTurns: params.includeTurns !== false,
             });
             const threadObj = (result && result.thread) || {};
-            if (typeof threadObj.cwd === 'string' && threadObj.cwd.trim()) {
-              try {
-                const verifiedCwd = findApprovedRoot(threadObj.cwd);
-                threadObj.cwd = verifiedCwd;
-                codexState.threadWorkspaces.set(requestedThreadId, verifiedCwd);
-              } catch (err) {
-                codexState.threadWorkspaces.delete(requestedThreadId);
-                sendJson(res, 403, { ok: false, error: 'Thread workspace rejected: ' + redactBridgeSecrets(err.message) });
-                return;
-              }
+            const rawReturnedCwd = typeof threadObj.cwd === 'string' ? threadObj.cwd.trim() : '';
+            if (!rawReturnedCwd) {
+              codexState.threadWorkspaces.delete(requestedThreadId);
+              codexState.threadModels.delete(requestedThreadId);
+              sendJson(res, 403, {
+                ok: false,
+                error: 'Thread history rejected because Codex did not return a verifiable workspace directory.',
+              });
+              return;
+            }
+            let verifiedCwd;
+            try {
+              verifiedCwd = findApprovedRoot(rawReturnedCwd);
+            } catch (err) {
+              codexState.threadWorkspaces.delete(requestedThreadId);
+              codexState.threadModels.delete(requestedThreadId);
+              sendJson(res, 403, { ok: false, error: 'Thread workspace rejected: ' + redactBridgeSecrets(err.message) });
+              return;
+            }
+            if (normalizePathKeyCrossPlatform(verifiedCwd) !== normalizePathKeyCrossPlatform(trustedRoot)) {
+              codexState.threadWorkspaces.delete(requestedThreadId);
+              codexState.threadModels.delete(requestedThreadId);
+              sendJson(res, 403, {
+                ok: false,
+                error: 'Returned thread workspace does not match the previously verified workspace mapping.',
+              });
+              return;
+            }
+            threadObj.cwd = verifiedCwd;
+            codexState.threadWorkspaces.set(requestedThreadId, verifiedCwd);
+            if (typeof threadObj.model === 'string' && threadObj.model.trim()) {
+              codexState.threadModels.set(requestedThreadId, threadObj.model.trim());
             }
             sendJson(res, 200, { ok: true, result });
           } catch (err) {
@@ -5275,6 +5762,7 @@ const server = http.createServer(async (req, res) => {
             trustedRoot = findApprovedRoot(storedRoot);
           } catch (err) {
             codexState.threadWorkspaces.delete(threadId);
+            codexState.threadModels.delete(threadId);
             sendJson(res, 403, {
               ok: false,
               error: 'Thread workspace is no longer approved: ' + redactBridgeSecrets(err.message),
@@ -5400,12 +5888,55 @@ const server = http.createServer(async (req, res) => {
             return;
           }
 
+          // Workstream B: fail-closed server-side image modality check against real model/list cache.
+          // Never trust any browser-supplied inputModalities or activeModel object.
+          const hasImageInput = inputCheck.input.some((it) => it && it.type === 'image');
+          const requestedModel = typeof params.model === 'string' ? params.model.trim() : '';
+          if (hasImageInput) {
+            const effectiveModelId = requestedModel || codexState.threadModels.get(threadId) || '';
+            const findCachedModel = (mid) => {
+              if (mid) return codexState.modelsCache.find((m) => m.model === mid || m.id === mid) || null;
+              return codexState.modelsCache.find((m) => m.isDefault) || (codexState.modelsCache.length === 1 ? codexState.modelsCache[0] : null);
+            };
+            let matchedModel = findCachedModel(effectiveModelId);
+            if (!codexState.modelsCache.length || (effectiveModelId && !matchedModel)) {
+              try {
+                const ml = await sendCodexRpc('model/list', {});
+                if (ml && Array.isArray(ml.data)) {
+                  codexState.modelsCache = ml.data.filter((m) => m && typeof m === 'object');
+                }
+              } catch {}
+              matchedModel = findCachedModel(effectiveModelId);
+            }
+            if (!matchedModel) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Cannot accept image attachments because the selected model capabilities could not be verified from model/list.',
+              });
+              return;
+            }
+            const mods = Array.isArray(matchedModel.inputModalities)
+              ? matchedModel.inputModalities.map((v) => String(v).toLowerCase())
+              : [];
+            if (!mods.includes('image')) {
+              sendJson(res, 400, {
+                ok: false,
+                error: 'Selected model "' + (matchedModel.displayName || matchedModel.model || matchedModel.id) + '" does not explicitly support image inputs.',
+              });
+              return;
+            }
+          }
+
+          if (requestedModel) {
+            codexState.threadModels.set(threadId, requestedModel);
+          }
+
           const forwardParams = {
             threadId,
             input: inputCheck.input,
             sandboxPolicy: reconstructedSandboxPolicy,
             approvalPolicy: ap,
-            ...(typeof params.model === 'string' && params.model.trim() ? { model: params.model.trim() } : {}),
+            ...(requestedModel ? { model: requestedModel } : {}),
             ...(typeof params.effort === 'string' && params.effort.trim() ? { effort: params.effort.trim() } : {}),
           };
           try {
@@ -5433,6 +5964,7 @@ const server = http.createServer(async (req, res) => {
             findApprovedRoot(storedReviewRoot);
           } catch (err) {
             codexState.threadWorkspaces.delete(threadId);
+            codexState.threadModels.delete(threadId);
             sendJson(res, 403, {
               ok: false,
               error: 'Thread workspace is no longer approved for review: ' + redactBridgeSecrets(err.message),
@@ -5521,7 +6053,13 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         try {
-          const discovery = scanCodexDiscoveryBridge(verifiedCwd);
+          let runtimeCfg = null;
+          if (isCodexRunning() && codexState.initialized) {
+            try {
+              runtimeCfg = await sendCodexRpc('config/read', { includeLayers: false });
+            } catch {}
+          }
+          const discovery = scanCodexDiscoveryBridge(verifiedCwd, runtimeCfg);
           sendJson(res, 200, { ok: true, cwd: verifiedCwd, discovery });
         } catch (err) {
           sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err instanceof Error ? err.message : String(err)) });

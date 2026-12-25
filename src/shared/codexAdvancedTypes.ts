@@ -45,6 +45,8 @@ export interface CodexCustomAgentDef {
   reasoningEffort?: string;
   instructions?: string;
   scope: 'user' | 'project';
+  source?: 'user_agents_dir' | 'project_agents_dir' | 'user_config_role' | 'project_config_role';
+  configFile?: string;
   path: string;
   valid: boolean;
   error?: string;
@@ -112,6 +114,8 @@ export interface CodexDiscoveryResult {
   agentsConfig: CodexAgentsConfigSummary;
   plugins: CodexPluginInfo[];
   webSearchConfig: CodexWebSearchConfig;
+  diagnostics?: string[];
+  configSources?: string[];
   scannedAt: number;
 }
 
@@ -120,14 +124,14 @@ export interface CodexRestoredItem {
   role: 'user' | 'assistant' | 'system' | 'tool';
   kind: 'message' | 'reasoning' | 'command' | 'file_change' | 'web_search' | 'subagent' | 'review' | 'error' | 'notice';
   text: string;
-  status?: 'completed' | 'failed' | 'interrupted';
-  timestamp: number;
+  status?: 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown';
+  timestamp?: number;
   command?: {
     id: string;
     command: string;
     cwd?: string;
     output: string;
-    status: 'running' | 'completed' | 'failed' | 'declined' | 'pending_approval';
+    status: 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'pending_approval' | 'unknown';
     exitCode?: number;
   };
   changes?: Array<{ path: string; kind?: string; diff?: string }>;
@@ -141,6 +145,8 @@ export interface CodexConversationSnapshot {
   cwd?: string;
   createdAt?: number;
   updatedAt?: number;
+  nextCursor?: string;
+  hasMore?: boolean;
   interruptedTurnIds: string[];
   items: CodexRestoredItem[];
 }

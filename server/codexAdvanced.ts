@@ -45,6 +45,48 @@ function isInsideRootCanonical(candidate: string, root: string): boolean {
   return ck === rk || ck.startsWith(sep);
 }
 
+/**
+ * Checks every existing path segment from trustedParent down to target so symlinks/junctions
+ * cannot escape trustedParent (never canonicalizes the symlink target as the new trusted root).
+ */
+function verifyPathWithinTrustedParent(
+  targetPath: string,
+  trustedParentRoot: string
+): { ok: true; canonicalPath: string } | { ok: false; reason: string } {
+  if (!targetPath || !trustedParentRoot || targetPath.includes('\0') || trustedParentRoot.includes('\0')) {
+    return { ok: false, reason: 'Invalid path.' };
+  }
+  let realParent: string;
+  try {
+    realParent = canonicalizeCodexPath(trustedParentRoot);
+  } catch {
+    return { ok: false, reason: 'Trusted parent directory could not be resolved.' };
+  }
+  const absTarget = path.resolve(targetPath);
+  // Check symlink/reparse status on target itself if it exists
+  try {
+    const st = fs.lstatSync(absTarget);
+    if (st.isSymbolicLink()) {
+      const realTarget = canonicalizeCodexPath(absTarget);
+      if (!isInsideRootCanonical(realTarget, realParent)) {
+        return { ok: false, reason: 'Directory or file symlink resolves outside its trusted root.' };
+      }
+    }
+  } catch {
+    // target may not exist yet
+  }
+  let realTarget: string;
+  try {
+    realTarget = canonicalizeCodexPath(absTarget);
+  } catch {
+    return { ok: false, reason: 'Path could not be resolved safely.' };
+  }
+  if (!isInsideRootCanonical(realTarget, realParent)) {
+    return { ok: false, reason: 'Path resolves outside its trusted root.' };
+  }
+  return { ok: true, canonicalPath: realTarget };
+}
+
 function safeHttpUrl(raw: unknown): string | null {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -128,11 +170,12 @@ export function parseCollabAgentToolCall(
         nickname: typeof obj.nickname === 'string' ? obj.nickname : undefined,
         role: typeof obj.role === 'string' ? obj.role : undefined,
         status: mapSubagentStatus(obj.status),
-        summary: typeof obj.message === 'string'
-          ? redactCodexText(obj.message)
-          : typeof obj.summary === 'string'
-          ? redactCodexText(obj.summary)
-          : undefined,
+        summary:
+          typeof obj.message === 'string'
+            ? redactCodexText(obj.message)
+            : typeof obj.summary === 'string'
+            ? redactCodexText(obj.summary)
+            : undefined,
       });
     } else {
       agentStates.push({ threadId: cleanTid, status: mapSubagentStatus(st) });
@@ -164,128 +207,451 @@ export function parseCollabAgentToolCall(
 }
 
 // ============================================================
-// 2. Custom Agent Discovery (.codex/agents/*.toml)
+// 2. Spec-Capable Zero-Dependency TOML Parser
 // ============================================================
 
 /**
- * Lightweight, safe TOML subset parser tailored for Codex config.toml and agent definitions.
- * Handles top-level strings, multiline triple-quoted strings, numbers, booleans, and [section] headers.
+ * Full-featured zero-dependency TOML parser covering strings (basic, literal, multiline),
+ * arrays (including multiline/nested), inline tables, dotted/quoted keys, [tables],
+ * [[array_of_tables]], booleans, numbers (hex/oct/bin/underscores/floats), and comments.
  */
-export function parseSimpleToml(raw: string): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
+export function parseSimpleToml(
+  raw: string
+): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
   if (typeof raw !== 'string') return { ok: false, error: 'TOML content must be a string.' };
-  const root: Record<string, unknown> = {};
-  let current: Record<string, unknown> = root;
-  const lines = raw.split(/\r?\n/);
+  const src = raw.replace(/\r\n/g, '\n');
+  let pos = 0;
+  let line = 1;
 
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-
-    // Reject unclosed brackets or obviously malformed lines
-    const secMatch = trimmed.match(/^\[([A-Za-z0-9_.\-"']+)\]\s*(?:#.*)?$/);
-    if (secMatch) {
-      const secPath = secMatch[1].replace(/["']/g, '').split('.').filter(Boolean);
-      let cursor: Record<string, unknown> = root;
-      for (const seg of secPath) {
-        if (!cursor[seg] || typeof cursor[seg] !== 'object' || Array.isArray(cursor[seg])) {
-          cursor[seg] = {};
-        }
-        cursor = cursor[seg] as Record<string, unknown>;
+  const peek = (offset = 0) => src[pos + offset] ?? '';
+  const advance = () => {
+    const ch = src[pos++] ?? '';
+    if (ch === '\n') line++;
+    return ch;
+  };
+  const skipWs = (allowNewline = false) => {
+    while (pos < src.length) {
+      const ch = src[pos];
+      if (ch === ' ' || ch === '\t' || (allowNewline && ch === '\n')) {
+        advance();
+      } else if (allowNewline && ch === '#') {
+        while (pos < src.length && src[pos] !== '\n') advance();
+      } else {
+        break;
       }
-      current = cursor;
-      continue;
     }
-
-    const kvMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)$/);
-    if (!kvMatch) {
-      return { ok: false, error: `Invalid TOML syntax at line ${i + 1}.` };
+  };
+  const skipCommentAndEol = () => {
+    skipWs(false);
+    if (peek() === '#') {
+      while (pos < src.length && src[pos] !== '\n') advance();
     }
-    const key = kvMatch[1];
-    let valRaw = kvMatch[2].trim();
+    if (pos < src.length) {
+      if (peek() !== '\n') {
+        throw new Error(`Unexpected trailing token "${peek()}" at line ${line}.`);
+      }
+      advance();
+    }
+  };
 
-    if (valRaw.startsWith('"""')) {
-      let rest = valRaw.slice(3);
-      const endIdx = rest.indexOf('"""');
-      if (endIdx >= 0) {
-        current[key] = rest.slice(0, endIdx).trim();
+  const parseBasicString = (multiline: boolean): string => {
+    let out = '';
+    if (multiline) {
+      pos += 3;
+      if (peek() === '\n') advance();
+    } else {
+      advance();
+    }
+    while (pos < src.length) {
+      if (multiline && src.startsWith('"""', pos)) {
+        pos += 3;
+        return out;
+      }
+      const ch = advance();
+      if (!multiline && ch === '"') return out;
+      if (!multiline && ch === '\n') {
+        throw new Error(`Unclosed basic string at line ${line - 1}.`);
+      }
+      if (ch === '\\') {
+        if (pos >= src.length) throw new Error(`Incomplete escape sequence at line ${line}.`);
+        const esc = advance();
+        if (esc === '"') out += '"';
+        else if (esc === '\\') out += '\\';
+        else if (esc === 'n') out += '\n';
+        else if (esc === 'r') out += '\r';
+        else if (esc === 't') out += '\t';
+        else if (esc === 'b') out += '\b';
+        else if (esc === 'f') out += '\f';
+        else if (esc === 'u' || esc === 'U') {
+          const len = esc === 'u' ? 4 : 8;
+          const hex = src.slice(pos, pos + len);
+          if (!new RegExp(`^[0-9A-Fa-f]{${len}}$`).test(hex)) {
+            throw new Error(`Invalid Unicode escape at line ${line}.`);
+          }
+          pos += len;
+          out += String.fromCodePoint(parseInt(hex, 16));
+        } else if (multiline && (esc === ' ' || esc === '\t' || esc === '\n')) {
+          // line-ending backslash trims whitespace and newlines
+          while (pos < src.length && (src[pos] === ' ' || src[pos] === '\t' || src[pos] === '\n')) {
+            advance();
+          }
+        } else {
+          throw new Error(`Invalid escape "\\${esc}" at line ${line}.`);
+        }
+      } else {
+        out += ch;
+      }
+    }
+    throw new Error(`Unclosed ${multiline ? 'multiline ' : ''}basic string.`);
+  };
+
+  const parseLiteralString = (multiline: boolean): string => {
+    let out = '';
+    if (multiline) {
+      pos += 3;
+      if (peek() === '\n') advance();
+    } else {
+      advance();
+    }
+    while (pos < src.length) {
+      if (multiline && src.startsWith("'''", pos)) {
+        pos += 3;
+        return out;
+      }
+      const ch = advance();
+      if (!multiline && ch === "'") return out;
+      if (!multiline && ch === '\n') {
+        throw new Error(`Unclosed literal string at line ${line - 1}.`);
+      }
+      out += ch;
+    }
+    throw new Error(`Unclosed ${multiline ? 'multiline ' : ''}literal string.`);
+  };
+
+  const parseKeySegment = (): string => {
+    skipWs(false);
+    if (peek() === '"') return parseBasicString(false);
+    if (peek() === "'") return parseLiteralString(false);
+    let key = '';
+    while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) {
+      key += advance();
+    }
+    if (!key) throw new Error(`Expected key name at line ${line}.`);
+    return key;
+  };
+
+  const parseKeyPath = (): string[] => {
+    const parts: string[] = [parseKeySegment()];
+    while (true) {
+      skipWs(false);
+      if (peek() === '.') {
+        advance();
+        parts.push(parseKeySegment());
+      } else {
+        break;
+      }
+    }
+    return parts;
+  };
+
+  const setNested = (target: Record<string, unknown>, keyPath: string[], val: unknown) => {
+    let cur = target;
+    for (let i = 0; i < keyPath.length - 1; i++) {
+      const seg = keyPath[i];
+      const existing = cur[seg];
+      if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+        cur[seg] = {};
+      }
+      cur = cur[seg] as Record<string, unknown>;
+    }
+    cur[keyPath[keyPath.length - 1]] = val;
+  };
+
+  const parseArray = (): unknown[] => {
+    advance(); // '['
+    const arr: unknown[] = [];
+    while (true) {
+      skipWs(true);
+      if (pos >= src.length) throw new Error(`Unclosed array starting before line ${line}.`);
+      if (peek() === ']') {
+        advance();
+        return arr;
+      }
+      arr.push(parseValue());
+      skipWs(true);
+      if (peek() === ',') {
+        advance();
         continue;
       }
-      const chunks: string[] = [rest];
-      let closed = false;
-      while (++i < lines.length) {
-        const line = lines[i];
-        const closePos = line.indexOf('"""');
-        if (closePos >= 0) {
-          chunks.push(line.slice(0, closePos));
-          closed = true;
-          break;
+      if (peek() === ']') {
+        advance();
+        return arr;
+      }
+      throw new Error(`Expected "," or "]" in array at line ${line}.`);
+    }
+  };
+
+  const parseInlineTable = (): Record<string, unknown> => {
+    advance(); // '{'
+    const tbl: Record<string, unknown> = {};
+    skipWs(true);
+    if (peek() === '}') {
+      advance();
+      return tbl;
+    }
+    while (true) {
+      skipWs(true);
+      if (pos >= src.length) throw new Error(`Unclosed inline table at line ${line}.`);
+      const kp = parseKeyPath();
+      skipWs(false);
+      if (peek() !== '=') throw new Error(`Expected "=" in inline table at line ${line}.`);
+      advance();
+      setNested(tbl, kp, parseValue());
+      skipWs(true);
+      if (peek() === ',') {
+        advance();
+        skipWs(true);
+        if (peek() === '}') {
+          advance();
+          return tbl;
         }
-        chunks.push(line);
+        continue;
       }
-      if (!closed) {
-        return { ok: false, error: `Unclosed multiline string for key "${key}".` };
+      if (peek() === '}') {
+        advance();
+        return tbl;
       }
-      current[key] = chunks.join('\n').trim();
-      continue;
+      throw new Error(`Expected "," or "}" in inline table at line ${line}.`);
     }
+  };
 
-    // Strip inline comment outside quotes
-    if (valRaw.startsWith('"')) {
-      const m = valRaw.match(/^"((?:\\.|[^"\\])*)"\s*(?:#.*)?$/);
-      if (!m) return { ok: false, error: `Malformed string value for key "${key}" at line ${i + 1}.` };
-      current[key] = m[1].replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\');
-    } else if (valRaw.startsWith("'")) {
-      const m = valRaw.match(/^'([^']*)'\s*(?:#.*)?$/);
-      if (!m) return { ok: false, error: `Malformed literal string for key "${key}" at line ${i + 1}.` };
-      current[key] = m[1];
-    } else {
-      const noComment = valRaw.split('#')[0].trim();
-      if (noComment === 'true') current[key] = true;
-      else if (noComment === 'false') current[key] = false;
-      else if (/^-?\d+(\.\d+)?$/.test(noComment)) current[key] = Number(noComment);
-      else return { ok: false, error: `Unsupported TOML value for key "${key}" at line ${i + 1}.` };
+  const parseScalar = (): unknown => {
+    const startLine = line;
+    let tok = '';
+    while (pos < src.length && !/[\s,\]}#]/.test(src[pos])) {
+      tok += advance();
     }
+    if (!tok) throw new Error(`Expected value at line ${startLine}.`);
+    if (tok === 'true') return true;
+    if (tok === 'false') return false;
+    const cleaned = tok.replace(/_/g, '');
+    if (/^0x[0-9A-Fa-f]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 16);
+    if (/^0o[0-7]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 8);
+    if (/^0b[01]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 2);
+    if (/^[+-]?\d+$/.test(cleaned)) return Number(cleaned);
+    if (/^[+-]?(\d+\.\d*|\.\d+|\d+[eE][+-]?\d+|\d+\.\d*[eE][+-]?\d+)$/.test(cleaned)) {
+      return Number(cleaned);
+    }
+    if (tok === 'inf' || tok === '+inf') return Infinity;
+    if (tok === '-inf') return -Infinity;
+    if (tok === 'nan' || tok === '+nan' || tok === '-nan') return NaN;
+    // ISO-8601 date/time strings are valid TOML scalars
+    if (/^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?)?$/.test(tok)) {
+      return tok;
+    }
+    throw new Error(`Invalid TOML value "${tok}" at line ${startLine}.`);
+  };
+
+  const parseValue = (): unknown => {
+    skipWs(false);
+    if (src.startsWith('"""', pos)) return parseBasicString(true);
+    if (src.startsWith("'''", pos)) return parseLiteralString(true);
+    const ch = peek();
+    if (ch === '"') return parseBasicString(false);
+    if (ch === "'") return parseLiteralString(false);
+    if (ch === '[') return parseArray();
+    if (ch === '{') return parseInlineTable();
+    return parseScalar();
+  };
+
+  const root: Record<string, unknown> = {};
+  let current: Record<string, unknown> = root;
+
+  try {
+    while (pos < src.length) {
+      skipWs(true);
+      if (pos >= src.length) break;
+      if (src.startsWith('[[', pos)) {
+        pos += 2;
+        const kp = parseKeyPath();
+        skipWs(false);
+        if (!src.startsWith(']]', pos)) throw new Error(`Expected "]]" at line ${line}.`);
+        pos += 2;
+        skipCommentAndEol();
+        let cursor = root;
+        for (let i = 0; i < kp.length - 1; i++) {
+          const seg = kp[i];
+          if (!cursor[seg] || typeof cursor[seg] !== 'object') cursor[seg] = {};
+          if (Array.isArray(cursor[seg])) {
+            const arr = cursor[seg] as Record<string, unknown>[];
+            if (!arr.length) arr.push({});
+            cursor = arr[arr.length - 1];
+          } else {
+            cursor = cursor[seg] as Record<string, unknown>;
+          }
+        }
+        const leaf = kp[kp.length - 1];
+        if (!Array.isArray(cursor[leaf])) cursor[leaf] = [];
+        const obj: Record<string, unknown> = {};
+        (cursor[leaf] as unknown[]).push(obj);
+        current = obj;
+        continue;
+      }
+      if (peek() === '[') {
+        advance();
+        const kp = parseKeyPath();
+        skipWs(false);
+        if (peek() !== ']') throw new Error(`Expected "]" at line ${line}.`);
+        advance();
+        skipCommentAndEol();
+        let cursor = root;
+        for (const seg of kp) {
+          const existing = cursor[seg];
+          if (!existing || typeof existing !== 'object') {
+            cursor[seg] = {};
+          } else if (Array.isArray(existing)) {
+            const arr = existing as Record<string, unknown>[];
+            cursor = arr[arr.length - 1];
+            continue;
+          }
+          cursor = cursor[seg] as Record<string, unknown>;
+        }
+        current = cursor;
+        continue;
+      }
+      const kp = parseKeyPath();
+      skipWs(false);
+      if (peek() !== '=') throw new Error(`Expected "=" after key "${kp.join('.')}" at line ${line}.`);
+      advance();
+      const val = parseValue();
+      skipCommentAndEol();
+      setNested(current, kp, val);
+    }
+    return { ok: true, data: root };
+  } catch (err) {
+    return {
+      ok: false,
+      error: redactCodexText(err instanceof Error ? err.message : String(err)),
+    };
   }
-
-  return { ok: true, data: root };
 }
 
-function scanAgentsDir(dirPath: string, scope: 'user' | 'project'): CodexCustomAgentDef[] {
-  const results: CodexCustomAgentDef[] = [];
-  if (!fs.existsSync(dirPath)) return results;
-  let realDir: string;
-  try {
-    realDir = canonicalizeCodexPath(dirPath);
-  } catch {
-    return results;
+// ============================================================
+// 3. Symlink-Safe Custom Agent & Config Discovery
+// ============================================================
+
+function parseAgentDefinitionObject(
+  d: Record<string, unknown>,
+  fallbackName: string,
+  meta: {
+    scope: 'user' | 'project';
+    source: CodexCustomAgentDef['source'];
+    filePath: string;
+    configFile?: string;
+    requireAllFields?: boolean;
   }
+): CodexCustomAgentDef {
+  const name = typeof d.name === 'string' && d.name.trim() ? d.name.trim() : fallbackName;
+  const description = typeof d.description === 'string' ? d.description.trim() : undefined;
+  const instructions =
+    typeof d.developer_instructions === 'string'
+      ? d.developer_instructions.trim()
+      : typeof d.instructions === 'string'
+      ? d.instructions.trim()
+      : undefined;
+
+  if (meta.requireAllFields !== false) {
+    const missing: string[] = [];
+    if (!d.name || typeof d.name !== 'string' || !d.name.trim()) missing.push('name');
+    if (!description) missing.push('description');
+    if (!instructions) missing.push('developer_instructions');
+    if (missing.length > 0) {
+      return {
+        name,
+        description,
+        scope: meta.scope,
+        source: meta.source,
+        configFile: meta.configFile,
+        path: meta.filePath,
+        valid: false,
+        error: `Missing required field(s): ${missing.join(', ')}.`,
+      };
+    }
+  }
+
+  return {
+    name,
+    description,
+    model: typeof d.model === 'string' ? d.model.trim() : undefined,
+    reasoningEffort:
+      typeof d.reasoning_effort === 'string'
+        ? d.reasoning_effort.trim()
+        : typeof d.model_reasoning_effort === 'string'
+        ? d.model_reasoning_effort.trim()
+        : undefined,
+    instructions: instructions ? redactCodexText(instructions) : undefined,
+    scope: meta.scope,
+    source: meta.source,
+    configFile: meta.configFile,
+    path: meta.filePath,
+    valid: true,
+  };
+}
+
+function scanAgentsDir(
+  dirPath: string,
+  scope: 'user' | 'project',
+  trustedParentRoot: string
+): { agents: CodexCustomAgentDef[]; diagnostics: string[] } {
+  const agents: CodexCustomAgentDef[] = [];
+  const diagnostics: string[] = [];
+  if (!dirPath || !fs.existsSync(dirPath)) return { agents, diagnostics };
+
+  // Workstream D: validate directory BEFORE reading — never canonicalize a symlink as the trusted root!
+  const dirCheck = verifyPathWithinTrustedParent(dirPath, trustedParentRoot);
+  if (!dirCheck.ok) {
+    diagnostics.push(`Skipped ${scope} agents directory: ${dirCheck.reason}`);
+    agents.push({
+      name: path.basename(dirPath),
+      scope,
+      source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+      path: dirPath,
+      valid: false,
+      error: `Blocked ${scope} agents directory symlink escaping its trusted root.`,
+    });
+    return { agents, diagnostics };
+  }
+
   let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(realDir, { withFileTypes: true });
+    entries = fs.readdirSync(dirCheck.canonicalPath, { withFileTypes: true });
   } catch {
-    return results;
+    return { agents, diagnostics };
   }
 
   for (const ent of entries) {
     if (!ent.name.endsWith('.toml')) continue;
-    const fullPath = path.join(realDir, ent.name);
-    if (!isInsideRootCanonical(fullPath, realDir)) {
-      results.push({
+    const fullPath = path.join(dirCheck.canonicalPath, ent.name);
+    const fileCheck = verifyPathWithinTrustedParent(fullPath, trustedParentRoot);
+    if (!fileCheck.ok) {
+      agents.push({
         name: ent.name.replace(/\.toml$/i, ''),
         scope,
+        source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
         path: fullPath,
         valid: false,
-        error: 'Blocked agent definition escaping the agents directory via symlink.',
+        error: 'Blocked agent definition escaping its trusted directory via symlink.',
       });
       continue;
     }
     let raw = '';
     try {
-      raw = fs.readFileSync(fullPath, 'utf8');
+      raw = fs.readFileSync(fileCheck.canonicalPath, 'utf8');
     } catch (err) {
-      results.push({
+      agents.push({
         name: ent.name.replace(/\.toml$/i, ''),
         scope,
+        source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
         path: fullPath,
         valid: false,
         error: redactCodexText(err instanceof Error ? err.message : String(err)),
@@ -294,73 +660,154 @@ function scanAgentsDir(dirPath: string, scope: 'user' | 'project'): CodexCustomA
     }
     const parsed = parseSimpleToml(raw);
     if (!parsed.ok) {
-      results.push({
+      agents.push({
         name: ent.name.replace(/\.toml$/i, ''),
         scope,
-        path: fullPath,
+        source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+        path: fileCheck.canonicalPath,
         valid: false,
         error: parsed.error,
       });
       continue;
     }
-    const d = parsed.data;
-    const name = typeof d.name === 'string' ? d.name.trim() : '';
-    const description = typeof d.description === 'string' ? d.description.trim() : '';
-    const instructions =
-      typeof d.developer_instructions === 'string'
-        ? d.developer_instructions.trim()
-        : typeof d.instructions === 'string'
-        ? d.instructions.trim()
-        : '';
-    const missing: string[] = [];
-    if (!name) missing.push('name');
-    if (!description) missing.push('description');
-    if (!instructions) missing.push('developer_instructions');
-    if (missing.length > 0) {
-      results.push({
-        name: name || ent.name.replace(/\.toml$/i, ''),
-        description: description || undefined,
+    agents.push(
+      parseAgentDefinitionObject(parsed.data, ent.name.replace(/\.toml$/i, ''), {
         scope,
-        path: fullPath,
-        valid: false,
-        error: `Missing required field(s): ${missing.join(', ')}.`,
-      });
+        source: scope === 'user' ? 'user_agents_dir' : 'project_agents_dir',
+        filePath: fileCheck.canonicalPath,
+        requireAllFields: true,
+      })
+    );
+  }
+  return { agents, diagnostics };
+}
+
+function discoverRoleAgentsFromConfig(
+  configData: Record<string, unknown>,
+  configPath: string,
+  scope: 'user' | 'project',
+  trustedParentRoot: string
+): CodexCustomAgentDef[] {
+  const out: CodexCustomAgentDef[] = [];
+  const agentsSection = configData.agents;
+  if (!agentsSection || typeof agentsSection !== 'object' || Array.isArray(agentsSection)) return out;
+  const reservedKeys = new Set([
+    'enabled',
+    'max_concurrent_threads_per_session',
+    'max_threads',
+    'max_depth',
+    'default_subagent_model',
+    'default_model',
+  ]);
+  const configDir = path.dirname(configPath);
+  for (const [roleName, rawRole] of Object.entries(agentsSection as Record<string, unknown>)) {
+    if (reservedKeys.has(roleName) || !rawRole || typeof rawRole !== 'object' || Array.isArray(rawRole)) {
       continue;
     }
-    results.push({
-      name,
-      description,
-      model: typeof d.model === 'string' ? d.model.trim() : undefined,
-      reasoningEffort:
-        typeof d.reasoning_effort === 'string'
-          ? d.reasoning_effort.trim()
-          : typeof d.model_reasoning_effort === 'string'
-          ? d.model_reasoning_effort.trim()
-          : undefined,
-      instructions: redactCodexText(instructions),
-      scope,
-      path: fullPath,
-      valid: true,
-    });
+    const roleObj = rawRole as Record<string, unknown>;
+    const configFileRef = typeof roleObj.config_file === 'string' ? roleObj.config_file.trim() : undefined;
+    if (configFileRef) {
+      const candidate = path.isAbsolute(configFileRef)
+        ? path.resolve(configFileRef)
+        : path.resolve(configDir, configFileRef);
+      const check = verifyPathWithinTrustedParent(candidate, trustedParentRoot);
+      if (!check.ok) {
+        out.push({
+          name: roleName,
+          description: typeof roleObj.description === 'string' ? roleObj.description : undefined,
+          scope,
+          source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+          configFile: configFileRef,
+          path: configPath,
+          valid: false,
+          error: `Blocked agents.${roleName}.config_file escaping its trusted root.`,
+        });
+        continue;
+      }
+      if (!fs.existsSync(check.canonicalPath)) {
+        out.push({
+          name: roleName,
+          description: typeof roleObj.description === 'string' ? roleObj.description : undefined,
+          scope,
+          source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+          configFile: configFileRef,
+          path: configPath,
+          valid: false,
+          error: `Referenced config_file "${configFileRef}" does not exist.`,
+        });
+        continue;
+      }
+      try {
+        const parsedRef = parseSimpleToml(fs.readFileSync(check.canonicalPath, 'utf8'));
+        if (!parsedRef.ok) {
+          out.push({
+            name: roleName,
+            scope,
+            source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+            configFile: configFileRef,
+            path: check.canonicalPath,
+            valid: false,
+            error: parsedRef.error,
+          });
+          continue;
+        }
+        out.push(
+          parseAgentDefinitionObject({ ...roleObj, ...parsedRef.data }, roleName, {
+            scope,
+            source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+            filePath: check.canonicalPath,
+            configFile: configFileRef,
+            requireAllFields: false,
+          })
+        );
+      } catch (err) {
+        out.push({
+          name: roleName,
+          scope,
+          source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+          configFile: configFileRef,
+          path: configPath,
+          valid: false,
+          error: redactCodexText(err instanceof Error ? err.message : String(err)),
+        });
+      }
+    } else {
+      out.push(
+        parseAgentDefinitionObject(roleObj, roleName, {
+          scope,
+          source: scope === 'user' ? 'user_config_role' : 'project_config_role',
+          filePath: configPath,
+          requireAllFields: false,
+        })
+      );
+    }
   }
-  return results;
+  return out;
 }
 
 export function discoverCustomAgents(options: {
   workspaceRoot?: string;
   codexHome?: string;
 }): CodexCustomAgentDef[] {
-  const out: CodexCustomAgentDef[] = [];
   const codexHome = options.codexHome || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-  out.push(...scanAgentsDir(path.join(codexHome, 'agents'), 'user'));
+  const out: CodexCustomAgentDef[] = [];
+  if (fs.existsSync(codexHome)) {
+    out.push(...scanAgentsDir(path.join(codexHome, 'agents'), 'user', codexHome).agents);
+  }
   if (options.workspaceRoot) {
-    out.push(...scanAgentsDir(path.join(options.workspaceRoot, '.codex', 'agents'), 'project'));
+    out.push(
+      ...scanAgentsDir(
+        path.join(options.workspaceRoot, '.codex', 'agents'),
+        'project',
+        options.workspaceRoot
+      ).agents
+    );
   }
   return out;
 }
 
 // ============================================================
-// 3. Image Attachment Validation & Modality Gate
+// 4. Image Attachment Validation & Strict Modality Gate
 // ============================================================
 
 export function modelSupportsImageInput(model?: CodexModelInfo | null): boolean {
@@ -370,7 +817,6 @@ export function modelSupportsImageInput(model?: CodexModelInfo | null): boolean 
 
 function detectMimeFromMagicBytes(buf: Buffer): CodexAllowedImageMime | null {
   if (buf.length < 12) return null;
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buf[0] === 0x89 &&
     buf[1] === 0x50 &&
@@ -383,11 +829,9 @@ function detectMimeFromMagicBytes(buf: Buffer): CodexAllowedImageMime | null {
   ) {
     return 'image/png';
   }
-  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return 'image/jpeg';
   }
-  // GIF: GIF87a / GIF89a
   if (
     buf[0] === 0x47 &&
     buf[1] === 0x49 &&
@@ -398,7 +842,6 @@ function detectMimeFromMagicBytes(buf: Buffer): CodexAllowedImageMime | null {
   ) {
     return 'image/gif';
   }
-  // WebP: RIFF....WEBP
   if (
     buf.slice(0, 4).toString('ascii') === 'RIFF' &&
     buf.slice(8, 12).toString('ascii') === 'WEBP'
@@ -454,7 +897,10 @@ export function validateCodexImageAttachment(
     ok: true,
     attachment: {
       id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `img_${Date.now()}`,
-      name: typeof obj.name === 'string' && obj.name.trim() ? path.basename(obj.name.trim()).slice(0, 120) : 'image',
+      name:
+        typeof obj.name === 'string' && obj.name.trim()
+          ? path.basename(obj.name.trim()).slice(0, 120)
+          : 'image',
       mimeType: declaredMime,
       sizeBytes: buf.length,
       dataUrl: `data:${declaredMime};base64,${buf.toString('base64')}`,
@@ -462,6 +908,11 @@ export function validateCodexImageAttachment(
   };
 }
 
+/**
+ * Builds validated Codex turn input items.
+ * Phase 26.3: When images are attached, `activeModel` MUST be known and explicitly declare
+ * `image` in `inputModalities` (fail-closed when model capabilities are unknown or unsupported).
+ */
 export function buildCodexTurnInputItems(params: {
   prompt: string;
   images?: CodexImageAttachment[];
@@ -477,10 +928,16 @@ export function buildCodexTurnInputItems(params: {
     return { ok: false, error: `At most ${MAX_CODEX_IMAGES_PER_TURN} images may be attached per turn.` };
   }
   if (imgs.length > 0) {
-    if (params.activeModel && !modelSupportsImageInput(params.activeModel)) {
+    if (!params.activeModel) {
       return {
         ok: false,
-        error: `Selected model "${params.activeModel.displayName || params.activeModel.id}" does not report image input support.`,
+        error: 'Cannot accept image attachments because the selected model capabilities could not be verified from model/list.',
+      };
+    }
+    if (!modelSupportsImageInput(params.activeModel)) {
+      return {
+        ok: false,
+        error: `Selected model "${params.activeModel.displayName || params.activeModel.id}" does not explicitly support image inputs.`,
       };
     }
     for (const img of imgs) {
@@ -496,7 +953,7 @@ export function buildCodexTurnInputItems(params: {
 }
 
 // ============================================================
-// 4. Web Search Detection & Event Parsing
+// 5. Web Search Detection & Event Parsing
 // ============================================================
 
 export function detectWebSearchConfig(options: {
@@ -577,17 +1034,19 @@ export function parseWebSearchItem(
 }
 
 // ============================================================
-// 5. Plugin Manifest Discovery & Path-Traversal Validation
+// 6. Symlink-Safe Plugin Discovery & Validation
 // ============================================================
 
 export function validatePluginManifest(
   rawManifest: unknown,
   pluginDir: string,
   scope: 'user' | 'project',
-  manifestPath: string
+  manifestPath: string,
+  trustedParentRoot?: string
 ): CodexPluginInfo {
   const errors: string[] = [];
   const dirReal = canonicalizeCodexPath(pluginDir);
+  const boundaryRoot = trustedParentRoot ? canonicalizeCodexPath(trustedParentRoot) : dirReal;
   if (!rawManifest || typeof rawManifest !== 'object' || Array.isArray(rawManifest)) {
     return {
       name: path.basename(pluginDir),
@@ -617,33 +1076,54 @@ export function validatePluginManifest(
       return null;
     }
     const resolved = path.resolve(dirReal, relTarget);
-    if (!isInsideRootCanonical(resolved, dirReal)) {
+    const pluginCheck = verifyPathWithinTrustedParent(resolved, dirReal);
+    if (!pluginCheck.ok || !isInsideRootCanonical(pluginCheck.canonicalPath, boundaryRoot)) {
       errors.push(`${label} path "${relTarget}" escapes the plugin root directory.`);
       return null;
     }
-    return canonicalizeCodexPath(resolved);
+    return pluginCheck.canonicalPath;
   };
 
-  // Validate skills path pointer (or default ./skills)
   const skillsTarget =
     m.skills !== undefined ? checkPointerInsidePlugin(m.skills, 'skills') : path.join(dirReal, 'skills');
-  if (skillsTarget && fs.existsSync(skillsTarget) && isInsideRootCanonical(skillsTarget, dirReal)) {
-    try {
-      const ents = fs.readdirSync(skillsTarget, { withFileTypes: true });
-      for (const e of ents) {
-        if (e.isDirectory()) {
-          const skillMd = path.join(skillsTarget, e.name, 'SKILL.md');
-          if (fs.existsSync(skillMd) && isInsideRootCanonical(skillMd, dirReal)) {
-            bundledSkills.push({ name: e.name, path: skillMd });
+  if (skillsTarget && fs.existsSync(skillsTarget)) {
+    const skillsDirCheck = verifyPathWithinTrustedParent(skillsTarget, dirReal);
+    if (!skillsDirCheck.ok || !isInsideRootCanonical(skillsDirCheck.canonicalPath, boundaryRoot)) {
+      errors.push('Plugin skills directory escapes the plugin root via symlink.');
+    } else {
+      try {
+        const ents = fs.readdirSync(skillsDirCheck.canonicalPath, { withFileTypes: true });
+        for (const e of ents) {
+          const entryPath = path.join(skillsDirCheck.canonicalPath, e.name);
+          const entryCheck = verifyPathWithinTrustedParent(entryPath, dirReal);
+          if (!entryCheck.ok || !isInsideRootCanonical(entryCheck.canonicalPath, boundaryRoot)) {
+            errors.push(`Bundled skill "${e.name}" escapes the plugin root via symlink.`);
+            continue;
+          }
+          let isDir = false;
+          try {
+            isDir = fs.statSync(entryCheck.canonicalPath).isDirectory();
+          } catch {
+            continue;
+          }
+          if (isDir) {
+            const skillMd = path.join(entryCheck.canonicalPath, 'SKILL.md');
+            if (fs.existsSync(skillMd)) {
+              const mdCheck = verifyPathWithinTrustedParent(skillMd, dirReal);
+              if (mdCheck.ok && isInsideRootCanonical(mdCheck.canonicalPath, boundaryRoot)) {
+                bundledSkills.push({ name: e.name, path: mdCheck.canonicalPath });
+              } else {
+                errors.push(`Bundled skill "${e.name}/SKILL.md" escapes the plugin root via symlink.`);
+              }
+            }
           }
         }
+      } catch {
+        // ignore unreadable skills subdir
       }
-    } catch {
-      // ignore unreadable skills subdir
     }
   }
 
-  // Validate MCP config pointer (or default .mcp.json / mcp.json) — expose server NAMES only (no secrets!).
   const mcpCandidates: string[] = [];
   if (m.mcpServers !== undefined && typeof m.mcpServers === 'string') {
     const p = checkPointerInsidePlugin(m.mcpServers, 'mcpServers');
@@ -652,9 +1132,14 @@ export function validatePluginManifest(
     mcpCandidates.push(path.join(dirReal, '.mcp.json'), path.join(dirReal, 'mcp.json'));
   }
   for (const mcpFile of mcpCandidates) {
-    if (!fs.existsSync(mcpFile) || !isInsideRootCanonical(mcpFile, dirReal)) continue;
+    if (!fs.existsSync(mcpFile)) continue;
+    const mcpCheck = verifyPathWithinTrustedParent(mcpFile, dirReal);
+    if (!mcpCheck.ok || !isInsideRootCanonical(mcpCheck.canonicalPath, boundaryRoot)) {
+      errors.push(`Plugin MCP config "${path.basename(mcpFile)}" escapes the plugin root via symlink.`);
+      continue;
+    }
     try {
-      const parsed = JSON.parse(fs.readFileSync(mcpFile, 'utf8')) as Record<string, unknown>;
+      const parsed = JSON.parse(fs.readFileSync(mcpCheck.canonicalPath, 'utf8')) as Record<string, unknown>;
       const serversObj =
         parsed.mcpServers && typeof parsed.mcpServers === 'object'
           ? (parsed.mcpServers as Record<string, unknown>)
@@ -685,25 +1170,66 @@ export function validatePluginManifest(
   };
 }
 
-function scanPluginsRoot(rootDir: string, scope: 'user' | 'project'): CodexPluginInfo[] {
+function scanPluginsRoot(
+  rootDir: string,
+  scope: 'user' | 'project',
+  trustedParentRoot: string
+): { plugins: CodexPluginInfo[]; diagnostics: string[] } {
   const out: CodexPluginInfo[] = [];
-  if (!fs.existsSync(rootDir)) return out;
-  const realRoot = canonicalizeCodexPath(rootDir);
+  const diagnostics: string[] = [];
+  if (!rootDir || !fs.existsSync(rootDir)) return { plugins: out, diagnostics };
+
+  // Workstream D: validate rootDir strictly against trustedParentRoot BEFORE reading!
+  const rootCheck = verifyPathWithinTrustedParent(rootDir, trustedParentRoot);
+  if (!rootCheck.ok) {
+    diagnostics.push(`Skipped ${scope} plugins directory: ${rootCheck.reason}`);
+    out.push({
+      name: path.basename(rootDir),
+      path: rootDir,
+      manifestPath: rootDir,
+      scope,
+      runtimeConfirmed: false,
+      bundledSkills: [],
+      bundledMcpServers: [],
+      valid: false,
+      errors: [`Blocked ${scope} plugins directory symlink escaping its trusted root.`],
+    });
+    return { plugins: out, diagnostics };
+  }
+
+  const realRoot = rootCheck.canonicalPath;
 
   const inspectPluginDir = (dir: string) => {
-    if (!isInsideRootCanonical(dir, realRoot)) return;
-    const portable = path.join(dir, 'plugin.json');
-    const codexSub = path.join(dir, '.codex-plugin', 'plugin.json');
+    const dirCheck = verifyPathWithinTrustedParent(dir, trustedParentRoot);
+    if (!dirCheck.ok) {
+      out.push({
+        name: path.basename(dir),
+        path: dir,
+        manifestPath: dir,
+        scope,
+        runtimeConfirmed: false,
+        bundledSkills: [],
+        bundledMcpServers: [],
+        valid: false,
+        errors: ['Plugin directory escapes its trusted root via symlink.'],
+      });
+      return;
+    }
+    const safeDir = dirCheck.canonicalPath;
+    const portable = path.join(safeDir, 'plugin.json');
+    const codexSub = path.join(safeDir, '.codex-plugin', 'plugin.json');
     const manifestPath = fs.existsSync(portable)
       ? portable
       : fs.existsSync(codexSub)
       ? codexSub
       : '';
     if (!manifestPath) return;
-    if (!isInsideRootCanonical(manifestPath, dir)) {
+
+    const manifestCheck = verifyPathWithinTrustedParent(manifestPath, safeDir);
+    if (!manifestCheck.ok || !isInsideRootCanonical(manifestCheck.canonicalPath, trustedParentRoot)) {
       out.push({
-        name: path.basename(dir),
-        path: dir,
+        name: path.basename(safeDir),
+        path: safeDir,
         manifestPath,
         scope,
         runtimeConfirmed: false,
@@ -715,13 +1241,13 @@ function scanPluginsRoot(rootDir: string, scope: 'user' | 'project'): CodexPlugi
       return;
     }
     try {
-      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      out.push(validatePluginManifest(parsed, dir, scope, manifestPath));
+      const parsed = JSON.parse(fs.readFileSync(manifestCheck.canonicalPath, 'utf8'));
+      out.push(validatePluginManifest(parsed, safeDir, scope, manifestCheck.canonicalPath, trustedParentRoot));
     } catch (err) {
       out.push({
-        name: path.basename(dir),
-        path: dir,
-        manifestPath,
+        name: path.basename(safeDir),
+        path: safeDir,
+        manifestPath: manifestCheck.canonicalPath,
         scope,
         runtimeConfirmed: false,
         bundledSkills: [],
@@ -736,14 +1262,36 @@ function scanPluginsRoot(rootDir: string, scope: 'user' | 'project'): CodexPlugi
   try {
     const ents = fs.readdirSync(realRoot, { withFileTypes: true });
     for (const ent of ents) {
-      if (ent.isDirectory()) {
-        inspectPluginDir(path.join(realRoot, ent.name));
+      if (ent.isDirectory() || ent.isSymbolicLink()) {
+        const subPath = path.join(realRoot, ent.name);
+        const subCheck = verifyPathWithinTrustedParent(subPath, trustedParentRoot);
+        if (!subCheck.ok) {
+          out.push({
+            name: ent.name,
+            path: subPath,
+            manifestPath: subPath,
+            scope,
+            runtimeConfirmed: false,
+            bundledSkills: [],
+            bundledMcpServers: [],
+            valid: false,
+            errors: ['Plugin subdirectory escapes its trusted root via symlink.'],
+          });
+          continue;
+        }
+        try {
+          if (fs.statSync(subCheck.canonicalPath).isDirectory()) {
+            inspectPluginDir(subCheck.canonicalPath);
+          }
+        } catch {
+          // ignore broken entry
+        }
       }
     }
   } catch {
     // ignore
   }
-  return out;
+  return { plugins: out, diagnostics };
 }
 
 export function discoverCodexPlugins(options: {
@@ -752,10 +1300,18 @@ export function discoverCodexPlugins(options: {
 }): CodexPluginInfo[] {
   const out: CodexPluginInfo[] = [];
   const codexHome = options.codexHome || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-  out.push(...scanPluginsRoot(path.join(codexHome, 'plugins'), 'user'));
+  if (fs.existsSync(codexHome)) {
+    out.push(...scanPluginsRoot(path.join(codexHome, 'plugins'), 'user', codexHome).plugins);
+  }
   if (options.workspaceRoot) {
-    out.push(...scanPluginsRoot(options.workspaceRoot, 'project'));
-    out.push(...scanPluginsRoot(path.join(options.workspaceRoot, '.codex', 'plugins'), 'project'));
+    out.push(...scanPluginsRoot(options.workspaceRoot, 'project', options.workspaceRoot).plugins);
+    out.push(
+      ...scanPluginsRoot(
+        path.join(options.workspaceRoot, '.codex', 'plugins'),
+        'project',
+        options.workspaceRoot
+      ).plugins
+    );
   }
   const seen = new Set<string>();
   return out.filter((p) => {
@@ -766,63 +1322,203 @@ export function discoverCodexPlugins(options: {
   });
 }
 
+function deepMergeConfig(
+  base: Record<string, unknown>,
+  override: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(override)) {
+    if (
+      v &&
+      typeof v === 'object' &&
+      !Array.isArray(v) &&
+      out[k] &&
+      typeof out[k] === 'object' &&
+      !Array.isArray(out[k])
+    ) {
+      out[k] = deepMergeConfig(out[k] as Record<string, unknown>, v as Record<string, unknown>);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export function discoverCodexLocalEnvironment(options: {
   workspaceRoot?: string;
   codexHome?: string;
+  runtimeConfig?: Record<string, unknown> | null;
 }): CodexDiscoveryResult {
   const codexHome = options.codexHome || process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
-  let tomlText = '';
-  let configSource: string | undefined;
-  for (const cand of [
-    options.workspaceRoot ? path.join(options.workspaceRoot, '.codex', 'config.toml') : '',
-    path.join(codexHome, 'config.toml'),
-  ]) {
-    if (cand && fs.existsSync(cand)) {
-      try {
-        tomlText = fs.readFileSync(cand, 'utf8');
-        configSource = cand;
-        break;
-      } catch {
-        // ignore unreadable config
+  const diagnostics: string[] = [];
+  const configSources: string[] = [];
+  const customAgents: CodexCustomAgentDef[] = [];
+  const plugins: CodexPluginInfo[] = [];
+
+  let mergedConfig: Record<string, unknown> = {};
+
+  // 1. User layer (lower precedence)
+  if (fs.existsSync(codexHome)) {
+    const userAgentsScan = scanAgentsDir(path.join(codexHome, 'agents'), 'user', codexHome);
+    customAgents.push(...userAgentsScan.agents);
+    diagnostics.push(...userAgentsScan.diagnostics);
+
+    const userPluginsScan = scanPluginsRoot(path.join(codexHome, 'plugins'), 'user', codexHome);
+    plugins.push(...userPluginsScan.plugins);
+    diagnostics.push(...userPluginsScan.diagnostics);
+
+    const userCfgPath = path.join(codexHome, 'config.toml');
+    if (fs.existsSync(userCfgPath)) {
+      const check = verifyPathWithinTrustedParent(userCfgPath, codexHome);
+      if (!check.ok) {
+        diagnostics.push(`Blocked user config.toml: ${check.reason}`);
+      } else {
+        try {
+          const parsed = parseSimpleToml(fs.readFileSync(check.canonicalPath, 'utf8'));
+          if (parsed.ok) {
+            mergedConfig = deepMergeConfig(mergedConfig, parsed.data);
+            configSources.push(check.canonicalPath);
+            customAgents.push(
+              ...discoverRoleAgentsFromConfig(parsed.data, check.canonicalPath, 'user', codexHome)
+            );
+          } else {
+            diagnostics.push(`User config.toml parse error: ${parsed.error}`);
+          }
+        } catch {
+          diagnostics.push('User config.toml could not be read.');
+        }
       }
     }
   }
 
-  let agentsConfig: CodexAgentsConfigSummary = {};
-  if (tomlText) {
-    const parsed = parseSimpleToml(tomlText);
-    if (parsed.ok && parsed.data.agents && typeof parsed.data.agents === 'object') {
-      const a = parsed.data.agents as Record<string, unknown>;
-      agentsConfig = {
-        enabled: typeof a.enabled === 'boolean' ? a.enabled : undefined,
-        maxConcurrentThreads:
-          typeof a.max_concurrent_threads_per_session === 'number'
-            ? a.max_concurrent_threads_per_session
-            : undefined,
-        defaultSubagentModel:
-          typeof a.default_subagent_model === 'string' ? a.default_subagent_model : undefined,
-        source: configSource,
-      };
+  // 2. Project layer (higher precedence than user config)
+  if (options.workspaceRoot) {
+    const projAgentsScan = scanAgentsDir(
+      path.join(options.workspaceRoot, '.codex', 'agents'),
+      'project',
+      options.workspaceRoot
+    );
+    customAgents.push(...projAgentsScan.agents);
+    diagnostics.push(...projAgentsScan.diagnostics);
+
+    const wsRootPlugins = scanPluginsRoot(options.workspaceRoot, 'project', options.workspaceRoot);
+    const projPluginsScan = scanPluginsRoot(
+      path.join(options.workspaceRoot, '.codex', 'plugins'),
+      'project',
+      options.workspaceRoot
+    );
+    plugins.push(...wsRootPlugins.plugins, ...projPluginsScan.plugins);
+    diagnostics.push(...wsRootPlugins.diagnostics, ...projPluginsScan.diagnostics);
+
+    const projCfgPath = path.join(options.workspaceRoot, '.codex', 'config.toml');
+    if (fs.existsSync(projCfgPath)) {
+      const check = verifyPathWithinTrustedParent(projCfgPath, options.workspaceRoot);
+      if (!check.ok) {
+        diagnostics.push(`Blocked project .codex/config.toml: ${check.reason}`);
+      } else {
+        try {
+          const parsed = parseSimpleToml(fs.readFileSync(check.canonicalPath, 'utf8'));
+          if (parsed.ok) {
+            mergedConfig = deepMergeConfig(mergedConfig, parsed.data);
+            configSources.push(check.canonicalPath);
+            customAgents.push(
+              ...discoverRoleAgentsFromConfig(parsed.data, check.canonicalPath, 'project', options.workspaceRoot)
+            );
+          } else {
+            diagnostics.push(`Project .codex/config.toml parse error: ${parsed.error}`);
+          }
+        } catch {
+          diagnostics.push('Project .codex/config.toml could not be read.');
+        }
+      }
     }
   }
 
+  // 3. Effective runtime config/read layer (highest precedence when available)
+  if (options.runtimeConfig && typeof options.runtimeConfig === 'object') {
+    const rawRt =
+      options.runtimeConfig.config && typeof options.runtimeConfig.config === 'object'
+        ? (options.runtimeConfig.config as Record<string, unknown>)
+        : options.runtimeConfig;
+    mergedConfig = deepMergeConfig(mergedConfig, rawRt);
+    configSources.push('runtime:config/read');
+  }
+
+  let agentsConfig: CodexAgentsConfigSummary = {};
+  if (mergedConfig.agents && typeof mergedConfig.agents === 'object' && !Array.isArray(mergedConfig.agents)) {
+    const a = mergedConfig.agents as Record<string, unknown>;
+    agentsConfig = {
+      enabled: typeof a.enabled === 'boolean' ? a.enabled : undefined,
+      maxConcurrentThreads:
+        typeof a.max_concurrent_threads_per_session === 'number'
+          ? a.max_concurrent_threads_per_session
+          : typeof a.max_threads === 'number'
+          ? a.max_threads
+          : undefined,
+      defaultSubagentModel:
+        typeof a.default_subagent_model === 'string'
+          ? a.default_subagent_model
+          : typeof a.default_model === 'string'
+          ? a.default_model
+          : undefined,
+      source: configSources[configSources.length - 1],
+    };
+  }
+
+  // Deduplicate plugins by canonical manifest path
+  const seenManifests = new Set<string>();
+  const uniquePlugins = plugins.filter((p) => {
+    const key = normalizeCodexPathKey(p.manifestPath);
+    if (seenManifests.has(key)) return false;
+    seenManifests.add(key);
+    return true;
+  });
+
   return {
-    customAgents: discoverCustomAgents({ workspaceRoot: options.workspaceRoot, codexHome }),
+    customAgents,
     agentsConfig,
-    plugins: discoverCodexPlugins({ workspaceRoot: options.workspaceRoot, codexHome }),
-    webSearchConfig: detectWebSearchConfig({ tomlText, source: configSource }),
+    plugins: uniquePlugins,
+    webSearchConfig: detectWebSearchConfig({
+      configObj: mergedConfig,
+      source: configSources[configSources.length - 1],
+    }),
+    diagnostics,
+    configSources,
     scannedAt: Date.now(),
   };
 }
 
 // ============================================================
-// 6. Conversation Restoration from thread/read
+// 7. Accurate Conversation Restoration from thread/read
 // ============================================================
+
+function mapCommandStatus(
+  raw: unknown
+): 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown' {
+  const s = String(raw ?? '').toLowerCase().trim();
+  if (s === 'inprogress' || s === 'in_progress' || s === 'running' || s === 'pending') return 'running';
+  if (s === 'completed' || s === 'succeeded' || s === 'success') return 'completed';
+  if (s === 'failed' || s === 'error' || s === 'errored') return 'failed';
+  if (s === 'declined' || s === 'rejected') return 'declined';
+  if (s === 'interrupted' || s === 'cancelled' || s === 'canceled') return 'interrupted';
+  return 'unknown';
+}
+
+function mapTurnItemStatus(
+  turnStatus: string
+): 'running' | 'completed' | 'failed' | 'interrupted' | 'unknown' {
+  if (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') return 'interrupted';
+  if (turnStatus === 'failed' || turnStatus === 'error') return 'failed';
+  if (turnStatus === 'inprogress' || turnStatus === 'in_progress' || turnStatus === 'running') return 'running';
+  if (turnStatus === 'completed') return 'completed';
+  return 'unknown';
+}
 
 export function restoreConversationFromThreadRead(
   rawThread: Record<string, unknown>,
   fallbackThreadId: string,
-  existingIds: Set<string> = new Set()
+  existingIds: Set<string> = new Set(),
+  pagination?: { nextCursor?: string; hasMore?: boolean }
 ): CodexConversationSnapshot {
   const threadId = String(rawThread.id || fallbackThreadId || '').trim();
   const turns = Array.isArray(rawThread.turns) ? rawThread.turns : [];
@@ -838,17 +1534,12 @@ export function restoreConversationFromThreadRead(
     if (!t || typeof t !== 'object') continue;
     const turn = t as Record<string, unknown>;
     const turnId = String(turn.id || '');
-    const turnStatus = String(turn.status || '').toLowerCase();
-    if (turnStatus === 'interrupted' && turnId) {
+    const turnStatus = String(turn.status || '').toLowerCase().trim();
+    if ((turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') && turnId) {
       interruptedTurnIds.push(turnId);
     }
     const turnItems = Array.isArray(turn.items) ? turn.items : [];
-    const baseTs =
-      typeof turn.createdAt === 'number'
-        ? turn.createdAt
-        : typeof rawThread.updatedAt === 'number'
-        ? rawThread.updatedAt
-        : Date.now();
+    const turnTs = typeof turn.createdAt === 'number' ? turn.createdAt : undefined;
 
     for (let idx = 0; idx < turnItems.length; idx++) {
       const it = turnItems[idx];
@@ -856,6 +1547,7 @@ export function restoreConversationFromThreadRead(
       const obj = it as Record<string, unknown>;
       const itemId = String(obj.id || `${threadId}_${turnId}_${idx}`);
       const itemType = String(obj.type || '');
+      const itemTs = typeof obj.createdAt === 'number' ? obj.createdAt : turnTs;
 
       if (itemType === 'userMessage') {
         const contentArr = Array.isArray(obj.content) ? obj.content : [];
@@ -869,35 +1561,33 @@ export function restoreConversationFromThreadRead(
           })
           .filter(Boolean)
           .join('\n');
-        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: baseTs });
+        // Preserve ordinary user conversation text without mutating it.
+        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: itemTs });
       } else if (itemType === 'agentMessage') {
+        // Preserve ordinary assistant text; keep honest status from turn.
         pushUnique({
           id: itemId,
           role: 'assistant',
           kind: 'message',
           text: String(obj.text || ''),
-          status: turnStatus === 'interrupted' ? 'interrupted' : turnStatus === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          status: mapTurnItemStatus(turnStatus),
+          timestamp: itemTs,
         });
       } else if (itemType === 'commandExecution') {
+        const cmdStatus = mapCommandStatus(obj.status ?? (turnStatus === 'interrupted' ? 'interrupted' : undefined));
         pushUnique({
           id: itemId,
           role: 'tool',
           kind: 'command',
           text: redactCodexText(obj.command || ''),
-          status: String(obj.status || '') === 'failed' ? 'failed' : 'completed',
-          timestamp: baseTs,
+          status: cmdStatus,
+          timestamp: itemTs,
           command: {
             id: itemId,
             command: redactCodexText(obj.command || ''),
             cwd: typeof obj.cwd === 'string' ? obj.cwd : undefined,
             output: redactCodexText(obj.aggregatedOutput || ''),
-            status:
-              String(obj.status || '') === 'failed'
-                ? 'failed'
-                : String(obj.status || '') === 'declined'
-                ? 'declined'
-                : 'completed',
+            status: cmdStatus,
             exitCode: typeof obj.exitCode === 'number' ? obj.exitCode : undefined,
           },
         });
@@ -917,8 +1607,8 @@ export function restoreConversationFromThreadRead(
           role: 'tool',
           kind: 'file_change',
           text: `${changes.length} file change(s)`,
-          status: 'completed',
-          timestamp: baseTs,
+          status: mapTurnItemStatus(turnStatus || 'completed'),
+          timestamp: itemTs,
           changes,
         });
       } else if (itemType === 'webSearch') {
@@ -929,22 +1619,32 @@ export function restoreConversationFromThreadRead(
             role: 'tool',
             kind: 'web_search',
             text: ws.query ? `Web search: ${ws.query}` : 'Web search',
-            status: ws.status === 'failed' ? 'failed' : 'completed',
-            timestamp: baseTs,
-            webSearch: ws,
+            status: ws.status === 'failed' ? 'failed' : ws.status === 'inProgress' ? 'running' : 'completed',
+            timestamp: itemTs,
+            webSearch: { ...ws, timestamp: itemTs ?? ws.timestamp },
           });
         }
       } else if (itemType === 'collabAgentToolCall') {
         const sub = parseCollabAgentToolCall(obj, threadId, turnId);
         if (sub) {
+          const subStatus =
+            sub.status === 'failed'
+              ? 'failed'
+              : sub.status === 'interrupted'
+              ? 'interrupted'
+              : sub.status === 'inProgress'
+              ? 'running'
+              : sub.status === 'completed'
+              ? 'completed'
+              : 'unknown';
           pushUnique({
             id: itemId,
             role: 'tool',
             kind: 'subagent',
             text: sub.task || `Subagent action: ${sub.action}`,
-            status: sub.status === 'failed' ? 'failed' : sub.status === 'interrupted' ? 'interrupted' : 'completed',
-            timestamp: baseTs,
-            subagent: sub,
+            status: subStatus,
+            timestamp: itemTs,
+            subagent: itemTs ? { ...sub, updatedAt: itemTs } : sub,
           });
         }
       }
@@ -957,13 +1657,15 @@ export function restoreConversationFromThreadRead(
     cwd: typeof rawThread.cwd === 'string' ? rawThread.cwd : undefined,
     createdAt: typeof rawThread.createdAt === 'number' ? rawThread.createdAt : undefined,
     updatedAt: typeof rawThread.updatedAt === 'number' ? rawThread.updatedAt : undefined,
+    ...(pagination?.nextCursor ? { nextCursor: pagination.nextCursor } : {}),
+    ...(pagination?.hasMore !== undefined ? { hasMore: pagination.hasMore } : {}),
     interruptedTurnIds,
     items,
   };
 }
 
 // ============================================================
-// 7. Dynamic Runtime Capability Classification
+// 8. Honest Dynamic Runtime Capability Classification
 // ============================================================
 
 export function buildDynamicCapabilityMatrix(input: {
@@ -987,16 +1689,24 @@ export function buildDynamicCapabilityMatrix(input: {
     {
       id: 'app-server',
       label: 'Codex App Server (stdio)',
-      status: connected ? 'verified' : input.status.appServerSubcommandAvailable ? 'available' : 'unverified',
+      status: connected
+        ? 'verified'
+        : input.status.appServerSubcommandAvailable
+        ? 'available'
+        : 'unverified',
       detail: input.status.codexVersion
         ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
-        : 'Requires local Codex CLI + Companion Bridge v3.6.0+',
+        : 'Requires local Codex CLI + Companion Bridge v3.7.0+',
       runtimeConfirmed: connected,
     },
     {
       id: 'auth',
       label: 'Authentication (fail-closed)',
-      status: authed ? 'verified' : input.status.account.status === 'unauthenticated' ? 'config_required' : 'unverified',
+      status: authed
+        ? 'verified'
+        : input.status.account.status === 'unauthenticated'
+        ? 'config_required'
+        : 'unverified',
       detail: authed
         ? 'Verified authenticated account; coding operations unlocked.'
         : 'Only confirmed authenticated accounts can start threads, turns, or reviews.',
@@ -1013,20 +1723,20 @@ export function buildDynamicCapabilityMatrix(input: {
           : 'version_dependent',
       detail:
         input.threadReadSupported === true
-          ? 'Verified on this runtime; restores messages, commands, diffs, web search, and subagent history.'
+          ? 'Confirmed on this runtime with verified thread-to-workspace mapping.'
           : input.threadReadSupported === false
           ? 'Not supported by the installed Codex App Server version.'
-          : 'Verified dynamically when resuming a thread.',
+          : 'Requires a started/resumed thread and verified dynamically at runtime.',
       runtimeConfirmed: input.threadReadSupported === true,
     },
     {
       id: 'subagents',
       label: 'Native Subagents (collabAgentToolCall)',
-      status: input.subagentEventSeen ? 'verified' : 'experimental',
+      status: 'experimental',
       detail: input.subagentEventSeen
-        ? 'Subagent events observed on this runtime; inherits parent sandbox & permissions.'
-        : 'Depends on Codex runtime multi-agent support and [agents].enabled config.',
-      runtimeConfirmed: Boolean(input.subagentEventSeen),
+        ? 'Observed event payload in session; full multi-agent operation remains experimental and inherits parent sandbox.'
+        : 'Depends on runtime multi-agent support and [agents].enabled config.',
+      runtimeConfirmed: false,
     },
     {
       id: 'custom-agents',
@@ -1034,8 +1744,8 @@ export function buildDynamicCapabilityMatrix(input: {
       status: (input.customAgentCount || 0) > 0 ? 'available' : 'config_required',
       detail:
         (input.customAgentCount || 0) > 0
-          ? `${input.customAgentCount} agent TOML file(s) discovered locally.`
-          : 'No .codex/agents/*.toml files found in user or workspace directories.',
+          ? `${input.customAgentCount} local definition(s) discovered; not confirmed active by runtime.`
+          : 'No .codex/agents/*.toml or [agents.<name>] roles found.',
       runtimeConfirmed: false,
     },
     {
@@ -1047,11 +1757,11 @@ export function buildDynamicCapabilityMatrix(input: {
         ? 'available'
         : 'unsupported',
       detail: !input.activeModel
-        ? 'Connect and load model/list to inspect image modality support.'
+        ? 'Connect and load model/list to inspect image modality support (server blocks unverified models).'
         : imgSupported
-        ? `${input.activeModel.displayName || input.activeModel.id} reports image input modality.`
+        ? `${input.activeModel.displayName || input.activeModel.id} reports image modality; end-to-end processing awaits live runtime confirmation.`
         : `${input.activeModel.displayName || input.activeModel.id} does not report image input support.`,
-      runtimeConfirmed: Boolean(input.activeModel),
+      runtimeConfirmed: false,
     },
     {
       id: 'web-search',
@@ -1064,12 +1774,12 @@ export function buildDynamicCapabilityMatrix(input: {
           : 'config_required',
       detail:
         input.webSearchMode === 'live'
-          ? 'Mode: live (subject to account/model availability).'
+          ? 'Configured mode: live (config detection does not guarantee active web search).'
           : input.webSearchMode === 'cached'
-          ? 'Mode: cached/indexed (default safe mode).'
+          ? 'Configured mode: cached/indexed (default safe mode; depends on account).'
           : input.webSearchMode === 'disabled'
-          ? 'Explicitly disabled in Codex config.toml.'
-          : 'No explicit web_search mode detected in config.toml.',
+          ? 'Explicitly disabled in Codex configuration.'
+          : 'No explicit web_search mode detected in config.',
       runtimeConfirmed: false,
     },
     {
@@ -1087,8 +1797,8 @@ export function buildDynamicCapabilityMatrix(input: {
         input.pluginListSupported === true
           ? 'Runtime plugin/list confirmed active plugin inventory.'
           : (input.pluginCount || 0) > 0
-          ? `${input.pluginCount} local manifest(s) discovered (not yet confirmed active by runtime).`
-          : 'Local manifest discovery ready; runtime plugin/list depends on Codex version.',
+          ? `${input.pluginCount} local manifest(s) found (not installed/confirmed active by runtime).`
+          : 'Local manifest discovery available; runtime plugin/list varies by CLI version.',
       runtimeConfirmed: input.pluginListSupported === true,
     },
     {

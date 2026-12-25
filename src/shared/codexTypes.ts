@@ -130,7 +130,7 @@ export interface CodexCommandExecution {
   command: string;
   cwd?: string;
   output: string;
-  status: 'running' | 'completed' | 'failed' | 'declined' | 'pending_approval';
+  status: 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'pending_approval' | 'unknown';
   exitCode?: number;
   sandboxed?: boolean;
   requiresApproval?: boolean;
@@ -154,14 +154,14 @@ export interface CodexMessageItem {
   id: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   text: string;
-  status?: 'streaming' | 'completed' | 'failed' | 'interrupted';
+  status?: 'streaming' | 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown';
   kind?: 'message' | 'reasoning' | 'command' | 'file_change' | 'web_search' | 'subagent' | 'review' | 'error' | 'notice';
   command?: CodexCommandExecution;
   changes?: CodexChangedFile[];
   images?: CodexImageAttachment[];
   webSearch?: CodexWebSearchEvent;
   subagent?: CodexSubagentRecord;
-  timestamp: number;
+  timestamp?: number;
 }
 
 export interface CodexSkillInfo {

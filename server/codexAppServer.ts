@@ -587,6 +587,8 @@ export class CodexAppServerClient extends EventEmitter {
   private pendingApprovals = new Map<string, PendingApprovalEntry>();
   private resolvedApprovalIds = new Set<string>();
   private threadWorkspaces = new Map<string, string>();
+  private threadModels = new Map<string, string>();
+  private modelsCache: CodexModelInfo[] = [];
   private connectionState: CodexConnectionState = 'disconnected';
   private activeCwd: string | undefined;
   private protocolVersion: string | undefined;
@@ -743,6 +745,9 @@ export class CodexAppServerClient extends EventEmitter {
       if (wasRunning) {
         this.cleanupProcessRefs();
         this.pendingApprovals.clear();
+        this.threadWorkspaces.clear();
+        this.threadModels.clear();
+        this.modelsCache = [];
         this.activeTurnId = undefined;
         const msg =
           code && code !== 0
@@ -807,6 +812,8 @@ export class CodexAppServerClient extends EventEmitter {
     this.initialized = false;
     this.pendingApprovals.clear();
     this.threadWorkspaces.clear();
+    this.threadModels.clear();
+    this.modelsCache = [];
     this.activeTurnId = undefined;
     const child = this.child;
     this.cleanupProcessRefs();
@@ -1181,14 +1188,16 @@ export class CodexAppServerClient extends EventEmitter {
             command: redactCodexText(item.command || ''),
             cwd: typeof item.cwd === 'string' ? item.cwd : undefined,
             output: redactCodexText(item.aggregatedOutput || ''),
-            status:
-              method === 'item/started'
-                ? 'running'
-                : String(item.status || '') === 'failed'
-                ? 'failed'
-                : String(item.status || '') === 'declined'
-                ? 'declined'
-                : 'completed',
+            status: (() => {
+              if (method === 'item/started') return 'running' as const;
+              const rawSt = String(item.status || '').toLowerCase();
+              if (rawSt === 'failed' || rawSt === 'error') return 'failed' as const;
+              if (rawSt === 'declined' || rawSt === 'rejected') return 'declined' as const;
+              if (rawSt === 'interrupted' || rawSt === 'cancelled' || rawSt === 'canceled') return 'interrupted' as const;
+              if (rawSt === 'inprogress' || rawSt === 'in_progress' || rawSt === 'running') return 'running' as const;
+              if (!rawSt || rawSt === 'completed' || rawSt === 'succeeded' || rawSt === 'success') return 'completed' as const;
+              return 'unknown' as const;
+            })(),
             exitCode: typeof item.exitCode === 'number' ? item.exitCode : undefined,
           };
           this.emitEvent({
@@ -1372,7 +1381,7 @@ export class CodexAppServerClient extends EventEmitter {
   public async listModels(): Promise<CodexModelInfo[]> {
     const res = (await this.sendRawRequest('model/list', {})) as Record<string, unknown> | undefined;
     const data = Array.isArray(res?.data) ? res.data : [];
-    return data
+    const models = data
       .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
       .map((m) => ({
         id: String(m.id || m.model || ''),
@@ -1391,6 +1400,8 @@ export class CodexAppServerClient extends EventEmitter {
         hidden: Boolean(m.hidden),
       }))
       .filter((m) => Boolean(m.id));
+    this.modelsCache = models;
+    return models;
   }
 
   public async listThreads(limit = 25): Promise<CodexThreadSummary[]> {
@@ -1444,10 +1455,16 @@ export class CodexAppServerClient extends EventEmitter {
     }
     this.activeThreadId = id;
     this.savedThreadIds.add(id);
+    const resolvedModel = typeof thread.model === 'string' && thread.model.trim()
+      ? thread.model.trim()
+      : params.model?.trim();
+    if (resolvedModel) {
+      this.threadModels.set(id, resolvedModel);
+    }
     return {
       id,
       cwd: this.threadWorkspaces.get(id),
-      model: typeof thread.model === 'string' ? thread.model : params.model,
+      model: resolvedModel,
       preview: typeof thread.preview === 'string' ? thread.preview : undefined,
       status: 'idle',
     };
@@ -1473,13 +1490,17 @@ export class CodexAppServerClient extends EventEmitter {
       throw new Error(`Resumed thread workspace rejected: ${rootCheck.error}`);
     }
     this.threadWorkspaces.set(id, rootCheck.cwd);
+    const resumedModel = typeof thread.model === 'string' && thread.model.trim() ? thread.model.trim() : undefined;
+    if (resumedModel) {
+      this.threadModels.set(id, resumedModel);
+    }
     this.activeThreadId = id;
     this.activeCwd = rootCheck.cwd;
     this.savedThreadIds.add(id);
     return {
       id,
       cwd: rootCheck.cwd,
-      model: typeof thread.model === 'string' ? thread.model : undefined,
+      model: resumedModel,
       preview: typeof thread.preview === 'string' ? redactCodexText(thread.preview) : undefined,
       status: 'idle',
     };
@@ -1518,15 +1539,38 @@ export class CodexAppServerClient extends EventEmitter {
         throw new Error('Requested workspace directory does not match this thread’s verified workspace root.');
       }
     }
+    let verifiedModel: CodexModelInfo | null = null;
+    if (params.images && params.images.length > 0) {
+      // Never trust caller-supplied activeModel/inputModalities — verify strictly against real model/list cache.
+      const lookup = (modelId?: string): CodexModelInfo | null => {
+        if (modelId) {
+          return this.modelsCache.find((m) => m.model === modelId || m.id === modelId) || null;
+        }
+        return this.modelsCache.find((m) => m.isDefault) || (this.modelsCache.length === 1 ? this.modelsCache[0] : null);
+      };
+      const effectiveModelId = (params.model && params.model.trim()) || this.threadModels.get(cleanThreadId) || '';
+      verifiedModel = lookup(effectiveModelId || undefined);
+      if (this.modelsCache.length === 0 || (effectiveModelId && !verifiedModel)) {
+        try {
+          await this.listModels();
+        } catch {
+          // Fail closed below if model capabilities remain unknown.
+        }
+        verifiedModel = lookup(effectiveModelId || undefined);
+      }
+    }
     const inputCheck = buildCodexTurnInputItems({
       prompt: params.prompt,
       images: params.images,
-      activeModel: params.activeModel,
+      activeModel: verifiedModel,
     });
     if (!inputCheck.ok) throw new Error(inputCheck.error);
     const secCheck = normalizeCodexSecurityPolicy(params.security);
     if (!secCheck.ok) throw new Error(secCheck.error);
 
+    if (params.model && params.model.trim()) {
+      this.threadModels.set(cleanThreadId, params.model.trim());
+    }
     const res = (await this.sendRawRequest('turn/start', {
       threadId: cleanThreadId,
       input: inputCheck.input,
@@ -1551,22 +1595,68 @@ export class CodexAppServerClient extends EventEmitter {
   ): Promise<CodexConversationSnapshot> {
     const cleanId = String(threadId || '').trim();
     if (!cleanId) throw new Error('threadId is required.');
+
+    // Workstream A: require a previously verified thread-to-workspace mapping before reading history.
+    const storedRoot = this.threadWorkspaces.get(cleanId);
+    if (!storedRoot) {
+      throw new Error(
+        `Thread "${cleanId}" does not have a verified workspace mapping. Start or resume the thread first.`
+      );
+    }
+    const trustedCheck = validateCodexWorkspaceRoot(storedRoot, this.approvedRoots);
+    if (!trustedCheck.ok) {
+      this.threadWorkspaces.delete(cleanId);
+      this.threadModels.delete(cleanId);
+      throw new Error(`Thread workspace is no longer approved: ${trustedCheck.error}`);
+    }
+
     const res = (await this.sendRawRequest('thread/read', {
       threadId: cleanId,
       includeTurns: Boolean(includeTurns),
     })) as Record<string, unknown> | undefined;
     const thread = (res?.thread as Record<string, unknown> | undefined) || {};
     const rawCwd = typeof thread.cwd === 'string' ? thread.cwd.trim() : '';
-    if (rawCwd) {
-      const check = validateCodexWorkspaceRoot(rawCwd, this.approvedRoots);
-      if (!check.ok) {
-        this.threadWorkspaces.delete(cleanId);
-        throw new Error(`Thread workspace rejected: ${check.error}`);
-      }
-      thread.cwd = check.cwd;
-      this.threadWorkspaces.set(cleanId, check.cwd);
+    if (!rawCwd) {
+      this.threadWorkspaces.delete(cleanId);
+      this.threadModels.delete(cleanId);
+      throw new Error(
+        'Thread history cannot be returned because Codex did not return a verifiable workspace directory.'
+      );
     }
-    return restoreConversationFromThreadRead(thread, cleanId, existingIds);
+    const returnedCheck = validateCodexWorkspaceRoot(rawCwd, this.approvedRoots);
+    if (!returnedCheck.ok) {
+      this.threadWorkspaces.delete(cleanId);
+      this.threadModels.delete(cleanId);
+      throw new Error(`Thread workspace rejected: ${returnedCheck.error}`);
+    }
+    if (!isSameCodexPath(returnedCheck.cwd, trustedCheck.cwd)) {
+      this.threadWorkspaces.delete(cleanId);
+      this.threadModels.delete(cleanId);
+      throw new Error(
+        'Returned thread workspace does not match the previously verified workspace mapping.'
+      );
+    }
+    thread.cwd = returnedCheck.cwd;
+    this.threadWorkspaces.set(cleanId, returnedCheck.cwd);
+    if (typeof thread.model === 'string' && thread.model.trim()) {
+      this.threadModels.set(cleanId, thread.model.trim());
+    }
+    const nextCursor =
+      typeof res?.nextCursor === 'string'
+        ? res.nextCursor
+        : typeof thread.nextCursor === 'string'
+        ? thread.nextCursor
+        : undefined;
+    const hasMore =
+      typeof res?.hasMore === 'boolean'
+        ? res.hasMore
+        : typeof thread.hasMore === 'boolean'
+        ? thread.hasMore
+        : Boolean(nextCursor);
+    return restoreConversationFromThreadRead(thread, cleanId, existingIds, {
+      nextCursor,
+      hasMore,
+    });
   }
 
   public async readConfig(): Promise<Record<string, unknown>> {
@@ -1604,8 +1694,7 @@ export class CodexAppServerClient extends EventEmitter {
       return { supported: true, plugins };
     } catch (err) {
       const msg = redactCodexText(err instanceof Error ? err.message : String(err));
-      const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
-      return { supported: !unsupported ? false : false, plugins: [], error: msg };
+      return { supported: false, plugins: [], error: msg };
     }
   }
 

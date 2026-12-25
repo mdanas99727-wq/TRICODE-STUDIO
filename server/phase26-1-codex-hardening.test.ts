@@ -323,7 +323,7 @@ test('P26.1 [1-5,8-10,13-15]: real companion-bridge.mjs HTTP route hardening aga
   });
 
   try {
-    assert.equal(BRIDGE_VERSION, '3.6.0');
+    assert.equal(BRIDGE_VERSION, '3.7.0');
 
     // [14] Auth & Origin protections remain enforced on /codex/*
     const noAuth = await fetch(`${bridge.baseUrl}/codex/status`);
