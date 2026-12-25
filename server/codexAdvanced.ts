@@ -145,7 +145,8 @@ function mapSubagentAction(raw: unknown): CodexSubagentAction {
 export function parseCollabAgentToolCall(
   item: Record<string, unknown>,
   parentThreadId?: string,
-  turnId?: string
+  turnId?: string,
+  options?: { omitTimestamp?: boolean }
 ): CodexSubagentRecord | null {
   if (!item || item.type !== 'collabAgentToolCall') return null;
   const id = String(item.id || '').trim();
@@ -187,6 +188,12 @@ export function parseCollabAgentToolCall(
       ? item.senderThreadId.trim()
       : parentThreadId;
 
+  const explicitTs = typeof item.updatedAt === 'number'
+    ? item.updatedAt
+    : typeof item.createdAt === 'number'
+    ? item.createdAt
+    : undefined;
+
   return {
     id,
     action: mapSubagentAction(item.tool || item.action),
@@ -202,7 +209,11 @@ export function parseCollabAgentToolCall(
         : typeof item.message === 'string'
         ? redactCodexText(item.message)
         : undefined,
-    updatedAt: Date.now(),
+    ...(explicitTs !== undefined
+      ? { updatedAt: explicitTs }
+      : options?.omitTimestamp
+      ? {}
+      : { updatedAt: Date.now() }),
   };
 }
 
@@ -210,10 +221,76 @@ export function parseCollabAgentToolCall(
 // 2. Spec-Capable Zero-Dependency TOML Parser
 // ============================================================
 
+const FORBIDDEN_TOML_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const maxDays = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= maxDays;
+}
+
+function isValidTomlTime(hour: number, minute: number, second: number): boolean {
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 60;
+}
+
+function isValidTomlTemporal(tok: string): boolean {
+  // Local time: HH:MM:SS(.frac)?
+  const timeMatch = tok.match(/^(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (timeMatch) {
+    return isValidTomlTime(Number(timeMatch[1]), Number(timeMatch[2]), Number(timeMatch[3]));
+  }
+  // Local date: YYYY-MM-DD
+  const dateMatch = tok.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateMatch) {
+    return isValidCalendarDate(Number(dateMatch[1]), Number(dateMatch[2]), Number(dateMatch[3]));
+  }
+  // Local date-time or offset date-time using T, t, or single space separator
+  const dtMatch = tok.match(
+    /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:([Zz])|([+-])(\d{2}):(\d{2}))?$/
+  );
+  if (!dtMatch) return false;
+  if (!isValidCalendarDate(Number(dtMatch[1]), Number(dtMatch[2]), Number(dtMatch[3]))) return false;
+  if (!isValidTomlTime(Number(dtMatch[4]), Number(dtMatch[5]), Number(dtMatch[6]))) return false;
+  if (dtMatch[9]) {
+    const oh = Number(dtMatch[10]);
+    const om = Number(dtMatch[11]);
+    if (oh > 23 || om > 59) return false;
+  }
+  return true;
+}
+
+function defineSafeTomlProp(obj: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(obj, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+function hasOwnTomlProp(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+interface TomlTableMeta {
+  definedKeys: Set<string>;
+  dottedKeys: Set<string>;
+  explicitTables: Set<string>;
+  implicitTables: Set<string>;
+  inlineTables: Set<string>;
+  arrayTables: Set<string>;
+}
+
 /**
- * Full-featured zero-dependency TOML parser covering strings (basic, literal, multiline),
- * arrays (including multiline/nested), inline tables, dotted/quoted keys, [tables],
- * [[array_of_tables]], booleans, numbers (hex/oct/bin/underscores/floats), and comments.
+ * Zero-dependency TOML parser hardened for Phase 26.3.1 conformance:
+ * supports basic/literal/multiline strings, Unicode escapes, arrays, inline tables
+ * (single-line, no trailing comma), dotted/quoted keys, [tables], [[array_of_tables]],
+ * booleans, strict integers (dec/hex/oct/bin, no leading zeros, valid underscores),
+ * strict floats (digits on both sides of dot, valid exponents/underscores, inf/nan),
+ * local dates, local times, local/offset date-times (T/t or space separator),
+ * duplicate-key & invalid table-redefinition rejection, prototype-key blocking,
+ * and line-number diagnostics.
  */
 export function parseSimpleToml(
   raw: string
@@ -222,6 +299,23 @@ export function parseSimpleToml(
   const src = raw.replace(/\r\n/g, '\n');
   let pos = 0;
   let line = 1;
+
+  const metaMap = new WeakMap<object, TomlTableMeta>();
+  const getMeta = (obj: Record<string, unknown>): TomlTableMeta => {
+    let m = metaMap.get(obj);
+    if (!m) {
+      m = {
+        definedKeys: new Set(),
+        dottedKeys: new Set(),
+        explicitTables: new Set(),
+        implicitTables: new Set(),
+        inlineTables: new Set(),
+        arrayTables: new Set(),
+      };
+      metaMap.set(obj, m);
+    }
+    return m;
+  };
 
   const peek = (offset = 0) => src[pos + offset] ?? '';
   const advance = () => {
@@ -251,6 +345,12 @@ export function parseSimpleToml(
         throw new Error(`Unexpected trailing token "${peek()}" at line ${line}.`);
       }
       advance();
+    }
+  };
+
+  const assertSafeKey = (key: string) => {
+    if (FORBIDDEN_TOML_KEYS.has(key)) {
+      throw new Error(`Forbidden key "${key}" rejected at line ${line}.`);
     }
   };
 
@@ -288,10 +388,13 @@ export function parseSimpleToml(
           if (!new RegExp(`^[0-9A-Fa-f]{${len}}$`).test(hex)) {
             throw new Error(`Invalid Unicode escape at line ${line}.`);
           }
+          const code = parseInt(hex, 16);
+          if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+            throw new Error(`Invalid Unicode scalar value at line ${line}.`);
+          }
           pos += len;
-          out += String.fromCodePoint(parseInt(hex, 16));
+          out += String.fromCodePoint(code);
         } else if (multiline && (esc === ' ' || esc === '\t' || esc === '\n')) {
-          // line-ending backslash trims whitespace and newlines
           while (pos < src.length && (src[pos] === ' ' || src[pos] === '\t' || src[pos] === '\n')) {
             advance();
           }
@@ -330,13 +433,16 @@ export function parseSimpleToml(
 
   const parseKeySegment = (): string => {
     skipWs(false);
-    if (peek() === '"') return parseBasicString(false);
-    if (peek() === "'") return parseLiteralString(false);
     let key = '';
-    while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) {
-      key += advance();
+    if (peek() === '"') key = parseBasicString(false);
+    else if (peek() === "'") key = parseLiteralString(false);
+    else {
+      while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) {
+        key += advance();
+      }
+      if (!key) throw new Error(`Expected key name at line ${line}.`);
     }
-    if (!key) throw new Error(`Expected key name at line ${line}.`);
+    assertSafeKey(key);
     return key;
   };
 
@@ -354,30 +460,75 @@ export function parseSimpleToml(
     return parts;
   };
 
-  const setNested = (target: Record<string, unknown>, keyPath: string[], val: unknown) => {
+  const setNested = (
+    target: Record<string, unknown>,
+    keyPath: string[],
+    val: unknown,
+    isInlineVal: boolean
+  ) => {
     let cur = target;
     for (let i = 0; i < keyPath.length - 1; i++) {
       const seg = keyPath[i];
-      const existing = cur[seg];
-      if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
-        cur[seg] = {};
+      assertSafeKey(seg);
+      const curMeta = getMeta(cur);
+      if (curMeta.inlineTables.has(seg)) {
+        throw new Error(`Cannot extend inline table "${seg}" at line ${line}.`);
       }
-      cur = cur[seg] as Record<string, unknown>;
+      if (curMeta.definedKeys.has(seg) && !curMeta.dottedKeys.has(seg) && !curMeta.implicitTables.has(seg)) {
+        throw new Error(`Cannot redefine key "${seg}" as a table at line ${line}.`);
+      }
+      if (curMeta.arrayTables.has(seg)) {
+        throw new Error(`Cannot assign dotted key inside array of tables "${seg}" at line ${line}.`);
+      }
+      if (!hasOwnTomlProp(cur, seg)) {
+        const next: Record<string, unknown> = {};
+        defineSafeTomlProp(cur, seg, next);
+        curMeta.dottedKeys.add(seg);
+        cur = next;
+      } else {
+        const existing = cur[seg];
+        if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+          throw new Error(`Cannot redefine non-table key "${seg}" at line ${line}.`);
+        }
+        curMeta.dottedKeys.add(seg);
+        cur = existing as Record<string, unknown>;
+      }
     }
-    cur[keyPath[keyPath.length - 1]] = val;
+    const leaf = keyPath[keyPath.length - 1];
+    assertSafeKey(leaf);
+    const leafMeta = getMeta(cur);
+    if (
+      leafMeta.definedKeys.has(leaf) ||
+      leafMeta.dottedKeys.has(leaf) ||
+      leafMeta.explicitTables.has(leaf) ||
+      leafMeta.implicitTables.has(leaf) ||
+      leafMeta.inlineTables.has(leaf) ||
+      leafMeta.arrayTables.has(leaf)
+    ) {
+      throw new Error(`Duplicate key "${keyPath.join('.')}" at line ${line}.`);
+    }
+    defineSafeTomlProp(cur, leaf, val);
+    if (isInlineVal) {
+      leafMeta.inlineTables.add(leaf);
+    }
+    leafMeta.definedKeys.add(leaf);
   };
 
   const parseArray = (): unknown[] => {
+    const startLine = line;
     advance(); // '['
     const arr: unknown[] = [];
     while (true) {
       skipWs(true);
-      if (pos >= src.length) throw new Error(`Unclosed array starting before line ${line}.`);
+      if (pos >= src.length) throw new Error(`Unclosed array starting at line ${startLine}.`);
       if (peek() === ']') {
         advance();
         return arr;
       }
-      arr.push(parseValue());
+      if (peek() === ',') {
+        throw new Error(`Unexpected "," in array at line ${line}.`);
+      }
+      arr.push(parseValue().value);
       skipWs(true);
       if (peek() === ',') {
         advance();
@@ -392,29 +543,38 @@ export function parseSimpleToml(
   };
 
   const parseInlineTable = (): Record<string, unknown> => {
+    const startLine = line;
     advance(); // '{'
     const tbl: Record<string, unknown> = {};
-    skipWs(true);
+    skipWs(false);
+    if (peek() === '\n') {
+      throw new Error(`Newlines are not allowed inside inline tables at line ${line}.`);
+    }
     if (peek() === '}') {
       advance();
       return tbl;
     }
     while (true) {
-      skipWs(true);
-      if (pos >= src.length) throw new Error(`Unclosed inline table at line ${line}.`);
+      skipWs(false);
+      if (pos >= src.length) throw new Error(`Unclosed inline table starting at line ${startLine}.`);
+      if (peek() === '\n') {
+        throw new Error(`Newlines are not allowed inside inline tables at line ${line}.`);
+      }
+      if (peek() === '}') {
+        throw new Error(`Trailing comma is not allowed in inline table at line ${line}.`);
+      }
       const kp = parseKeyPath();
       skipWs(false);
       if (peek() !== '=') throw new Error(`Expected "=" in inline table at line ${line}.`);
       advance();
-      setNested(tbl, kp, parseValue());
-      skipWs(true);
+      const parsed = parseValue();
+      setNested(tbl, kp, parsed.value, parsed.isInlineTable);
+      skipWs(false);
+      if (peek() === '\n') {
+        throw new Error(`Newlines are not allowed inside inline tables at line ${line}.`);
+      }
       if (peek() === ',') {
         advance();
-        skipWs(true);
-        if (peek() === '}') {
-          advance();
-          return tbl;
-        }
         continue;
       }
       if (peek() === '}') {
@@ -431,37 +591,68 @@ export function parseSimpleToml(
     while (pos < src.length && !/[\s,\]}#]/.test(src[pos])) {
       tok += advance();
     }
+    // Support TOML offset/local date-time space separator (e.g. "1979-05-27 07:32:00Z")
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(tok) &&
+      pos < src.length &&
+      src[pos] === ' ' &&
+      /^ \d{2}:\d{2}:\d{2}/.test(src.slice(pos))
+    ) {
+      tok += advance(); // single space separator
+      while (pos < src.length && !/[\s,\]}#]/.test(src[pos])) {
+        tok += advance();
+      }
+    }
     if (!tok) throw new Error(`Expected value at line ${startLine}.`);
     if (tok === 'true') return true;
     if (tok === 'false') return false;
-    const cleaned = tok.replace(/_/g, '');
-    if (/^0x[0-9A-Fa-f]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 16);
-    if (/^0o[0-7]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 8);
-    if (/^0b[01]+$/.test(cleaned)) return parseInt(cleaned.slice(2), 2);
-    if (/^[+-]?\d+$/.test(cleaned)) return Number(cleaned);
-    if (/^[+-]?(\d+\.\d*|\.\d+|\d+[eE][+-]?\d+|\d+\.\d*[eE][+-]?\d+)$/.test(cleaned)) {
-      return Number(cleaned);
-    }
     if (tok === 'inf' || tok === '+inf') return Infinity;
     if (tok === '-inf') return -Infinity;
     if (tok === 'nan' || tok === '+nan' || tok === '-nan') return NaN;
-    // ISO-8601 date/time strings are valid TOML scalars
-    if (/^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?)?$/.test(tok)) {
+
+    // Radix integers (no leading +/- sign permitted in TOML 1.0)
+    if (/^0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*$/.test(tok)) {
+      return parseInt(tok.slice(2).replace(/_/g, ''), 16);
+    }
+    if (/^0o[0-7](?:_?[0-7])*$/.test(tok)) {
+      return parseInt(tok.slice(2).replace(/_/g, ''), 8);
+    }
+    if (/^0b[01](?:_?[01])*$/.test(tok)) {
+      return parseInt(tok.slice(2).replace(/_/g, ''), 2);
+    }
+
+    // Strict decimal integers (no leading zeros except 0/+0/-0; underscores strictly between digits)
+    if (/^[+-]?(?:0|[1-9](?:_?\d)*)$/.test(tok)) {
+      return Number(tok.replace(/_/g, ''));
+    }
+
+    // Strict floats (digits required on BOTH sides of dot; no leading zeros; valid exponent)
+    if (
+      /^[+-]?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*(?:[eE][+-]?\d(?:_?\d)*)?|[eE][+-]?\d(?:_?\d)*)$/.test(
+        tok
+      )
+    ) {
+      return Number(tok.replace(/_/g, ''));
+    }
+
+    // Valid TOML local date, local time, local date-time, or offset date-time
+    if (isValidTomlTemporal(tok)) {
       return tok;
     }
+
     throw new Error(`Invalid TOML value "${tok}" at line ${startLine}.`);
   };
 
-  const parseValue = (): unknown => {
+  const parseValue = (): { value: unknown; isInlineTable: boolean } => {
     skipWs(false);
-    if (src.startsWith('"""', pos)) return parseBasicString(true);
-    if (src.startsWith("'''", pos)) return parseLiteralString(true);
+    if (src.startsWith('"""', pos)) return { value: parseBasicString(true), isInlineTable: false };
+    if (src.startsWith("'''", pos)) return { value: parseLiteralString(true), isInlineTable: false };
     const ch = peek();
-    if (ch === '"') return parseBasicString(false);
-    if (ch === "'") return parseLiteralString(false);
-    if (ch === '[') return parseArray();
-    if (ch === '{') return parseInlineTable();
-    return parseScalar();
+    if (ch === '"') return { value: parseBasicString(false), isInlineTable: false };
+    if (ch === "'") return { value: parseLiteralString(false), isInlineTable: false };
+    if (ch === '[') return { value: parseArray(), isInlineTable: false };
+    if (ch === '{') return { value: parseInlineTable(), isInlineTable: true };
+    return { value: parseScalar(), isInlineTable: false };
   };
 
   const root: Record<string, unknown> = {};
@@ -481,40 +672,98 @@ export function parseSimpleToml(
         let cursor = root;
         for (let i = 0; i < kp.length - 1; i++) {
           const seg = kp[i];
-          if (!cursor[seg] || typeof cursor[seg] !== 'object') cursor[seg] = {};
-          if (Array.isArray(cursor[seg])) {
-            const arr = cursor[seg] as Record<string, unknown>[];
-            if (!arr.length) arr.push({});
-            cursor = arr[arr.length - 1];
+          assertSafeKey(seg);
+          const cm = getMeta(cursor);
+          if (cm.inlineTables.has(seg) || (cm.definedKeys.has(seg) && !cm.arrayTables.has(seg))) {
+            throw new Error(`Cannot define array of tables inside non-table "${kp.slice(0, i + 1).join('.')}" at line ${line}.`);
+          }
+          if (!hasOwnTomlProp(cursor, seg)) {
+            const next: Record<string, unknown> = {};
+            defineSafeTomlProp(cursor, seg, next);
+            cm.implicitTables.add(seg);
+            cursor = next;
           } else {
-            cursor = cursor[seg] as Record<string, unknown>;
+            const existing = cursor[seg];
+            if (Array.isArray(existing) && cm.arrayTables.has(seg)) {
+              cursor = existing[existing.length - 1] as Record<string, unknown>;
+            } else if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+              cursor = existing as Record<string, unknown>;
+            } else {
+              throw new Error(`Cannot redefine "${kp.slice(0, i + 1).join('.')}" as a table at line ${line}.`);
+            }
           }
         }
         const leaf = kp[kp.length - 1];
-        if (!Array.isArray(cursor[leaf])) cursor[leaf] = [];
+        assertSafeKey(leaf);
+        const lm = getMeta(cursor);
+        if (lm.explicitTables.has(leaf) || lm.implicitTables.has(leaf) || lm.dottedKeys.has(leaf) || lm.inlineTables.has(leaf)) {
+          throw new Error(`Cannot redefine table "${kp.join('.')}" as an array of tables at line ${line}.`);
+        }
+        if (lm.definedKeys.has(leaf) && !lm.arrayTables.has(leaf)) {
+          throw new Error(`Cannot redefine key "${kp.join('.')}" as an array of tables at line ${line}.`);
+        }
+        if (!hasOwnTomlProp(cursor, leaf)) {
+          defineSafeTomlProp(cursor, leaf, []);
+          lm.arrayTables.add(leaf);
+        }
         const obj: Record<string, unknown> = {};
         (cursor[leaf] as unknown[]).push(obj);
         current = obj;
         continue;
       }
       if (peek() === '[') {
+        const headerLine = line;
         advance();
         const kp = parseKeyPath();
         skipWs(false);
-        if (peek() !== ']') throw new Error(`Expected "]" at line ${line}.`);
+        if (peek() !== ']') throw new Error(`Expected "]" at line ${headerLine}.`);
         advance();
         skipCommentAndEol();
         let cursor = root;
-        for (const seg of kp) {
-          const existing = cursor[seg];
-          if (!existing || typeof existing !== 'object') {
-            cursor[seg] = {};
-          } else if (Array.isArray(existing)) {
-            const arr = existing as Record<string, unknown>[];
-            cursor = arr[arr.length - 1];
-            continue;
+        for (let i = 0; i < kp.length; i++) {
+          const seg = kp[i];
+          assertSafeKey(seg);
+          const isLeaf = i === kp.length - 1;
+          const cm = getMeta(cursor);
+          if (isLeaf) {
+            if (cm.explicitTables.has(seg)) {
+              throw new Error(`Duplicate table definition "[${kp.join('.')}]" at line ${headerLine}.`);
+            }
+            if (cm.dottedKeys.has(seg)) {
+              throw new Error(`Cannot reopen table "[${kp.join('.')}]" created via dotted keys at line ${headerLine}.`);
+            }
+            if (cm.inlineTables.has(seg) || cm.arrayTables.has(seg) || (cm.definedKeys.has(seg) && !cm.implicitTables.has(seg))) {
+              throw new Error(`Cannot redefine "${kp.join('.')}" as a table at line ${headerLine}.`);
+            }
+            if (!hasOwnTomlProp(cursor, seg)) {
+              const next: Record<string, unknown> = {};
+              defineSafeTomlProp(cursor, seg, next);
+              cursor = next;
+            } else {
+              cursor = cursor[seg] as Record<string, unknown>;
+            }
+            cm.explicitTables.add(seg);
+            cm.implicitTables.delete(seg);
+          } else {
+            if (cm.inlineTables.has(seg) || (cm.definedKeys.has(seg) && !cm.arrayTables.has(seg))) {
+              throw new Error(`Cannot define table inside non-table "${kp.slice(0, i + 1).join('.')}" at line ${line}.`);
+            }
+            if (!hasOwnTomlProp(cursor, seg)) {
+              const next: Record<string, unknown> = {};
+              defineSafeTomlProp(cursor, seg, next);
+              cm.implicitTables.add(seg);
+              cursor = next;
+            } else {
+              const existing = cursor[seg];
+              if (Array.isArray(existing) && cm.arrayTables.has(seg)) {
+                cursor = existing[existing.length - 1] as Record<string, unknown>;
+              } else if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+                cursor = existing as Record<string, unknown>;
+              } else {
+                throw new Error(`Cannot redefine "${kp.slice(0, i + 1).join('.')}" as a table at line ${line}.`);
+              }
+            }
           }
-          cursor = cursor[seg] as Record<string, unknown>;
         }
         current = cursor;
         continue;
@@ -523,9 +772,9 @@ export function parseSimpleToml(
       skipWs(false);
       if (peek() !== '=') throw new Error(`Expected "=" after key "${kp.join('.')}" at line ${line}.`);
       advance();
-      const val = parseValue();
+      const parsed = parseValue();
       skipCommentAndEol();
-      setNested(current, kp, val);
+      setNested(current, kp, parsed.value, parsed.isInlineTable);
     }
     return { ok: true, data: root };
   } catch (err) {
@@ -1003,7 +1252,8 @@ export function detectWebSearchConfig(options: {
 export function parseWebSearchItem(
   item: Record<string, unknown>,
   threadId?: string,
-  turnId?: string
+  turnId?: string,
+  options?: { omitTimestamp?: boolean }
 ): CodexWebSearchEvent | null {
   if (!item || item.type !== 'webSearch') return null;
   const id = String(item.id || '').trim();
@@ -1022,6 +1272,11 @@ export function parseWebSearchItem(
     });
   }
   const st = String(item.status || 'completed').toLowerCase();
+  const explicitTs = typeof item.timestamp === 'number'
+    ? item.timestamp
+    : typeof item.createdAt === 'number'
+    ? item.createdAt
+    : undefined;
   return {
     id,
     threadId,
@@ -1029,7 +1284,11 @@ export function parseWebSearchItem(
     query: typeof item.query === 'string' ? redactCodexText(item.query) : undefined,
     status: st === 'failed' ? 'failed' : st === 'inprogress' || st === 'in_progress' ? 'inProgress' : 'completed',
     results,
-    timestamp: Date.now(),
+    ...(explicitTs !== undefined
+      ? { timestamp: explicitTs }
+      : options?.omitTimestamp
+      ? {}
+      : { timestamp: Date.now() }),
   };
 }
 
@@ -1328,6 +1587,7 @@ function deepMergeConfig(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(override)) {
+    if (FORBIDDEN_TOML_KEYS.has(k)) continue;
     if (
       v &&
       typeof v === 'object' &&
@@ -1336,9 +1596,13 @@ function deepMergeConfig(
       typeof out[k] === 'object' &&
       !Array.isArray(out[k])
     ) {
-      out[k] = deepMergeConfig(out[k] as Record<string, unknown>, v as Record<string, unknown>);
+      defineSafeTomlProp(
+        out,
+        k,
+        deepMergeConfig(out[k] as Record<string, unknown>, v as Record<string, unknown>)
+      );
     } else {
-      out[k] = v;
+      defineSafeTomlProp(out, k, v);
     }
   }
   return out;
@@ -1489,8 +1753,33 @@ export function discoverCodexLocalEnvironment(options: {
 }
 
 // ============================================================
-// 7. Accurate Conversation Restoration from thread/read
+// 7. Paginated History Restoration & Cursor Validation
 // ============================================================
+
+export function validateCodexCursor(
+  rawCursor: unknown
+): { ok: true; cursor: string | null } | { ok: false; error: string } {
+  if (rawCursor === undefined || rawCursor === null) {
+    return { ok: true, cursor: null };
+  }
+  if (typeof rawCursor !== 'string') {
+    return { ok: false, error: 'Pagination cursor must be a string or null.' };
+  }
+  if (!rawCursor.trim()) {
+    return { ok: false, error: 'Pagination cursor must not be empty or whitespace.' };
+  }
+  if (rawCursor.length > 2048) {
+    return { ok: false, error: 'Pagination cursor exceeds maximum length.' };
+  }
+  // Reject ASCII control characters
+  for (let i = 0; i < rawCursor.length; i++) {
+    const code = rawCursor.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return { ok: false, error: 'Pagination cursor contains invalid control characters.' };
+    }
+  }
+  return { ok: true, cursor: rawCursor };
+}
 
 function mapCommandStatus(
   raw: unknown
@@ -1514,154 +1803,262 @@ function mapTurnItemStatus(
   return 'unknown';
 }
 
-export function restoreConversationFromThreadRead(
-  rawThread: Record<string, unknown>,
-  fallbackThreadId: string,
-  existingIds: Set<string> = new Set(),
-  pagination?: { nextCursor?: string; hasMore?: boolean }
+function convertRawHistoryItem(
+  it: unknown,
+  context: { threadId: string; turnId: string; turnStatus: string; turnTs?: number; index: number }
+): CodexRestoredItem | null {
+  if (!it || typeof it !== 'object') return null;
+  const obj = it as Record<string, unknown>;
+  const itemId = String(obj.id || `${context.threadId}_${context.turnId}_${context.index}`);
+  const itemType = String(obj.type || '');
+  const itemTs = typeof obj.createdAt === 'number' ? obj.createdAt : context.turnTs;
+  const effectiveTurnId = typeof obj.turnId === 'string' && obj.turnId ? obj.turnId : context.turnId || undefined;
+
+  if (itemType === 'userMessage') {
+    const contentArr = Array.isArray(obj.content) ? obj.content : [];
+    const text = contentArr
+      .map((c) => {
+        if (!c || typeof c !== 'object') return '';
+        const cc = c as Record<string, unknown>;
+        if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
+        if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'user',
+      kind: 'message',
+      text,
+      status: 'completed',
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+    };
+  }
+  if (itemType === 'agentMessage') {
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'assistant',
+      kind: 'message',
+      text: String(obj.text || ''),
+      status: mapTurnItemStatus(context.turnStatus),
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+    };
+  }
+  if (itemType === 'commandExecution') {
+    const cmdStatus = mapCommandStatus(
+      obj.status ?? (context.turnStatus === 'interrupted' ? 'interrupted' : undefined)
+    );
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'command',
+      text: redactCodexText(obj.command || ''),
+      status: cmdStatus,
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      command: {
+        id: itemId,
+        command: redactCodexText(obj.command || ''),
+        cwd: typeof obj.cwd === 'string' ? obj.cwd : undefined,
+        output: redactCodexText(obj.aggregatedOutput || ''),
+        status: cmdStatus,
+        exitCode: typeof obj.exitCode === 'number' ? obj.exitCode : undefined,
+      },
+    };
+  }
+  if (itemType === 'fileChange') {
+    const changes = Array.isArray(obj.changes)
+      ? obj.changes
+          .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+          .map((c) => ({
+            path: String(c.path || ''),
+            kind: typeof c.kind === 'string' ? c.kind : undefined,
+            diff: typeof c.diff === 'string' ? redactCodexText(c.diff) : undefined,
+          }))
+          .filter((c) => Boolean(c.path))
+      : [];
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'file_change',
+      text: `${changes.length} file change(s)`,
+      status: mapTurnItemStatus(context.turnStatus),
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      changes,
+    };
+  }
+  if (itemType === 'webSearch') {
+    const ws = parseWebSearchItem(obj, context.threadId, effectiveTurnId, { omitTimestamp: true });
+    if (!ws) return null;
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'web_search',
+      text: ws.query ? `Web search: ${ws.query}` : 'Web search',
+      status: ws.status === 'failed' ? 'failed' : ws.status === 'inProgress' ? 'running' : 'completed',
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      webSearch: itemTs !== undefined ? { ...ws, timestamp: itemTs } : ws,
+    };
+  }
+  if (itemType === 'collabAgentToolCall') {
+    const sub = parseCollabAgentToolCall(obj, context.threadId, effectiveTurnId, { omitTimestamp: true });
+    if (!sub) return null;
+    const subStatus =
+      sub.status === 'failed'
+        ? 'failed'
+        : sub.status === 'interrupted'
+        ? 'interrupted'
+        : sub.status === 'inProgress'
+        ? 'running'
+        : sub.status === 'completed'
+        ? 'completed'
+        : 'unknown';
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'subagent',
+      text: sub.task || `Subagent action: ${sub.action}`,
+      status: subStatus,
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      subagent: itemTs !== undefined ? { ...sub, updatedAt: itemTs } : sub,
+    };
+  }
+  return null;
+}
+
+export function restoreConversationFromTurns(
+  turns: unknown[],
+  metadata: {
+    threadId: string;
+    title?: string;
+    cwd?: string;
+    createdAt?: number;
+    updatedAt?: number;
+  },
+  options?: {
+    existingIds?: Set<string>;
+    sortDirection?: 'asc' | 'desc';
+    nextCursor?: string | null;
+    backwardsCursor?: string | null;
+    hasMore?: boolean;
+    paginationSupported?: boolean;
+  }
 ): CodexConversationSnapshot {
-  const threadId = String(rawThread.id || fallbackThreadId || '').trim();
-  const turns = Array.isArray(rawThread.turns) ? rawThread.turns : [];
+  const existingIds = options?.existingIds ?? new Set<string>();
+  const sortDirection = options?.sortDirection ?? 'asc';
+  const orderedTurns = sortDirection === 'desc' ? [...turns].reverse() : [...turns];
   const items: CodexRestoredItem[] = [];
+  const seenIds = new Set<string>();
   const interruptedTurnIds: string[] = [];
 
-  const pushUnique = (item: CodexRestoredItem) => {
-    if (existingIds.has(item.id) || items.some((x) => x.id === item.id)) return;
-    items.push(item);
-  };
-
-  for (const t of turns) {
+  for (const t of orderedTurns) {
     if (!t || typeof t !== 'object') continue;
     const turn = t as Record<string, unknown>;
     const turnId = String(turn.id || '');
     const turnStatus = String(turn.status || '').toLowerCase().trim();
-    if ((turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') && turnId) {
+    if (
+      (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') &&
+      turnId &&
+      !interruptedTurnIds.includes(turnId)
+    ) {
       interruptedTurnIds.push(turnId);
     }
     const turnItems = Array.isArray(turn.items) ? turn.items : [];
     const turnTs = typeof turn.createdAt === 'number' ? turn.createdAt : undefined;
-
     for (let idx = 0; idx < turnItems.length; idx++) {
-      const it = turnItems[idx];
-      if (!it || typeof it !== 'object') continue;
-      const obj = it as Record<string, unknown>;
-      const itemId = String(obj.id || `${threadId}_${turnId}_${idx}`);
-      const itemType = String(obj.type || '');
-      const itemTs = typeof obj.createdAt === 'number' ? obj.createdAt : turnTs;
-
-      if (itemType === 'userMessage') {
-        const contentArr = Array.isArray(obj.content) ? obj.content : [];
-        const text = contentArr
-          .map((c) => {
-            if (!c || typeof c !== 'object') return '';
-            const cc = c as Record<string, unknown>;
-            if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
-            if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
-            return '';
-          })
-          .filter(Boolean)
-          .join('\n');
-        // Preserve ordinary user conversation text without mutating it.
-        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: itemTs });
-      } else if (itemType === 'agentMessage') {
-        // Preserve ordinary assistant text; keep honest status from turn.
-        pushUnique({
-          id: itemId,
-          role: 'assistant',
-          kind: 'message',
-          text: String(obj.text || ''),
-          status: mapTurnItemStatus(turnStatus),
-          timestamp: itemTs,
-        });
-      } else if (itemType === 'commandExecution') {
-        const cmdStatus = mapCommandStatus(obj.status ?? (turnStatus === 'interrupted' ? 'interrupted' : undefined));
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'command',
-          text: redactCodexText(obj.command || ''),
-          status: cmdStatus,
-          timestamp: itemTs,
-          command: {
-            id: itemId,
-            command: redactCodexText(obj.command || ''),
-            cwd: typeof obj.cwd === 'string' ? obj.cwd : undefined,
-            output: redactCodexText(obj.aggregatedOutput || ''),
-            status: cmdStatus,
-            exitCode: typeof obj.exitCode === 'number' ? obj.exitCode : undefined,
-          },
-        });
-      } else if (itemType === 'fileChange') {
-        const changes = Array.isArray(obj.changes)
-          ? obj.changes
-              .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
-              .map((c) => ({
-                path: String(c.path || ''),
-                kind: typeof c.kind === 'string' ? c.kind : undefined,
-                diff: typeof c.diff === 'string' ? redactCodexText(c.diff) : undefined,
-              }))
-              .filter((c) => Boolean(c.path))
-          : [];
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'file_change',
-          text: `${changes.length} file change(s)`,
-          status: mapTurnItemStatus(turnStatus || 'completed'),
-          timestamp: itemTs,
-          changes,
-        });
-      } else if (itemType === 'webSearch') {
-        const ws = parseWebSearchItem(obj, threadId, turnId);
-        if (ws) {
-          pushUnique({
-            id: itemId,
-            role: 'tool',
-            kind: 'web_search',
-            text: ws.query ? `Web search: ${ws.query}` : 'Web search',
-            status: ws.status === 'failed' ? 'failed' : ws.status === 'inProgress' ? 'running' : 'completed',
-            timestamp: itemTs,
-            webSearch: { ...ws, timestamp: itemTs ?? ws.timestamp },
-          });
-        }
-      } else if (itemType === 'collabAgentToolCall') {
-        const sub = parseCollabAgentToolCall(obj, threadId, turnId);
-        if (sub) {
-          const subStatus =
-            sub.status === 'failed'
-              ? 'failed'
-              : sub.status === 'interrupted'
-              ? 'interrupted'
-              : sub.status === 'inProgress'
-              ? 'running'
-              : sub.status === 'completed'
-              ? 'completed'
-              : 'unknown';
-          pushUnique({
-            id: itemId,
-            role: 'tool',
-            kind: 'subagent',
-            text: sub.task || `Subagent action: ${sub.action}`,
-            status: subStatus,
-            timestamp: itemTs,
-            subagent: itemTs ? { ...sub, updatedAt: itemTs } : sub,
-          });
-        }
-      }
+      const converted = convertRawHistoryItem(turnItems[idx], {
+        threadId: metadata.threadId,
+        turnId,
+        turnStatus,
+        turnTs,
+        index: idx,
+      });
+      if (!converted) continue;
+      if (existingIds.has(converted.id) || seenIds.has(converted.id)) continue;
+      seenIds.add(converted.id);
+      items.push(converted);
     }
   }
 
   return {
-    threadId,
-    title: typeof rawThread.title === 'string' ? rawThread.title : undefined,
-    cwd: typeof rawThread.cwd === 'string' ? rawThread.cwd : undefined,
-    createdAt: typeof rawThread.createdAt === 'number' ? rawThread.createdAt : undefined,
-    updatedAt: typeof rawThread.updatedAt === 'number' ? rawThread.updatedAt : undefined,
-    ...(pagination?.nextCursor ? { nextCursor: pagination.nextCursor } : {}),
-    ...(pagination?.hasMore !== undefined ? { hasMore: pagination.hasMore } : {}),
+    threadId: metadata.threadId,
+    ...(metadata.title ? { title: metadata.title } : {}),
+    ...(metadata.cwd ? { cwd: metadata.cwd } : {}),
+    ...(metadata.createdAt !== undefined ? { createdAt: metadata.createdAt } : {}),
+    ...(metadata.updatedAt !== undefined ? { updatedAt: metadata.updatedAt } : {}),
+    ...(options?.nextCursor !== undefined ? { nextCursor: options.nextCursor } : {}),
+    ...(options?.backwardsCursor !== undefined ? { backwardsCursor: options.backwardsCursor } : {}),
+    sortDirection,
+    ...(options?.hasMore !== undefined ? { hasMore: options.hasMore } : {}),
+    loadedTurnCount: orderedTurns.filter((t) => Boolean(t && typeof t === 'object')).length,
+    ...(options?.paginationSupported !== undefined ? { paginationSupported: options.paginationSupported } : {}),
     interruptedTurnIds,
     items,
   };
+}
+
+export function restoreItemsFromList(
+  rawItems: unknown[],
+  context: { threadId: string; turnId?: string; turnStatus?: string },
+  options?: { existingIds?: Set<string>; sortDirection?: 'asc' | 'desc' }
+): CodexRestoredItem[] {
+  const existingIds = options?.existingIds ?? new Set<string>();
+  const ordered = options?.sortDirection === 'desc' ? [...rawItems].reverse() : [...rawItems];
+  const out: CodexRestoredItem[] = [];
+  const seen = new Set<string>();
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const converted = convertRawHistoryItem(ordered[idx], {
+      threadId: context.threadId,
+      turnId: context.turnId || '',
+      turnStatus: String(context.turnStatus || '').toLowerCase().trim(),
+      index: idx,
+    });
+    if (!converted) continue;
+    if (existingIds.has(converted.id) || seen.has(converted.id)) continue;
+    seen.add(converted.id);
+    out.push(converted);
+  }
+  return out;
+}
+
+export function restoreConversationFromThreadRead(
+  rawThread: Record<string, unknown>,
+  fallbackThreadId: string,
+  existingIds: Set<string> = new Set(),
+  pagination?: {
+    nextCursor?: string | null;
+    backwardsCursor?: string | null;
+    hasMore?: boolean;
+    sortDirection?: 'asc' | 'desc';
+    paginationSupported?: boolean;
+  }
+): CodexConversationSnapshot {
+  const threadId = String(rawThread.id || fallbackThreadId || '').trim();
+  const turns = Array.isArray(rawThread.turns) ? rawThread.turns : [];
+  return restoreConversationFromTurns(
+    turns,
+    {
+      threadId,
+      title: typeof rawThread.title === 'string' ? rawThread.title : undefined,
+      cwd: typeof rawThread.cwd === 'string' ? rawThread.cwd : undefined,
+      createdAt: typeof rawThread.createdAt === 'number' ? rawThread.createdAt : undefined,
+      updatedAt: typeof rawThread.updatedAt === 'number' ? rawThread.updatedAt : undefined,
+    },
+    {
+      existingIds,
+      sortDirection: pagination?.sortDirection ?? 'asc',
+      nextCursor: pagination?.nextCursor,
+      backwardsCursor: pagination?.backwardsCursor,
+      hasMore: pagination?.hasMore,
+      paginationSupported: pagination?.paginationSupported,
+    }
+  );
 }
 
 // ============================================================
@@ -1676,6 +2073,7 @@ export function buildDynamicCapabilityMatrix(input: {
   hasSkills?: boolean;
   hasMcp?: boolean;
   threadReadSupported?: boolean | null;
+  historyPaginationSupported?: boolean | null;
   pluginListSupported?: boolean | null;
   subagentEventSeen?: boolean;
   customAgentCount?: number;
@@ -1696,7 +2094,7 @@ export function buildDynamicCapabilityMatrix(input: {
         : 'unverified',
       detail: input.status.codexVersion
         ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
-        : 'Requires local Codex CLI + Companion Bridge v3.7.0+',
+        : 'Requires local Codex CLI + Companion Bridge v3.8.0+',
       runtimeConfirmed: connected,
     },
     {
@@ -1714,20 +2112,20 @@ export function buildDynamicCapabilityMatrix(input: {
     },
     {
       id: 'thread-read',
-      label: 'Conversation Restoration (thread/read)',
+      label: 'History Pagination (thread/turns/list)',
       status:
-        input.threadReadSupported === true
+        input.historyPaginationSupported === true
           ? 'verified'
-          : input.threadReadSupported === false
+          : input.historyPaginationSupported === false
           ? 'unsupported'
           : 'version_dependent',
       detail:
-        input.threadReadSupported === true
-          ? 'Confirmed on this runtime with verified thread-to-workspace mapping.'
-          : input.threadReadSupported === false
-          ? 'Not supported by the installed Codex App Server version.'
-          : 'Requires a started/resumed thread and verified dynamically at runtime.',
-      runtimeConfirmed: input.threadReadSupported === true,
+        input.historyPaginationSupported === true
+          ? 'Verified on this runtime via thread/turns/list (with thread/read metadata only).'
+          : input.historyPaginationSupported === false
+          ? 'thread/turns/list is not supported by this Codex App Server version (deprecated full-history fallback disabled).'
+          : 'Unverified until a paginated thread/turns/list response is received.',
+      runtimeConfirmed: input.historyPaginationSupported === true,
     },
     {
       id: 'subagents',
@@ -1784,21 +2182,19 @@ export function buildDynamicCapabilityMatrix(input: {
     },
     {
       id: 'plugins',
-      label: 'Codex Plugins (plugin.json / plugin/list)',
+      label: 'Codex Plugins (Local Manifest / Experimental API)',
       status:
         input.pluginListSupported === true
-          ? 'verified'
-          : input.pluginListSupported === false
-          ? 'version_dependent'
+          ? 'experimental'
           : (input.pluginCount || 0) > 0
           ? 'available'
           : 'experimental',
       detail:
         input.pluginListSupported === true
-          ? 'Runtime plugin/list confirmed active plugin inventory.'
+          ? 'Experimental runtime plugin/list probed successfully; API remains under development per Codex docs.'
           : (input.pluginCount || 0) > 0
-          ? `${input.pluginCount} local manifest(s) found (not installed/confirmed active by runtime).`
-          : 'Local manifest discovery available; runtime plugin/list varies by CLI version.',
+          ? `${input.pluginCount} local manifest(s) discovered (not proven installed/enabled). Runtime plugin/list is experimental and disabled during standard refresh.`
+          : 'Local manifest discovery only. Runtime plugin/list is experimental and not called in standard production refresh.',
       runtimeConfirmed: input.pluginListSupported === true,
     },
     {

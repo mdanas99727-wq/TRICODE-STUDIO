@@ -48,6 +48,7 @@ import type {
   CodexDiscoveryResult,
   CodexImageAttachment,
   CodexPluginInfo,
+  CodexRestoredItem,
   CodexSubagentRecord,
   CodexWebSearchEvent,
   CodexWebSearchMode,
@@ -61,9 +62,10 @@ import {
   codexFetchThreads,
   codexGetStatus,
   codexInterruptTurn,
+  codexListThreadTurns,
   codexReadAccount,
   codexReadConfig,
-  codexReadThread,
+  codexReadThreadMetadata,
   codexReconnect,
   codexReloadMcp,
   codexRespondApproval,
@@ -182,7 +184,15 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const [discovery, setDiscovery] = useState<CodexDiscoveryResult | null>(null);
   const [runtimePlugins, setRuntimePlugins] = useState<CodexPluginInfo[]>([]);
   const [pluginListSupported, setPluginListSupported] = useState<boolean | null>(null);
-  const [threadReadSupported, setThreadReadSupported] = useState<boolean | null>(null);
+  const [pluginProbeBusy, setPluginProbeBusy] = useState<boolean>(false);
+  const [pluginProbeNote, setPluginProbeNote] = useState<string | null>(null);
+  const [historyPaginationSupported, setHistoryPaginationSupported] = useState<boolean | null>(null);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState<boolean>(false);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState<boolean>(false);
+  const [historyLoadedTurns, setHistoryLoadedTurns] = useState<number>(0);
+  const [historyInterruptedTurnIds, setHistoryInterruptedTurnIds] = useState<string[]>([]);
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const [webSearchModeOverride, setWebSearchModeOverride] = useState<CodexWebSearchMode | undefined>(undefined);
   const [attachments, setAttachments] = useState<CodexImageAttachment[]>([]);
   const [rightTab, setRightTab] = useState<
@@ -194,6 +204,11 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const [showInspector, setShowInspector] = useState<boolean>(true);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const usedCursorsRef = useRef<Set<string>>(new Set());
+  const loadedItemIdsRef = useRef<Set<string>>(new Set());
+  const historyMetaRef = useRef<{ title?: string; cwd?: string; createdAt?: number; updatedAt?: number } | undefined>(
+    undefined
+  );
 
   useEffect(() => {
     if (!selectedCwd && approvedRoots[0]) {
@@ -234,7 +249,8 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     async (forceReloadSkills = false) => {
       if (!bridge.connected) return;
       try {
-        const [modelRes, threadRes, skillRes, mcpRes, discRes, pluginRes, cfgRes] =
+        // Note: experimental plugin/list is intentionally excluded from routine production refresh.
+        const [modelRes, threadRes, skillRes, mcpRes, discRes, cfgRes] =
           await Promise.allSettled([
             codexFetchModels(bridge),
             codexFetchThreads(bridge, 30),
@@ -245,7 +261,6 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
             }),
             codexFetchMcpServers(bridge),
             codexDiscoverLocal(bridge, selectedCwd || undefined),
-            codexFetchPlugins(bridge),
             codexReadConfig(bridge),
           ]);
         if (modelRes.status === 'fulfilled') {
@@ -272,10 +287,6 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         if (discRes.status === 'fulfilled') {
           setDiscovery(discRes.value);
         }
-        if (pluginRes.status === 'fulfilled') {
-          setPluginListSupported(pluginRes.value.supported);
-          setRuntimePlugins(pluginRes.value.plugins);
-        }
         if (cfgRes.status === 'fulfilled' && cfgRes.value) {
           const raw = (cfgRes.value as Record<string, unknown>).config || cfgRes.value;
           const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
@@ -292,6 +303,28 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     },
     [bridge, selectedCwd, extraSkillRoot, selectedModel]
   );
+
+  const handleProbeExperimentalPlugins = useCallback(async () => {
+    if (!bridge.connected) return;
+    setPluginProbeBusy(true);
+    setPluginProbeNote(null);
+    try {
+      const res = await codexFetchPlugins(bridge, { experimental: true });
+      setPluginListSupported(res.supported);
+      setRuntimePlugins(res.plugins);
+      if (res.supported) {
+        setPluginProbeNote(`Experimental plugin/list responded with ${res.plugins.length} plugin(s).`);
+      } else {
+        setPluginProbeNote(res.error || 'Experimental plugin/list is unavailable on this Codex CLI version.');
+      }
+    } catch (err) {
+      setPluginListSupported(false);
+      setRuntimePlugins([]);
+      setPluginProbeNote(err instanceof Error ? err.message : 'Experimental plugin/list probe failed.');
+    } finally {
+      setPluginProbeBusy(false);
+    }
+  }, [bridge]);
 
   const handleCodexEvent = useCallback(
     (evt: CodexStreamEvent) => {
@@ -612,6 +645,15 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       setSubagents([]);
       setWebSearches([]);
       setAttachments([]);
+      setHistoryCursor(null);
+      setHistoryHasMore(false);
+      setHistoryLoadingMore(false);
+      setHistoryLoadedTurns(0);
+      setHistoryInterruptedTurnIds([]);
+      setHistoryNotice(null);
+      usedCursorsRef.current = new Set();
+      loadedItemIdsRef.current = new Set();
+      historyMetaRef.current = undefined;
       setThreads((prev) => [thread, ...prev.filter((t) => t.id !== thread.id)].slice(0, 50));
       onToast(`Started Codex thread ${thread.id.slice(0, 8)}.`, 'success');
     } catch (err) {
@@ -623,73 +665,91 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     }
   };
 
+  const splitRestoredItems = useCallback((items: CodexRestoredItem[]) => {
+    const restoredMessages: CodexMessageItem[] = [];
+    const restoredCommands: CodexCommandExecution[] = [];
+    const restoredFiles: CodexChangedFile[] = [];
+    const restoredWeb: CodexWebSearchEvent[] = [];
+    const restoredSubs: CodexSubagentRecord[] = [];
+    const seenMsg = new Set<string>();
+    for (const it of items) {
+      if (it.kind === 'command' && it.command) {
+        restoredCommands.push(it.command);
+      } else if (it.kind === 'file_change' && it.changes) {
+        restoredFiles.push(...it.changes);
+      } else if (it.kind === 'web_search' && it.webSearch) {
+        restoredWeb.push(it.webSearch);
+      } else if (it.kind === 'subagent' && it.subagent) {
+        restoredSubs.push(it.subagent);
+      } else if (!seenMsg.has(it.id)) {
+        seenMsg.add(it.id);
+        restoredMessages.push({
+          id: it.id,
+          role: it.role,
+          kind: it.kind,
+          text: it.text,
+          status: it.status,
+          ...(it.timestamp !== undefined ? { timestamp: it.timestamp } : {}),
+        });
+      }
+    }
+    return { restoredMessages, restoredCommands, restoredFiles, restoredWeb, restoredSubs };
+  }, []);
+
   const handleResumeThread = async (threadId: string) => {
     setBusy(true);
     setAttachments([]);
+    setHistoryCursor(null);
+    setHistoryHasMore(false);
+    setHistoryLoadingMore(false);
+    setHistoryLoadedTurns(0);
+    setHistoryInterruptedTurnIds([]);
+    setHistoryNotice(null);
+    usedCursorsRef.current = new Set();
+    loadedItemIdsRef.current = new Set();
+    historyMetaRef.current = undefined;
     try {
       const resumed = await codexResumeThread(bridge, threadId);
       setActiveThreadId(resumed.id);
       if (resumed.cwd) setSelectedCwd(resumed.cwd);
       try {
-        const snapshot = await codexReadThread(bridge, resumed.id);
-        setThreadReadSupported(true);
-        const restoredMessages: CodexMessageItem[] = [];
-        const restoredCommands: CodexCommandExecution[] = [];
-        const restoredFiles: CodexChangedFile[] = [];
-        const restoredWeb: CodexWebSearchEvent[] = [];
-        const restoredSubs: CodexSubagentRecord[] = [];
-        const seenMsg = new Set<string>();
-        for (const it of snapshot.items) {
-          if (it.kind === 'command' && it.command) {
-            restoredCommands.push(it.command);
-          } else if (it.kind === 'file_change' && it.changes) {
-            restoredFiles.push(...it.changes);
-          } else if (it.kind === 'web_search' && it.webSearch) {
-            restoredWeb.push(it.webSearch);
-          } else if (it.kind === 'subagent' && it.subagent) {
-            restoredSubs.push(it.subagent);
-          } else if (!seenMsg.has(it.id)) {
-            seenMsg.add(it.id);
-            restoredMessages.push({
-              id: it.id,
-              role: it.role,
-              kind: it.kind,
-              text: it.text,
-              status: it.status,
-              timestamp: it.timestamp,
-            });
-          }
-        }
-        if (snapshot.interruptedTurnIds.length > 0) {
-          restoredMessages.push({
-            id: `interrupted_${resumed.id}`,
-            role: 'system',
-            kind: 'notice',
-            text: `Restored conversation contains ${snapshot.interruptedTurnIds.length} interrupted turn(s).`,
-            status: 'completed',
-            timestamp: Date.now(),
-          });
-        }
-        if (snapshot.hasMore) {
-          restoredMessages.push({
-            id: `more_${resumed.id}`,
-            role: 'system',
-            kind: 'notice',
-            text: 'Additional older conversation items exist on the Codex runtime (paginated response).',
-            status: 'completed',
-            timestamp: Date.now(),
-          });
-        }
-        setMessages(restoredMessages);
-        setCommands(restoredCommands);
-        setChangedFiles(restoredFiles);
-        setWebSearches(restoredWeb);
-        setSubagents(restoredSubs);
-        onToast(`Resumed and restored ${snapshot.items.length} item(s).`, 'success');
-      } catch {
-        setThreadReadSupported(false);
-        appendNotice(`Resumed Codex thread ${resumed.id} (history restoration unavailable on this CLI version).`, 'notice');
-        onToast('Resumed Codex conversation.', 'success');
+        const metadata = await codexReadThreadMetadata(bridge, resumed.id);
+        historyMetaRef.current = metadata;
+        const snapshot = await codexListThreadTurns(bridge, {
+          threadId: resumed.id,
+          limit: 20,
+          sortDirection: 'desc',
+          itemsView: 'full',
+          usedCursors: usedCursorsRef.current,
+          metadata,
+        });
+        setHistoryPaginationSupported(true);
+        for (const it of snapshot.items) loadedItemIdsRef.current.add(it.id);
+        const split = splitRestoredItems(snapshot.items);
+        setMessages(split.restoredMessages);
+        setCommands(split.restoredCommands);
+        setChangedFiles(split.restoredFiles);
+        setWebSearches(split.restoredWeb);
+        setSubagents(split.restoredSubs);
+        setHistoryCursor(snapshot.nextCursor ?? null);
+        setHistoryHasMore(Boolean(snapshot.hasMore && snapshot.nextCursor));
+        setHistoryLoadedTurns(snapshot.loadedTurnCount ?? 0);
+        setHistoryInterruptedTurnIds(snapshot.interruptedTurnIds);
+        onToast(`Resumed and restored ${snapshot.items.length} item(s) via paginated history.`, 'success');
+      } catch (err) {
+        setHistoryPaginationSupported(false);
+        setHistoryCursor(null);
+        setHistoryHasMore(false);
+        const reason = err instanceof Error ? err.message : 'History pagination unavailable.';
+        setHistoryNotice(
+          `History pagination (thread/turns/list) is unavailable on this CLI version; deprecated full-history loading is disabled. (${reason})`
+        );
+        setMessages([]);
+        setCommands([]);
+        setChangedFiles([]);
+        setWebSearches([]);
+        setSubagents([]);
+        onToast('Resumed Codex conversation (paginated history unavailable).', 'info');
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to resume thread.';
@@ -697,6 +757,72 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       onToast(msg, 'error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleLoadOlderHistory = async () => {
+    if (!activeThreadId || !historyCursor || historyLoadingMore) return;
+    setHistoryLoadingMore(true);
+    setHistoryNotice(null);
+    try {
+      const snapshot = await codexListThreadTurns(bridge, {
+        threadId: activeThreadId,
+        cursor: historyCursor,
+        limit: 20,
+        sortDirection: 'desc',
+        itemsView: 'full',
+        existingIds: loadedItemIdsRef.current,
+        usedCursors: usedCursorsRef.current,
+        metadata: historyMetaRef.current,
+      });
+      setHistoryPaginationSupported(true);
+      for (const it of snapshot.items) loadedItemIdsRef.current.add(it.id);
+      const older = splitRestoredItems(snapshot.items);
+      if (older.restoredMessages.length > 0) {
+        setMessages((prev) => {
+          const existing = new Set(prev.map((m) => m.id));
+          return [...older.restoredMessages.filter((m) => !existing.has(m.id)), ...prev];
+        });
+      }
+      if (older.restoredCommands.length > 0) {
+        setCommands((prev) => {
+          const existing = new Set(prev.map((c) => c.id));
+          return [...older.restoredCommands.filter((c) => !existing.has(c.id)), ...prev];
+        });
+      }
+      if (older.restoredFiles.length > 0) {
+        setChangedFiles((prev) => {
+          const existing = new Set(prev.map((f) => f.path));
+          return [...older.restoredFiles.filter((f) => !existing.has(f.path)), ...prev];
+        });
+      }
+      if (older.restoredWeb.length > 0) {
+        setWebSearches((prev) => {
+          const existing = new Set(prev.map((w) => w.id));
+          return [...older.restoredWeb.filter((w) => !existing.has(w.id)), ...prev];
+        });
+      }
+      if (older.restoredSubs.length > 0) {
+        setSubagents((prev) => {
+          const existing = new Set(prev.map((s) => s.id));
+          return [...older.restoredSubs.filter((s) => !existing.has(s.id)), ...prev];
+        });
+      }
+      if (snapshot.interruptedTurnIds.length > 0) {
+        setHistoryInterruptedTurnIds((prev) =>
+          Array.from(new Set([...prev, ...snapshot.interruptedTurnIds]))
+        );
+      }
+      setHistoryLoadedTurns((prev) => prev + (snapshot.loadedTurnCount ?? 0));
+      setHistoryCursor(snapshot.nextCursor ?? null);
+      setHistoryHasMore(Boolean(snapshot.hasMore && snapshot.nextCursor));
+      onToast(`Loaded ${snapshot.items.length} older history item(s).`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load older history.';
+      setHistoryNotice(msg);
+      onToast(msg, 'error');
+    } finally {
+      setHistoryLoadingMore(false);
     }
   };
 
@@ -871,7 +997,8 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         hasModels: models.length > 0,
         hasSkills: skills.length > 0,
         hasMcp: codexMcpServers.length > 0,
-        threadReadSupported,
+        threadReadSupported: historyPaginationSupported,
+        historyPaginationSupported,
         pluginListSupported,
         subagentEventSeen: subagents.length > 0,
         customAgentCount: discovery?.customAgents.length || 0,
@@ -884,7 +1011,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       models.length,
       skills.length,
       codexMcpServers.length,
-      threadReadSupported,
+      historyPaginationSupported,
       pluginListSupported,
       subagents.length,
       discovery,
@@ -1210,7 +1337,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-zinc-100">
                       {!bridge.connected || status.connectionState === 'bridge_required'
-                        ? 'Connect Local Companion Bridge (v3.7.0+)'
+                        ? 'Connect Local Companion Bridge (v3.8.0+)'
                         : status.connectionState === 'cli_missing'
                         ? 'Install OpenAI Codex CLI Locally'
                         : 'Sign in to Your Codex Account'}
@@ -1232,7 +1359,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Open Settings → Companion Bridge
                     </button>
                     <span className="text-[10.5px] text-zinc-500">
-                      Download the updated v3.7.0 bridge script and connect using your pairing token.
+                      Download the updated v3.8.0 bridge script and connect using your pairing token.
                     </span>
                   </div>
                 )}
@@ -1287,6 +1414,47 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       </div>
                     )}
                   </div>
+                )}
+              </div>
+            )}
+
+            {activeThreadId && (historyPaginationSupported !== null || historyNotice || historyInterruptedTurnIds.length > 0) && (
+              <div className="rounded-lg border border-white/[0.08] bg-[#101116] px-3 py-2 text-[10.5px] space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-zinc-400">
+                    {historyPaginationSupported === true
+                      ? historyHasMore && historyCursor
+                        ? `Partial history: showing ${historyLoadedTurns} recent turn(s) — older history available.`
+                        : `All ${historyLoadedTurns} turn(s) loaded.`
+                      : historyPaginationSupported === false
+                      ? 'Paginated history unavailable (deprecated full-history loading disabled).'
+                      : 'History status pending.'}
+                  </span>
+                  {historyHasMore && historyCursor && (
+                    <button
+                      type="button"
+                      disabled={historyLoadingMore}
+                      onClick={handleLoadOlderHistory}
+                      className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                    >
+                      {historyLoadingMore ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          Loading older…
+                        </>
+                      ) : (
+                        'Load older history'
+                      )}
+                    </button>
+                  )}
+                </div>
+                {historyInterruptedTurnIds.length > 0 && (
+                  <div className="text-[10px] text-amber-300">
+                    Restored history includes {historyInterruptedTurnIds.length} interrupted turn(s) across loaded pages.
+                  </div>
+                )}
+                {historyNotice && (
+                  <div className="text-[10px] text-zinc-400">{historyNotice}</div>
                 )}
               </div>
             )}
@@ -1803,29 +1971,50 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-zinc-300"
                     >
                       <RefreshCw className="h-2.5 w-2.5" />
-                      Scan
+                      Scan Local
                     </button>
                   </div>
-                  <p className="text-[10px] text-zinc-500">
-                    Runtime <code className="text-zinc-300">plugin/list</code>:{' '}
-                    {pluginListSupported === true
-                      ? 'Supported & verified'
-                      : pluginListSupported === false
-                      ? 'Unavailable on this CLI version'
-                      : 'Pending runtime check'}
-                  </p>
+                  <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2 space-y-1.5 text-[10px] text-zinc-400">
+                    <p>
+                      Experimental runtime <code className="text-zinc-200">plugin/list</code> is disabled in standard metadata refresh.
+                      Status:{' '}
+                      <span className={pluginListSupported === true ? 'text-emerald-300' : 'text-zinc-300'}>
+                        {pluginListSupported === true
+                          ? 'Responded (experimental)'
+                          : pluginListSupported === false
+                          ? 'Unavailable on this CLI version'
+                          : 'Not probed'}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      disabled={!bridge.connected || pluginProbeBusy}
+                      onClick={handleProbeExperimentalPlugins}
+                      className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+                    >
+                      {pluginProbeBusy ? (
+                        <>
+                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                          Probing…
+                        </>
+                      ) : (
+                        'Probe Experimental plugin/list'
+                      )}
+                    </button>
+                    {pluginProbeNote && <div className="text-[9.5px] text-zinc-400">{pluginProbeNote}</div>}
+                  </div>
                   {runtimePlugins.map((p) => (
                     <div key={`rt_${p.name}`} className="rounded border border-emerald-500/30 bg-[#14151c] p-2 space-y-0.5">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1">
                         <span className="font-medium text-emerald-200">{p.name}</span>
-                        <span className="text-[9px] text-emerald-300">runtime active</span>
+                        <span className="text-[9px] text-emerald-300">runtime confirmed</span>
                       </div>
                       {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}
                     </div>
                   ))}
                   {(discovery?.plugins || []).length === 0 && runtimePlugins.length === 0 ? (
                     <p className="text-[10.5px] text-zinc-500">
-                      No local plugin manifests discovered. Local manifests are never marked active without runtime confirmation.
+                      No local plugin manifests discovered. Local manifests are never marked installed or active without runtime confirmation.
                     </p>
                   ) : (
                     (discovery?.plugins || []).map((p) => (
@@ -1833,7 +2022,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-medium text-zinc-200">{p.name}</span>
                           <span className="rounded bg-black/40 px-1 text-[9px] text-zinc-400">
-                            {p.valid ? 'unconfirmed' : 'invalid'}
+                            {p.valid ? 'local manifest (unconfirmed)' : 'invalid manifest'}
                           </span>
                         </div>
                         {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}

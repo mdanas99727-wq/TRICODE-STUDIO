@@ -35,7 +35,8 @@ export interface CodexSubagentRecord {
     summary?: string;
   }>;
   result?: string;
-  updatedAt: number;
+  /** Optional unix timestamp; omitted when not supplied by history source. */
+  updatedAt?: number;
 }
 
 export interface CodexCustomAgentDef {
@@ -91,7 +92,8 @@ export interface CodexWebSearchEvent {
   query?: string;
   status: 'inProgress' | 'completed' | 'failed';
   results: CodexWebSearchResultItem[];
-  timestamp: number;
+  /** Optional unix timestamp; omitted when not supplied by history source. */
+  timestamp?: number;
 }
 
 export interface CodexPluginInfo {
@@ -121,6 +123,7 @@ export interface CodexDiscoveryResult {
 
 export interface CodexRestoredItem {
   id: string;
+  turnId?: string;
   role: 'user' | 'assistant' | 'system' | 'tool';
   kind: 'message' | 'reasoning' | 'command' | 'file_change' | 'web_search' | 'subagent' | 'review' | 'error' | 'notice';
   text: string;
@@ -145,10 +148,25 @@ export interface CodexConversationSnapshot {
   cwd?: string;
   createdAt?: number;
   updatedAt?: number;
-  nextCursor?: string;
+  nextCursor?: string | null;
+  backwardsCursor?: string | null;
+  sortDirection?: 'asc' | 'desc';
   hasMore?: boolean;
+  loadedTurnCount?: number;
+  paginationSupported?: boolean;
   interruptedTurnIds: string[];
   items: CodexRestoredItem[];
+}
+
+export interface CodexThreadItemsPage {
+  threadId: string;
+  turnId?: string;
+  items: CodexRestoredItem[];
+  interruptedTurnIds: string[];
+  nextCursor?: string | null;
+  backwardsCursor?: string | null;
+  sortDirection?: 'asc' | 'desc';
+  hasMore: boolean;
 }
 
 export type CodexDynamicCapabilityStatus =

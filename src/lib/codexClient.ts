@@ -21,6 +21,7 @@ import type {
   CodexImageAttachment,
   CodexPluginInfo,
   CodexRestoredItem,
+  CodexThreadItemsPage,
   CodexWebSearchMode,
 } from '../shared/codexAdvancedTypes';
 import { formatHttpStatusMessage, redactSecrets, safeReadJson } from './security';
@@ -256,6 +257,7 @@ export function createDynamicCodexCapabilities(input: {
   hasSkills?: boolean;
   hasMcp?: boolean;
   threadReadSupported?: boolean | null;
+  historyPaginationSupported?: boolean | null;
   pluginListSupported?: boolean | null;
   subagentEventSeen?: boolean;
   customAgentCount?: number;
@@ -276,7 +278,7 @@ export function createDynamicCodexCapabilities(input: {
         : 'unverified',
       detail: input.status.codexVersion
         ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
-        : 'Requires local Codex CLI + Companion Bridge v3.7.0+',
+        : 'Requires local Codex CLI + Companion Bridge v3.8.0+',
       runtimeConfirmed: connected,
     },
     {
@@ -294,20 +296,20 @@ export function createDynamicCodexCapabilities(input: {
     },
     {
       id: 'thread-read',
-      label: 'Conversation Restore (thread/read)',
+      label: 'History Pagination (thread/turns/list)',
       status:
-        input.threadReadSupported === true
+        input.historyPaginationSupported === true
           ? 'verified'
-          : input.threadReadSupported === false
+          : input.historyPaginationSupported === false
           ? 'unsupported'
           : 'version_dependent',
       detail:
-        input.threadReadSupported === true
-          ? 'Verified on this runtime; restores messages, commands, diffs, web search, and subagents.'
-          : input.threadReadSupported === false
-          ? 'Not supported by the installed Codex App Server version.'
-          : 'Probed dynamically when resuming a conversation.',
-      runtimeConfirmed: input.threadReadSupported === true,
+        input.historyPaginationSupported === true
+          ? 'Verified via paginated thread/turns/list response (thread/read used for metadata only).'
+          : input.historyPaginationSupported === false
+          ? 'thread/turns/list is unsupported by this Codex App Server version (deprecated full-history loading disabled).'
+          : 'Not yet verified; requires a real supported thread/turns/list response.',
+      runtimeConfirmed: input.historyPaginationSupported === true,
     },
     {
       id: 'subagents',
@@ -364,21 +366,19 @@ export function createDynamicCodexCapabilities(input: {
     },
     {
       id: 'plugins',
-      label: 'Codex Plugins',
+      label: 'Codex Plugins (Local Manifest / Experimental API)',
       status:
         input.pluginListSupported === true
-          ? 'verified'
-          : input.pluginListSupported === false
-          ? 'version_dependent'
+          ? 'experimental'
           : (input.pluginCount || 0) > 0
           ? 'available'
           : 'experimental',
       detail:
         input.pluginListSupported === true
-          ? 'Runtime plugin/list confirmed active plugin inventory.'
+          ? 'Experimental runtime plugin/list probed; API remains under development per Codex docs.'
           : (input.pluginCount || 0) > 0
-          ? `${input.pluginCount} local manifest(s) discovered (not yet confirmed active by runtime).`
-          : 'Local manifest discovery available; runtime plugin/list varies by CLI version.',
+          ? `${input.pluginCount} local manifest(s) discovered (not proven installed/enabled). Runtime plugin/list is disabled in standard refresh.`
+          : 'Local manifest discovery only. Runtime plugin/list is experimental and not called in standard refresh.',
       runtimeConfirmed: input.pluginListSupported === true,
     },
     {
@@ -436,7 +436,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
   if (!bridge.url || !bridge.token) {
     return disconnectedCodexStatus(
       'bridge_required',
-      'Connect your Local Companion Bridge (v3.7.0+) in Settings to use local OpenAI Codex.'
+      'Connect your Local Companion Bridge (v3.8.0+) in Settings to use local OpenAI Codex.'
     );
   }
   try {
@@ -447,7 +447,7 @@ export async function codexGetStatus(bridge: BridgeConfig): Promise<CodexRuntime
     if (res.status === 404) {
       return disconnectedCodexStatus(
         'bridge_required',
-        'Update and restart your Local Companion Bridge to v3.7.0+ to enable hardened Codex App Server routes.'
+        'Update and restart your Local Companion Bridge to v3.8.0+ to enable paginated Codex App Server routes.'
       );
     }
     const parsed = await safeReadJson<CodexRuntimeStatus & { error?: string }>(res);
@@ -692,244 +692,443 @@ export async function codexDiscoverLocal(
   return parsed.data.discovery;
 }
 
-export async function codexReadThread(
+function mapClientCmdStatus(
+  raw: unknown
+): 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown' {
+  const s = String(raw ?? '').toLowerCase().trim();
+  if (s === 'inprogress' || s === 'in_progress' || s === 'running' || s === 'pending') return 'running';
+  if (s === 'completed' || s === 'succeeded' || s === 'success') return 'completed';
+  if (s === 'failed' || s === 'error' || s === 'errored') return 'failed';
+  if (s === 'declined' || s === 'rejected') return 'declined';
+  if (s === 'interrupted' || s === 'cancelled' || s === 'canceled') return 'interrupted';
+  return 'unknown';
+}
+
+function mapClientTurnStatus(
+  turnStatus: string
+): 'running' | 'completed' | 'failed' | 'interrupted' | 'unknown' {
+  if (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') return 'interrupted';
+  if (turnStatus === 'failed' || turnStatus === 'error') return 'failed';
+  if (turnStatus === 'inprogress' || turnStatus === 'in_progress' || turnStatus === 'running') return 'running';
+  if (turnStatus === 'completed') return 'completed';
+  return 'unknown';
+}
+
+function convertClientHistoryItem(
+  it: unknown,
+  ctx: { threadId: string; turnId: string; turnStatus: string; turnTs?: number; index: number; token?: string }
+): CodexRestoredItem | null {
+  if (!it || typeof it !== 'object') return null;
+  const obj = it as Record<string, unknown>;
+  const itemId = String(obj.id || `${ctx.threadId}_${ctx.turnId}_${ctx.index}`);
+  const kind = String(obj.type || '');
+  const itemTs = typeof obj.createdAt === 'number' ? obj.createdAt : ctx.turnTs;
+  const effectiveTurnId = typeof obj.turnId === 'string' && obj.turnId ? obj.turnId : ctx.turnId || undefined;
+  const secrets = ctx.token ? [ctx.token] : [];
+
+  if (kind === 'userMessage') {
+    const content = Array.isArray(obj.content) ? obj.content : [];
+    const text = content
+      .map((c) => {
+        if (!c || typeof c !== 'object') return '';
+        const cc = c as Record<string, unknown>;
+        if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
+        if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'user',
+      kind: 'message',
+      text,
+      status: 'completed',
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+    };
+  }
+  if (kind === 'agentMessage') {
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'assistant',
+      kind: 'message',
+      text: String(obj.text || ''),
+      status: mapClientTurnStatus(ctx.turnStatus),
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+    };
+  }
+  if (kind === 'commandExecution') {
+    const cmdStatus = mapClientCmdStatus(obj.status ?? (ctx.turnStatus === 'interrupted' ? 'interrupted' : undefined));
+    const safeCmd = redactSecrets(String(obj.command || ''), secrets);
+    const safeOutput = redactSecrets(String(obj.aggregatedOutput || ''), secrets);
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'command',
+      text: safeCmd,
+      status: cmdStatus,
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      command: {
+        id: itemId,
+        command: safeCmd,
+        cwd: typeof obj.cwd === 'string' ? obj.cwd : undefined,
+        output: safeOutput,
+        status: cmdStatus,
+        exitCode: typeof obj.exitCode === 'number' ? obj.exitCode : undefined,
+      },
+    };
+  }
+  if (kind === 'fileChange') {
+    const changes = Array.isArray(obj.changes)
+      ? (obj.changes as Array<{ path: string; kind?: string; diff?: string }>)
+          .filter((c) => Boolean(c && typeof c.path === 'string' && c.path))
+          .map((c) => ({
+            path: c.path,
+            kind: c.kind,
+            diff: typeof c.diff === 'string' ? redactSecrets(c.diff, secrets) : undefined,
+          }))
+      : [];
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'file_change',
+      text: `${changes.length} file change(s)`,
+      status: mapClientTurnStatus(ctx.turnStatus),
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      changes,
+    };
+  }
+  if (kind === 'webSearch') {
+    const rawResults = Array.isArray(obj.results) ? obj.results : [];
+    const results = rawResults
+      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+      .map((r) => {
+        const u = String(r.url || r.link || '').trim();
+        if (!/^https?:\/\//i.test(u)) return null;
+        return {
+          url: u,
+          title: typeof r.title === 'string' ? r.title : undefined,
+          snippet: typeof r.snippet === 'string' ? r.snippet : undefined,
+        };
+      })
+      .filter((x): x is { url: string; title: string | undefined; snippet: string | undefined } => Boolean(x));
+    const wsRaw = String(obj.status || 'completed').toLowerCase();
+    const wsStatus =
+      wsRaw === 'failed'
+        ? ('failed' as const)
+        : wsRaw === 'inprogress' || wsRaw === 'in_progress'
+        ? ('inProgress' as const)
+        : ('completed' as const);
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'web_search',
+      text: typeof obj.query === 'string' ? `Web search: ${obj.query}` : 'Web search',
+      status: wsStatus === 'failed' ? 'failed' : wsStatus === 'inProgress' ? 'running' : 'completed',
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      webSearch: {
+        id: itemId,
+        threadId: ctx.threadId,
+        turnId: effectiveTurnId,
+        query: typeof obj.query === 'string' ? obj.query : undefined,
+        status: wsStatus,
+        results,
+        ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      },
+    };
+  }
+  if (kind === 'collabAgentToolCall') {
+    const receiverThreadIds = Array.isArray(obj.receiverThreadIds)
+      ? obj.receiverThreadIds.map((v) => String(v))
+      : [];
+    const subRaw = String(obj.status || '').toLowerCase();
+    const subStatus =
+      subRaw === 'inprogress' || subRaw === 'in_progress' || subRaw === 'running' || subRaw === 'pending'
+        ? ('inProgress' as const)
+        : subRaw === 'completed' || subRaw === 'done' || subRaw === 'success'
+        ? ('completed' as const)
+        : subRaw === 'failed' || subRaw === 'error' || subRaw === 'errored'
+        ? ('failed' as const)
+        : subRaw === 'interrupted' || subRaw === 'cancelled' || subRaw === 'canceled'
+        ? ('interrupted' as const)
+        : ('unknown' as const);
+    const itemStatus =
+      subStatus === 'failed'
+        ? ('failed' as const)
+        : subStatus === 'interrupted'
+        ? ('interrupted' as const)
+        : subStatus === 'inProgress'
+        ? ('running' as const)
+        : subStatus === 'completed'
+        ? ('completed' as const)
+        : ('unknown' as const);
+    return {
+      id: itemId,
+      ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
+      role: 'tool',
+      kind: 'subagent',
+      text: typeof obj.prompt === 'string' ? obj.prompt : `Subagent: ${String(obj.tool || 'call')}`,
+      status: itemStatus,
+      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      subagent: {
+        id: itemId,
+        action: (['spawnAgent', 'sendInput', 'wait', 'closeAgent', 'resumeAgent'].includes(String(obj.tool || ''))
+          ? String(obj.tool)
+          : 'unknown') as 'spawnAgent' | 'sendInput' | 'wait' | 'closeAgent' | 'resumeAgent' | 'unknown',
+        parentThreadId: typeof obj.senderThreadId === 'string' ? obj.senderThreadId : ctx.threadId,
+        turnId: effectiveTurnId,
+        receiverThreadIds,
+        task: typeof obj.prompt === 'string' ? obj.prompt : undefined,
+        status: subStatus,
+        agentStates: [],
+        result: typeof obj.result === 'string' ? obj.result : undefined,
+        ...(itemTs !== undefined ? { updatedAt: itemTs } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+export async function codexReadThreadMetadata(
   bridge: BridgeConfig,
-  threadId: string,
-  existingIds: Set<string> = new Set()
-): Promise<CodexConversationSnapshot> {
-  const res = await codexRpc<{
-    thread?: Record<string, unknown>;
-    nextCursor?: string;
-    hasMore?: boolean;
-  }>(bridge, 'thread/read', {
+  threadId: string
+): Promise<{
+  threadId: string;
+  title?: string;
+  cwd?: string;
+  createdAt?: number;
+  updatedAt?: number;
+}> {
+  const res = await codexRpc<{ thread?: Record<string, unknown> }>(bridge, 'thread/read', {
     threadId,
-    includeTurns: true,
+    includeTurns: false,
   });
   const t = res?.thread || {};
-  const turns = Array.isArray(t.turns) ? t.turns : [];
-  const items: CodexRestoredItem[] = [];
-  const interruptedTurnIds: string[] = [];
-
-  const mapCmdStatus = (
-    raw: unknown
-  ): 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown' => {
-    const s = String(raw ?? '').toLowerCase().trim();
-    if (s === 'inprogress' || s === 'in_progress' || s === 'running' || s === 'pending') return 'running';
-    if (s === 'completed' || s === 'succeeded' || s === 'success') return 'completed';
-    if (s === 'failed' || s === 'error' || s === 'errored') return 'failed';
-    if (s === 'declined' || s === 'rejected') return 'declined';
-    if (s === 'interrupted' || s === 'cancelled' || s === 'canceled') return 'interrupted';
-    return 'unknown';
-  };
-
-  const mapTurnStatus = (
-    turnStatus: string
-  ): 'running' | 'completed' | 'failed' | 'interrupted' | 'unknown' => {
-    if (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') return 'interrupted';
-    if (turnStatus === 'failed' || turnStatus === 'error') return 'failed';
-    if (turnStatus === 'inprogress' || turnStatus === 'in_progress' || turnStatus === 'running') return 'running';
-    if (turnStatus === 'completed') return 'completed';
-    return 'unknown';
-  };
-
-  const pushUnique = (item: CodexRestoredItem) => {
-    if (existingIds.has(item.id) || items.some((x) => x.id === item.id)) return;
-    items.push(item);
-  };
-
-  for (const rawTurn of turns) {
-    if (!rawTurn || typeof rawTurn !== 'object') continue;
-    const turn = rawTurn as Record<string, unknown>;
-    const turnId = String(turn.id || '');
-    const turnStatus = String(turn.status || '').toLowerCase().trim();
-    if ((turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') && turnId) {
-      interruptedTurnIds.push(turnId);
-    }
-    const turnItems = Array.isArray(turn.items) ? turn.items : [];
-    const turnTs = typeof turn.createdAt === 'number' ? turn.createdAt : undefined;
-
-    for (let i = 0; i < turnItems.length; i++) {
-      const it = turnItems[i] as Record<string, unknown> | undefined;
-      if (!it || typeof it !== 'object') continue;
-      const itemId = String(it.id || `${threadId}_${turnId}_${i}`);
-      const kind = String(it.type || '');
-      const itemTs = typeof it.createdAt === 'number' ? it.createdAt : turnTs;
-
-      if (kind === 'userMessage') {
-        const content = Array.isArray(it.content) ? it.content : [];
-        const text = content
-          .map((c) => {
-            if (!c || typeof c !== 'object') return '';
-            const cc = c as Record<string, unknown>;
-            if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
-            if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
-            return '';
-          })
-          .filter(Boolean)
-          .join('\n');
-        // Preserve ordinary user conversation text without mutating it.
-        pushUnique({ id: itemId, role: 'user', kind: 'message', text, status: 'completed', timestamp: itemTs });
-      } else if (kind === 'agentMessage') {
-        pushUnique({
-          id: itemId,
-          role: 'assistant',
-          kind: 'message',
-          text: String(it.text || ''),
-          status: mapTurnStatus(turnStatus),
-          timestamp: itemTs,
-        });
-      } else if (kind === 'commandExecution') {
-        const cmdStatus = mapCmdStatus(it.status ?? (turnStatus === 'interrupted' ? 'interrupted' : undefined));
-        const safeCmd = redactSecrets(String(it.command || ''), [bridge.token]);
-        const safeOutput = redactSecrets(String(it.aggregatedOutput || ''), [bridge.token]);
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'command',
-          text: safeCmd,
-          status: cmdStatus,
-          timestamp: itemTs,
-          command: {
-            id: itemId,
-            command: safeCmd,
-            cwd: typeof it.cwd === 'string' ? it.cwd : undefined,
-            output: safeOutput,
-            status: cmdStatus,
-            exitCode: typeof it.exitCode === 'number' ? it.exitCode : undefined,
-          },
-        });
-      } else if (kind === 'fileChange') {
-        const changes = Array.isArray(it.changes)
-          ? (it.changes as Array<{ path: string; kind?: string; diff?: string }>)
-              .filter((c) => Boolean(c && typeof c.path === 'string' && c.path))
-              .map((c) => ({
-                path: c.path,
-                kind: c.kind,
-                diff: typeof c.diff === 'string' ? redactSecrets(c.diff, [bridge.token]) : undefined,
-              }))
-          : [];
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'file_change',
-          text: `${changes.length} file change(s)`,
-          status: mapTurnStatus(turnStatus || 'completed'),
-          timestamp: itemTs,
-          changes,
-        });
-      } else if (kind === 'webSearch') {
-        const rawResults = Array.isArray(it.results) ? it.results : [];
-        const results = rawResults
-          .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
-          .map((r) => {
-            const u = String(r.url || r.link || '').trim();
-            if (!/^https?:\/\//i.test(u)) return null;
-            return {
-              url: u,
-              title: typeof r.title === 'string' ? r.title : undefined,
-              snippet: typeof r.snippet === 'string' ? r.snippet : undefined,
-            };
-          })
-          .filter((x): x is { url: string; title: string | undefined; snippet: string | undefined } => Boolean(x));
-        const wsRaw = String(it.status || 'completed').toLowerCase();
-        const wsStatus =
-          wsRaw === 'failed'
-            ? ('failed' as const)
-            : wsRaw === 'inprogress' || wsRaw === 'in_progress'
-            ? ('inProgress' as const)
-            : ('completed' as const);
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'web_search',
-          text: typeof it.query === 'string' ? `Web search: ${it.query}` : 'Web search',
-          status: wsStatus === 'failed' ? 'failed' : wsStatus === 'inProgress' ? 'running' : 'completed',
-          timestamp: itemTs,
-          webSearch: {
-            id: itemId,
-            threadId,
-            turnId,
-            query: typeof it.query === 'string' ? it.query : undefined,
-            status: wsStatus,
-            results,
-            timestamp: itemTs ?? Date.now(),
-          },
-        });
-      } else if (kind === 'collabAgentToolCall') {
-        const receiverThreadIds = Array.isArray(it.receiverThreadIds)
-          ? it.receiverThreadIds.map((v) => String(v))
-          : [];
-        const subRaw = String(it.status || '').toLowerCase();
-        const subStatus =
-          subRaw === 'inprogress' || subRaw === 'in_progress' || subRaw === 'running' || subRaw === 'pending'
-            ? ('inProgress' as const)
-            : subRaw === 'completed' || subRaw === 'done' || subRaw === 'success'
-            ? ('completed' as const)
-            : subRaw === 'failed' || subRaw === 'error' || subRaw === 'errored'
-            ? ('failed' as const)
-            : subRaw === 'interrupted' || subRaw === 'cancelled' || subRaw === 'canceled'
-            ? ('interrupted' as const)
-            : ('unknown' as const);
-        const itemStatus =
-          subStatus === 'failed'
-            ? ('failed' as const)
-            : subStatus === 'interrupted'
-            ? ('interrupted' as const)
-            : subStatus === 'inProgress'
-            ? ('running' as const)
-            : subStatus === 'completed'
-            ? ('completed' as const)
-            : ('unknown' as const);
-        pushUnique({
-          id: itemId,
-          role: 'tool',
-          kind: 'subagent',
-          text: typeof it.prompt === 'string' ? it.prompt : `Subagent: ${String(it.tool || 'call')}`,
-          status: itemStatus,
-          timestamp: itemTs,
-          subagent: {
-            id: itemId,
-            action: (['spawnAgent', 'sendInput', 'wait', 'closeAgent', 'resumeAgent'].includes(String(it.tool || ''))
-              ? String(it.tool)
-              : 'unknown') as 'spawnAgent' | 'sendInput' | 'wait' | 'closeAgent' | 'resumeAgent' | 'unknown',
-            parentThreadId: typeof it.senderThreadId === 'string' ? it.senderThreadId : threadId,
-            turnId,
-            receiverThreadIds,
-            task: typeof it.prompt === 'string' ? it.prompt : undefined,
-            status: subStatus,
-            agentStates: [],
-            result: typeof it.result === 'string' ? it.result : undefined,
-            updatedAt: itemTs ?? Date.now(),
-          },
-        });
-      }
-    }
-  }
-
-  const nextCursor =
-    typeof res?.nextCursor === 'string'
-      ? res.nextCursor
-      : typeof t.nextCursor === 'string'
-      ? t.nextCursor
-      : undefined;
-  const hasMore =
-    typeof res?.hasMore === 'boolean'
-      ? res.hasMore
-      : typeof t.hasMore === 'boolean'
-      ? t.hasMore
-      : Boolean(nextCursor);
-
   return {
     threadId: String(t.id || threadId),
     title: typeof t.title === 'string' ? t.title : undefined,
     cwd: typeof t.cwd === 'string' ? t.cwd : undefined,
     createdAt: typeof t.createdAt === 'number' ? t.createdAt : undefined,
     updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : undefined,
-    ...(nextCursor ? { nextCursor } : {}),
-    ...(hasMore ? { hasMore } : {}),
+  };
+}
+
+export async function codexListThreadTurns(
+  bridge: BridgeConfig,
+  params: {
+    threadId: string;
+    cursor?: string | null;
+    limit?: number;
+    sortDirection?: 'asc' | 'desc';
+    itemsView?: 'notLoaded' | 'summary' | 'full';
+    existingIds?: Set<string>;
+    usedCursors?: Set<string>;
+    metadata?: { title?: string; cwd?: string; createdAt?: number; updatedAt?: number };
+  }
+): Promise<CodexConversationSnapshot> {
+  if (params.cursor && params.usedCursors?.has(params.cursor)) {
+    throw new Error('Pagination cursor replay detected; aborted to prevent duplicate loading loop.');
+  }
+  const sortDirection: 'asc' | 'desc' = params.sortDirection === 'asc' ? 'asc' : 'desc';
+  const itemsView: 'notLoaded' | 'summary' | 'full' =
+    params.itemsView === 'notLoaded' || params.itemsView === 'summary' ? params.itemsView : 'full';
+  const limit =
+    typeof params.limit === 'number' && Number.isFinite(params.limit)
+      ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+      : 20;
+
+  const res = await codexRpc<{
+    data?: unknown[];
+    turns?: unknown[];
+    nextCursor?: string | null;
+    backwardsCursor?: string | null;
+    hasMore?: boolean;
+  }>(bridge, 'thread/turns/list', {
+    threadId: params.threadId,
+    cursor: params.cursor ?? null,
+    limit,
+    sortDirection,
+    itemsView,
+  });
+  if (params.cursor && params.usedCursors) {
+    params.usedCursors.add(params.cursor);
+  }
+  const rawTurns = Array.isArray(res?.data) ? res.data : Array.isArray(res?.turns) ? res.turns : [];
+  // Reverse newest-first pages so items render chronologically oldest → newest.
+  const orderedTurns = sortDirection === 'desc' ? [...rawTurns].reverse() : [...rawTurns];
+  const existingIds = params.existingIds ?? new Set<string>();
+  const seen = new Set<string>();
+  const items: CodexRestoredItem[] = [];
+  const interruptedTurnIds: string[] = [];
+
+  for (const rawTurn of orderedTurns) {
+    if (!rawTurn || typeof rawTurn !== 'object') continue;
+    const turn = rawTurn as Record<string, unknown>;
+    const turnId = String(turn.id || '');
+    const turnStatus = String(turn.status || '').toLowerCase().trim();
+    if (
+      (turnStatus === 'interrupted' || turnStatus === 'cancelled' || turnStatus === 'canceled') &&
+      turnId &&
+      !interruptedTurnIds.includes(turnId)
+    ) {
+      interruptedTurnIds.push(turnId);
+    }
+    const turnTs = typeof turn.createdAt === 'number' ? turn.createdAt : undefined;
+    let turnItems = Array.isArray(turn.items) ? turn.items : [];
+    const needsItemHydration =
+      turnId &&
+      (Boolean(turn.hasMoreItems) ||
+        Boolean(turn.itemsTruncated) ||
+        (itemsView === 'summary' && turnItems.length === 0));
+    if (needsItemHydration) {
+      try {
+        const page = await codexListThreadItems(bridge, {
+          threadId: params.threadId,
+          turnId,
+          sortDirection: 'asc',
+          turnStatus,
+          existingIds: new Set([...existingIds, ...seen]),
+        });
+        for (const it of page.items) {
+          if (existingIds.has(it.id) || seen.has(it.id)) continue;
+          seen.add(it.id);
+          items.push(it);
+        }
+        continue;
+      } catch {
+        // Keep whatever summary items were already returned without fabricating missing items.
+      }
+    }
+    for (let i = 0; i < turnItems.length; i++) {
+      const converted = convertClientHistoryItem(turnItems[i], {
+        threadId: params.threadId,
+        turnId,
+        turnStatus,
+        turnTs,
+        index: i,
+        token: bridge.token,
+      });
+      if (!converted) continue;
+      if (existingIds.has(converted.id) || seen.has(converted.id)) continue;
+      seen.add(converted.id);
+      items.push(converted);
+    }
+  }
+
+  const nextCursor = typeof res?.nextCursor === 'string' && res.nextCursor.trim() ? res.nextCursor : null;
+  const backwardsCursor =
+    typeof res?.backwardsCursor === 'string' && res.backwardsCursor.trim() ? res.backwardsCursor : null;
+  const hasMore = typeof res?.hasMore === 'boolean' ? res.hasMore : Boolean(nextCursor);
+
+  return {
+    threadId: params.threadId,
+    ...(params.metadata?.title ? { title: params.metadata.title } : {}),
+    ...(params.metadata?.cwd ? { cwd: params.metadata.cwd } : {}),
+    ...(params.metadata?.createdAt !== undefined ? { createdAt: params.metadata.createdAt } : {}),
+    ...(params.metadata?.updatedAt !== undefined ? { updatedAt: params.metadata.updatedAt } : {}),
+    nextCursor,
+    backwardsCursor,
+    sortDirection,
+    hasMore,
+    loadedTurnCount: orderedTurns.filter((t) => Boolean(t && typeof t === 'object')).length,
+    paginationSupported: true,
     interruptedTurnIds,
     items,
   };
+}
+
+export async function codexListThreadItems(
+  bridge: BridgeConfig,
+  params: {
+    threadId: string;
+    turnId?: string;
+    cursor?: string | null;
+    limit?: number;
+    sortDirection?: 'asc' | 'desc';
+    turnStatus?: string;
+    existingIds?: Set<string>;
+  }
+): Promise<CodexThreadItemsPage> {
+  const sortDirection: 'asc' | 'desc' = params.sortDirection === 'desc' ? 'desc' : 'asc';
+  const limit =
+    typeof params.limit === 'number' && Number.isFinite(params.limit)
+      ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+      : 50;
+  const res = await codexRpc<{
+    data?: unknown[];
+    items?: unknown[];
+    nextCursor?: string | null;
+    backwardsCursor?: string | null;
+    hasMore?: boolean;
+  }>(bridge, 'thread/items/list', {
+    threadId: params.threadId,
+    ...(params.turnId ? { turnId: params.turnId } : {}),
+    cursor: params.cursor ?? null,
+    limit,
+    sortDirection,
+  });
+  const rawItems = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+  const ordered = sortDirection === 'desc' ? [...rawItems].reverse() : [...rawItems];
+  const existingIds = params.existingIds ?? new Set<string>();
+  const seen = new Set<string>();
+  const items: CodexRestoredItem[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const converted = convertClientHistoryItem(ordered[i], {
+      threadId: params.threadId,
+      turnId: params.turnId || '',
+      turnStatus: String(params.turnStatus || '').toLowerCase().trim(),
+      index: i,
+      token: bridge.token,
+    });
+    if (!converted) continue;
+    if (existingIds.has(converted.id) || seen.has(converted.id)) continue;
+    seen.add(converted.id);
+    items.push(converted);
+  }
+  const nextCursor = typeof res?.nextCursor === 'string' && res.nextCursor.trim() ? res.nextCursor : null;
+  const backwardsCursor =
+    typeof res?.backwardsCursor === 'string' && res.backwardsCursor.trim() ? res.backwardsCursor : null;
+  const hasMore = typeof res?.hasMore === 'boolean' ? res.hasMore : Boolean(nextCursor);
+  return {
+    threadId: params.threadId,
+    ...(params.turnId ? { turnId: params.turnId } : {}),
+    items,
+    interruptedTurnIds: params.turnStatus === 'interrupted' && params.turnId ? [params.turnId] : [],
+    nextCursor,
+    backwardsCursor,
+    sortDirection,
+    hasMore,
+  };
+}
+
+/**
+ * Restores the first page of a thread using documented metadata + paginated RPCs:
+ * 1) `thread/read` with `includeTurns: false` (metadata only)
+ * 2) `thread/turns/list` with `sortDirection: 'desc'` (newest page, ordered chronologically)
+ * Never uses deprecated `includeTurns: true` full-history loading in normal flow.
+ */
+export async function codexReadThread(
+  bridge: BridgeConfig,
+  threadId: string,
+  existingIds: Set<string> = new Set(),
+  options?: { limit?: number; cursor?: string | null; usedCursors?: Set<string> }
+): Promise<CodexConversationSnapshot> {
+  const metadata = await codexReadThreadMetadata(bridge, threadId);
+  return codexListThreadTurns(bridge, {
+    threadId: metadata.threadId,
+    cursor: options?.cursor ?? null,
+    limit: options?.limit ?? 20,
+    sortDirection: 'desc',
+    itemsView: 'full',
+    existingIds,
+    usedCursors: options?.usedCursors,
+    metadata,
+  });
 }
 
 export async function codexReadConfig(bridge: BridgeConfig): Promise<Record<string, unknown>> {
@@ -937,13 +1136,21 @@ export async function codexReadConfig(bridge: BridgeConfig): Promise<Record<stri
 }
 
 export async function codexFetchPlugins(
-  bridge: BridgeConfig
+  bridge: BridgeConfig,
+  options?: { experimental?: boolean }
 ): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+  if (options?.experimental !== true) {
+    return {
+      supported: false,
+      plugins: [],
+      error: 'Runtime plugin/list is experimental and disabled in standard mode.',
+    };
+  }
   try {
     const res = await codexRpc<{ plugins?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> }>(
       bridge,
       'plugin/list',
-      {}
+      { experimental: true }
     );
     const list = Array.isArray(res?.plugins) ? res.plugins : Array.isArray(res?.data) ? res.data : [];
     const plugins: CodexPluginInfo[] = list

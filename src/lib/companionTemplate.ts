@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.7.0';
+export const BRIDGE_VERSION = '3.8.0';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.7.0';
+const BRIDGE_VERSION = '3.8.0';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -4055,6 +4055,8 @@ const server = http.createServer(async (req, res) => {
         'model/list',
         'thread/list',
         'thread/read',
+        'thread/turns/list',
+        'thread/items/list',
         'thread/start',
         'thread/resume',
         'turn/start',
@@ -4311,11 +4313,68 @@ const server = http.createServer(async (req, res) => {
         return { ok: true, canonicalPath: realTarget };
       };
 
+      const FORBIDDEN_TOML_KEYS_BRIDGE = new Set(['__proto__', 'prototype', 'constructor']);
+
+      const isValidCalendarDateBridge = (year, month, day) => {
+        if (month < 1 || month > 12 || day < 1) return false;
+        const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+        const maxDays = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+        return day <= maxDays;
+      };
+
+      const isValidTomlTimeBridge = (hour, minute, second) => {
+        return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 60;
+      };
+
+      const isValidTomlTemporalBridge = (tok) => {
+        const tm = tok.match(/^(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d+))?$/);
+        if (tm) return isValidTomlTimeBridge(Number(tm[1]), Number(tm[2]), Number(tm[3]));
+        const dm = tok.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+        if (dm) return isValidCalendarDateBridge(Number(dm[1]), Number(dm[2]), Number(dm[3]));
+        const dtm = tok.match(/^(\\d{4})-(\\d{2})-(\\d{2})[Tt ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d+))?(?:([Zz])|([+-])(\\d{2}):(\\d{2}))?$/);
+        if (!dtm) return false;
+        if (!isValidCalendarDateBridge(Number(dtm[1]), Number(dtm[2]), Number(dtm[3]))) return false;
+        if (!isValidTomlTimeBridge(Number(dtm[4]), Number(dtm[5]), Number(dtm[6]))) return false;
+        if (dtm[9]) {
+          const oh = Number(dtm[10]);
+          const om = Number(dtm[11]);
+          if (oh > 23 || om > 59) return false;
+        }
+        return true;
+      };
+
+      const defineSafePropBridge = (obj, key, value) => {
+        Object.defineProperty(obj, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      };
+
+      const hasOwnPropBridge = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
       const parseSimpleTomlBridge = (raw) => {
-        if (typeof raw !== 'string') return { ok: false, error: 'TOML must be text.' };
+        if (typeof raw !== 'string') return { ok: false, error: 'TOML content must be a string.' };
         const src = raw.replace(/\\r\\n/g, '\\n');
         let pos = 0;
         let line = 1;
+        const metaMap = new WeakMap();
+        const getMeta = (obj) => {
+          let m = metaMap.get(obj);
+          if (!m) {
+            m = {
+              definedKeys: new Set(),
+              dottedKeys: new Set(),
+              explicitTables: new Set(),
+              implicitTables: new Set(),
+              inlineTables: new Set(),
+              arrayTables: new Set(),
+            };
+            metaMap.set(obj, m);
+          }
+          return m;
+        };
         const peek = (o = 0) => src[pos + o] || '';
         const advance = () => {
           const ch = src[pos++] || '';
@@ -4338,6 +4397,11 @@ const server = http.createServer(async (req, res) => {
             advance();
           }
         };
+        const assertSafeKey = (key) => {
+          if (FORBIDDEN_TOML_KEYS_BRIDGE.has(key)) {
+            throw new Error('Forbidden key "' + key + '" rejected at line ' + line + '.');
+          }
+        };
         const parseBasicStr = (multi) => {
           let out = '';
           if (multi) { pos += 3; if (peek() === '\\n') advance(); }
@@ -4348,7 +4412,7 @@ const server = http.createServer(async (req, res) => {
             if (!multi && ch === '"') return out;
             if (!multi && ch === '\\n') throw new Error('Unclosed basic string at line ' + (line - 1) + '.');
             if (ch === '\\\\') {
-              if (pos >= src.length) throw new Error('Incomplete escape at line ' + line + '.');
+              if (pos >= src.length) throw new Error('Incomplete escape sequence at line ' + line + '.');
               const esc = advance();
               if (esc === '"') out += '"';
               else if (esc === '\\\\') out += '\\\\';
@@ -4361,11 +4425,13 @@ const server = http.createServer(async (req, res) => {
                 const len = esc === 'u' ? 4 : 8;
                 const hex = src.slice(pos, pos + len);
                 if (!new RegExp('^[0-9A-Fa-f]{' + len + '}$').test(hex)) throw new Error('Invalid Unicode escape at line ' + line + '.');
+                const code = parseInt(hex, 16);
+                if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) throw new Error('Invalid Unicode scalar value at line ' + line + '.');
                 pos += len;
-                out += String.fromCodePoint(parseInt(hex, 16));
+                out += String.fromCodePoint(code);
               } else if (multi && (esc === ' ' || esc === '\\t' || esc === '\\n')) {
                 while (pos < src.length && (src[pos] === ' ' || src[pos] === '\\t' || src[pos] === '\\n')) advance();
-              } else throw new Error('Invalid escape at line ' + line + '.');
+              } else throw new Error('Invalid escape "\\\\' + esc + '" at line ' + line + '.');
             } else out += ch;
           }
           throw new Error('Unclosed ' + (multi ? 'multiline ' : '') + 'basic string.');
@@ -4385,11 +4451,14 @@ const server = http.createServer(async (req, res) => {
         };
         const parseKeySeg = () => {
           skipWs(false);
-          if (peek() === '"') return parseBasicStr(false);
-          if (peek() === "'") return parseLiteralStr(false);
           let k = '';
-          while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) k += advance();
-          if (!k) throw new Error('Expected key name at line ' + line + '.');
+          if (peek() === '"') k = parseBasicStr(false);
+          else if (peek() === "'") k = parseLiteralStr(false);
+          else {
+            while (pos < src.length && /[A-Za-z0-9_-]/.test(src[pos])) k += advance();
+            if (!k) throw new Error('Expected key name at line ' + line + '.');
+          }
+          assertSafeKey(k);
           return k;
         };
         const parseKeyPath = () => {
@@ -4401,23 +4470,51 @@ const server = http.createServer(async (req, res) => {
           }
           return parts;
         };
-        const setNested = (target, kp, val) => {
+        const setNested = (target, kp, val, isInlineVal) => {
           let c = target;
           for (let i = 0; i < kp.length - 1; i++) {
             const s = kp[i];
-            if (!c[s] || typeof c[s] !== 'object' || Array.isArray(c[s])) c[s] = {};
-            c = c[s];
+            assertSafeKey(s);
+            const cm = getMeta(c);
+            if (cm.inlineTables.has(s)) throw new Error('Cannot extend inline table "' + s + '" at line ' + line + '.');
+            if (cm.definedKeys.has(s) && !cm.dottedKeys.has(s) && !cm.implicitTables.has(s)) {
+              throw new Error('Cannot redefine key "' + s + '" as a table at line ' + line + '.');
+            }
+            if (cm.arrayTables.has(s)) throw new Error('Cannot assign dotted key inside array of tables "' + s + '" at line ' + line + '.');
+            if (!hasOwnPropBridge(c, s)) {
+              const next = {};
+              defineSafePropBridge(c, s, next);
+              cm.dottedKeys.add(s);
+              c = next;
+            } else {
+              const existing = c[s];
+              if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+                throw new Error('Cannot redefine non-table key "' + s + '" at line ' + line + '.');
+              }
+              cm.dottedKeys.add(s);
+              c = existing;
+            }
           }
-          c[kp[kp.length - 1]] = val;
+          const leaf = kp[kp.length - 1];
+          assertSafeKey(leaf);
+          const lm = getMeta(c);
+          if (lm.definedKeys.has(leaf) || lm.dottedKeys.has(leaf) || lm.explicitTables.has(leaf) || lm.implicitTables.has(leaf) || lm.inlineTables.has(leaf) || lm.arrayTables.has(leaf)) {
+            throw new Error('Duplicate key "' + kp.join('.') + '" at line ' + line + '.');
+          }
+          defineSafePropBridge(c, leaf, val);
+          if (isInlineVal) lm.inlineTables.add(leaf);
+          lm.definedKeys.add(leaf);
         };
         const parseArray = () => {
+          const sl = line;
           advance();
           const arr = [];
           while (true) {
             skipWs(true);
-            if (pos >= src.length) throw new Error('Unclosed array before line ' + line + '.');
+            if (pos >= src.length) throw new Error('Unclosed array starting at line ' + sl + '.');
             if (peek() === ']') { advance(); return arr; }
-            arr.push(parseVal());
+            if (peek() === ',') throw new Error('Unexpected "," in array at line ' + line + '.');
+            arr.push(parseVal().value);
             skipWs(true);
             if (peek() === ',') { advance(); continue; }
             if (peek() === ']') { advance(); return arr; }
@@ -4425,25 +4522,26 @@ const server = http.createServer(async (req, res) => {
           }
         };
         const parseInlineTable = () => {
+          const sl = line;
           advance();
           const tbl = {};
-          skipWs(true);
+          skipWs(false);
+          if (peek() === '\\n') throw new Error('Newlines are not allowed inside inline tables at line ' + line + '.');
           if (peek() === '}') { advance(); return tbl; }
           while (true) {
-            skipWs(true);
-            if (pos >= src.length) throw new Error('Unclosed inline table at line ' + line + '.');
+            skipWs(false);
+            if (pos >= src.length) throw new Error('Unclosed inline table starting at line ' + sl + '.');
+            if (peek() === '\\n') throw new Error('Newlines are not allowed inside inline tables at line ' + line + '.');
+            if (peek() === '}') throw new Error('Trailing comma is not allowed in inline table at line ' + line + '.');
             const kp = parseKeyPath();
             skipWs(false);
             if (peek() !== '=') throw new Error('Expected "=" in inline table at line ' + line + '.');
             advance();
-            setNested(tbl, kp, parseVal());
-            skipWs(true);
-            if (peek() === ',') {
-              advance();
-              skipWs(true);
-              if (peek() === '}') { advance(); return tbl; }
-              continue;
-            }
+            const parsed = parseVal();
+            setNested(tbl, kp, parsed.value, parsed.isInlineTable);
+            skipWs(false);
+            if (peek() === '\\n') throw new Error('Newlines are not allowed inside inline tables at line ' + line + '.');
+            if (peek() === ',') { advance(); continue; }
             if (peek() === '}') { advance(); return tbl; }
             throw new Error('Expected "," or "}" in inline table at line ' + line + '.');
           }
@@ -4452,31 +4550,34 @@ const server = http.createServer(async (req, res) => {
           const sl = line;
           let tok = '';
           while (pos < src.length && !/[\\s,\\]}#]/.test(src[pos])) tok += advance();
+          if (/^\\d{4}-\\d{2}-\\d{2}$/.test(tok) && pos < src.length && src[pos] === ' ' && /^ \\d{2}:\\d{2}:\\d{2}/.test(src.slice(pos))) {
+            tok += advance();
+            while (pos < src.length && !/[\\s,\\]}#]/.test(src[pos])) tok += advance();
+          }
           if (!tok) throw new Error('Expected value at line ' + sl + '.');
           if (tok === 'true') return true;
           if (tok === 'false') return false;
-          const cl = tok.replace(/_/g, '');
-          if (/^0x[0-9A-Fa-f]+$/.test(cl)) return parseInt(cl.slice(2), 16);
-          if (/^0o[0-7]+$/.test(cl)) return parseInt(cl.slice(2), 8);
-          if (/^0b[01]+$/.test(cl)) return parseInt(cl.slice(2), 2);
-          if (/^[+-]?\\d+$/.test(cl)) return Number(cl);
-          if (/^[+-]?(\\d+\\.\\d*|\\.\\d+|\\d+[eE][+-]?\\d+|\\d+\\.\\d*[eE][+-]?\\d+)$/.test(cl)) return Number(cl);
           if (tok === 'inf' || tok === '+inf') return Infinity;
           if (tok === '-inf') return -Infinity;
           if (tok === 'nan' || tok === '+nan' || tok === '-nan') return NaN;
-          if (/^\\d{4}-\\d{2}-\\d{2}([Tt ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?([Zz]|[+-]\\d{2}:\\d{2})?)?$/.test(tok)) return tok;
+          if (/^0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*$/.test(tok)) return parseInt(tok.slice(2).replace(/_/g, ''), 16);
+          if (/^0o[0-7](?:_?[0-7])*$/.test(tok)) return parseInt(tok.slice(2).replace(/_/g, ''), 8);
+          if (/^0b[01](?:_?[01])*$/.test(tok)) return parseInt(tok.slice(2).replace(/_/g, ''), 2);
+          if (/^[+-]?(?:0|[1-9](?:_?\\d)*)$/.test(tok)) return Number(tok.replace(/_/g, ''));
+          if (/^[+-]?(?:0|[1-9](?:_?\\d)*)(?:\\.\\d(?:_?\\d)*(?:[eE][+-]?\\d(?:_?\\d)*)?|[eE][+-]?\\d(?:_?\\d)*)$/.test(tok)) return Number(tok.replace(/_/g, ''));
+          if (isValidTomlTemporalBridge(tok)) return tok;
           throw new Error('Invalid TOML value "' + tok + '" at line ' + sl + '.');
         };
         const parseVal = () => {
           skipWs(false);
-          if (src.startsWith('"""', pos)) return parseBasicStr(true);
-          if (src.startsWith("'''", pos)) return parseLiteralStr(true);
+          if (src.startsWith('"""', pos)) return { value: parseBasicStr(true), isInlineTable: false };
+          if (src.startsWith("'''", pos)) return { value: parseLiteralStr(true), isInlineTable: false };
           const ch = peek();
-          if (ch === '"') return parseBasicStr(false);
-          if (ch === "'") return parseLiteralStr(false);
-          if (ch === '[') return parseArray();
-          if (ch === '{') return parseInlineTable();
-          return parseScalar();
+          if (ch === '"') return { value: parseBasicStr(false), isInlineTable: false };
+          if (ch === "'") return { value: parseLiteralStr(false), isInlineTable: false };
+          if (ch === '[') return { value: parseArray(), isInlineTable: false };
+          if (ch === '{') return { value: parseInlineTable(), isInlineTable: true };
+          return { value: parseScalar(), isInlineTable: false };
         };
         const root = {};
         let cur = root;
@@ -4494,31 +4595,84 @@ const server = http.createServer(async (req, res) => {
               let c = root;
               for (let i = 0; i < kp.length - 1; i++) {
                 const s = kp[i];
-                if (!c[s] || typeof c[s] !== 'object') c[s] = {};
-                if (Array.isArray(c[s])) {
-                  if (!c[s].length) c[s].push({});
-                  c = c[s][c[s].length - 1];
-                } else c = c[s];
+                assertSafeKey(s);
+                const cm = getMeta(c);
+                if (cm.inlineTables.has(s) || (cm.definedKeys.has(s) && !cm.arrayTables.has(s))) {
+                  throw new Error('Cannot define array of tables inside non-table "' + kp.slice(0, i + 1).join('.') + '" at line ' + line + '.');
+                }
+                if (!hasOwnPropBridge(c, s)) {
+                  const next = {};
+                  defineSafePropBridge(c, s, next);
+                  cm.implicitTables.add(s);
+                  c = next;
+                } else {
+                  const ex = c[s];
+                  if (Array.isArray(ex) && cm.arrayTables.has(s)) c = ex[ex.length - 1];
+                  else if (ex && typeof ex === 'object' && !Array.isArray(ex)) c = ex;
+                  else throw new Error('Cannot redefine "' + kp.slice(0, i + 1).join('.') + '" as a table at line ' + line + '.');
+                }
               }
               const leaf = kp[kp.length - 1];
-              if (!Array.isArray(c[leaf])) c[leaf] = [];
+              assertSafeKey(leaf);
+              const lm = getMeta(c);
+              if (lm.explicitTables.has(leaf) || lm.implicitTables.has(leaf) || lm.dottedKeys.has(leaf) || lm.inlineTables.has(leaf)) {
+                throw new Error('Cannot redefine table "' + kp.join('.') + '" as an array of tables at line ' + line + '.');
+              }
+              if (lm.definedKeys.has(leaf) && !lm.arrayTables.has(leaf)) {
+                throw new Error('Cannot redefine key "' + kp.join('.') + '" as an array of tables at line ' + line + '.');
+              }
+              if (!hasOwnPropBridge(c, leaf)) {
+                defineSafePropBridge(c, leaf, []);
+                lm.arrayTables.add(leaf);
+              }
               const obj = {};
               c[leaf].push(obj);
               cur = obj;
               continue;
             }
             if (peek() === '[') {
+              const headerLine = line;
               advance();
               const kp = parseKeyPath();
               skipWs(false);
-              if (peek() !== ']') throw new Error('Expected "]" at line ' + line + '.');
+              if (peek() !== ']') throw new Error('Expected "]" at line ' + headerLine + '.');
               advance();
               skipEol();
               let c = root;
-              for (const s of kp) {
-                if (!c[s] || typeof c[s] !== 'object') c[s] = {};
-                else if (Array.isArray(c[s])) { c = c[s][c[s].length - 1]; continue; }
-                c = c[s];
+              for (let i = 0; i < kp.length; i++) {
+                const s = kp[i];
+                assertSafeKey(s);
+                const isLeaf = i === kp.length - 1;
+                const cm = getMeta(c);
+                if (isLeaf) {
+                  if (cm.explicitTables.has(s)) throw new Error('Duplicate table definition "[' + kp.join('.') + ']" at line ' + headerLine + '.');
+                  if (cm.dottedKeys.has(s)) throw new Error('Cannot reopen table "[' + kp.join('.') + ']" created via dotted keys at line ' + headerLine + '.');
+                  if (cm.inlineTables.has(s) || cm.arrayTables.has(s) || (cm.definedKeys.has(s) && !cm.implicitTables.has(s))) {
+                    throw new Error('Cannot redefine "' + kp.join('.') + '" as a table at line ' + headerLine + '.');
+                  }
+                  if (!hasOwnPropBridge(c, s)) {
+                    const next = {};
+                    defineSafePropBridge(c, s, next);
+                    c = next;
+                  } else c = c[s];
+                  cm.explicitTables.add(s);
+                  cm.implicitTables.delete(s);
+                } else {
+                  if (cm.inlineTables.has(s) || (cm.definedKeys.has(s) && !cm.arrayTables.has(s))) {
+                    throw new Error('Cannot define table inside non-table "' + kp.slice(0, i + 1).join('.') + '" at line ' + line + '.');
+                  }
+                  if (!hasOwnPropBridge(c, s)) {
+                    const next = {};
+                    defineSafePropBridge(c, s, next);
+                    cm.implicitTables.add(s);
+                    c = next;
+                  } else {
+                    const ex = c[s];
+                    if (Array.isArray(ex) && cm.arrayTables.has(s)) c = ex[ex.length - 1];
+                    else if (ex && typeof ex === 'object' && !Array.isArray(ex)) c = ex;
+                    else throw new Error('Cannot redefine "' + kp.slice(0, i + 1).join('.') + '" as a table at line ' + line + '.');
+                  }
+                }
               }
               cur = c;
               continue;
@@ -4527,9 +4681,9 @@ const server = http.createServer(async (req, res) => {
             skipWs(false);
             if (peek() !== '=') throw new Error('Expected "=" after key "' + kp.join('.') + '" at line ' + line + '.');
             advance();
-            const val = parseVal();
+            const parsed = parseVal();
             skipEol();
-            setNested(cur, kp, val);
+            setNested(cur, kp, parsed.value, parsed.isInlineTable);
           }
           return { ok: true, data: root };
         } catch (err) {
@@ -4540,10 +4694,11 @@ const server = http.createServer(async (req, res) => {
       const deepMergeBridgeConfig = (base, override) => {
         const out = Object.assign({}, base);
         for (const [k, v] of Object.entries(override || {})) {
+          if (FORBIDDEN_TOML_KEYS_BRIDGE.has(k)) continue;
           if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
-            out[k] = deepMergeBridgeConfig(out[k], v);
+            defineSafePropBridge(out, k, deepMergeBridgeConfig(out[k], v));
           } else {
-            out[k] = v;
+            defineSafePropBridge(out, k, v);
           }
         }
         return out;
@@ -5647,37 +5802,61 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        if (method === 'thread/read') {
-          const requestedThreadId = String(params.threadId || '').trim();
+        const validateBridgeCursor = (rawCursor) => {
+          if (rawCursor === undefined || rawCursor === null) return { ok: true, cursor: null };
+          if (typeof rawCursor !== 'string') return { ok: false, error: 'Pagination cursor must be a string or null.' };
+          if (!rawCursor.trim()) return { ok: false, error: 'Pagination cursor must not be empty or whitespace.' };
+          if (rawCursor.length > 2048) return { ok: false, error: 'Pagination cursor exceeds maximum length.' };
+          for (let i = 0; i < rawCursor.length; i++) {
+            const code = rawCursor.charCodeAt(i);
+            if (code < 0x20 || code === 0x7f) return { ok: false, error: 'Pagination cursor contains invalid control characters.' };
+          }
+          return { ok: true, cursor: rawCursor };
+        };
+
+        const verifyMappedThreadOrRespond = (requestedThreadId, res, label) => {
           if (!requestedThreadId) {
             sendJson(res, 400, { ok: false, error: 'threadId is required.' });
-            return;
+            return null;
           }
-          // Workstream A: require a previously verified thread-to-workspace mapping.
           const storedRoot = codexState.threadWorkspaces.get(requestedThreadId);
           if (!storedRoot) {
             sendJson(res, 403, {
               ok: false,
               error: 'Unknown or unverified thread. Start or resume this thread within an approved workspace first.',
             });
-            return;
+            return null;
           }
-          let trustedRoot;
           try {
-            trustedRoot = findApprovedRoot(storedRoot);
+            const canonical = findApprovedRoot(storedRoot);
+            if (!fs.existsSync(canonical) || !fs.statSync(canonical).isDirectory()) {
+              throw new Error('Approved workspace directory no longer exists.');
+            }
+            const realNow = fs.realpathSync.native ? fs.realpathSync.native(canonical) : fs.realpathSync(canonical);
+            if (normalizePathKeyCrossPlatform(realNow) !== normalizePathKeyCrossPlatform(storedRoot)) {
+              throw new Error('Approved workspace directory changed or was replaced.');
+            }
+            return realNow;
           } catch (err) {
             codexState.threadWorkspaces.delete(requestedThreadId);
             codexState.threadModels.delete(requestedThreadId);
             sendJson(res, 403, {
               ok: false,
-              error: 'Thread workspace is no longer approved: ' + redactBridgeSecrets(err.message),
+              error: 'Thread workspace is no longer approved for ' + label + ': ' + redactBridgeSecrets(err.message),
             });
-            return;
+            return null;
           }
+        };
+
+        if (method === 'thread/read') {
+          const requestedThreadId = String(params.threadId || '').trim();
+          const trustedRoot = verifyMappedThreadOrRespond(requestedThreadId, res, 'reading thread');
+          if (!trustedRoot) return;
           try {
+            // Phase 26.3.1: default to metadata-only (includeTurns: false); pagination uses thread/turns/list.
             const result = await sendCodexRpc('thread/read', {
               threadId: requestedThreadId,
-              includeTurns: params.includeTurns !== false,
+              includeTurns: params.includeTurns === true,
             });
             const threadObj = (result && result.thread) || {};
             const rawReturnedCwd = typeof threadObj.cwd === 'string' ? threadObj.cwd.trim() : '';
@@ -5686,7 +5865,7 @@ const server = http.createServer(async (req, res) => {
               codexState.threadModels.delete(requestedThreadId);
               sendJson(res, 403, {
                 ok: false,
-                error: 'Thread history rejected because Codex did not return a verifiable workspace directory.',
+                error: 'Thread metadata rejected because Codex did not return a verifiable workspace directory.',
               });
               return;
             }
@@ -5720,6 +5899,80 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (method === 'thread/turns/list') {
+          const requestedThreadId = String(params.threadId || '').trim();
+          const trustedRoot = verifyMappedThreadOrRespond(requestedThreadId, res, 'listing turns');
+          if (!trustedRoot) return;
+          const cursorCheck = validateBridgeCursor(params.cursor);
+          if (!cursorCheck.ok) {
+            sendJson(res, 400, { ok: false, error: cursorCheck.error });
+            return;
+          }
+          const sortDirection = params.sortDirection === 'asc' ? 'asc' : params.sortDirection === 'desc' || params.sortDirection === undefined ? 'desc' : '';
+          if (!sortDirection) {
+            sendJson(res, 400, { ok: false, error: 'sortDirection must be "asc" or "desc".' });
+            return;
+          }
+          const itemsView = params.itemsView === undefined ? 'full' : String(params.itemsView);
+          if (itemsView !== 'notLoaded' && itemsView !== 'summary' && itemsView !== 'full') {
+            sendJson(res, 400, { ok: false, error: 'itemsView must be "notLoaded", "summary", or "full".' });
+            return;
+          }
+          const limit = typeof params.limit === 'number' && Number.isFinite(params.limit)
+            ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+            : 20;
+          try {
+            const result = await sendCodexRpc('thread/turns/list', {
+              threadId: requestedThreadId,
+              cursor: cursorCheck.cursor,
+              limit,
+              sortDirection,
+              itemsView,
+            });
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            const msg = redactBridgeSecrets(err instanceof Error ? err.message : String(err));
+            const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
+            sendJson(res, unsupported ? 501 : 500, { ok: false, unsupported, error: msg });
+          }
+          return;
+        }
+
+        if (method === 'thread/items/list') {
+          const requestedThreadId = String(params.threadId || '').trim();
+          const trustedRoot = verifyMappedThreadOrRespond(requestedThreadId, res, 'listing items');
+          if (!trustedRoot) return;
+          const cursorCheck = validateBridgeCursor(params.cursor);
+          if (!cursorCheck.ok) {
+            sendJson(res, 400, { ok: false, error: cursorCheck.error });
+            return;
+          }
+          const sortDirection = params.sortDirection === 'desc' ? 'desc' : params.sortDirection === 'asc' || params.sortDirection === undefined ? 'asc' : '';
+          if (!sortDirection) {
+            sendJson(res, 400, { ok: false, error: 'sortDirection must be "asc" or "desc".' });
+            return;
+          }
+          const limit = typeof params.limit === 'number' && Number.isFinite(params.limit)
+            ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+            : 50;
+          const forwardParams = {
+            threadId: requestedThreadId,
+            cursor: cursorCheck.cursor,
+            limit,
+            sortDirection,
+            ...(typeof params.turnId === 'string' && params.turnId.trim() ? { turnId: params.turnId.trim() } : {}),
+          };
+          try {
+            const result = await sendCodexRpc('thread/items/list', forwardParams);
+            sendJson(res, 200, { ok: true, result });
+          } catch (err) {
+            const msg = redactBridgeSecrets(err instanceof Error ? err.message : String(err));
+            const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
+            sendJson(res, unsupported ? 501 : 500, { ok: false, unsupported, error: msg });
+          }
+          return;
+        }
+
         if (method === 'config/read') {
           try {
             const result = await sendCodexRpc('config/read', { includeLayers: false });
@@ -5731,6 +5984,14 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (method === 'plugin/list') {
+          if (params.experimental !== true) {
+            sendJson(res, 501, {
+              ok: false,
+              unsupported: true,
+              error: 'Runtime plugin/list is experimental and disabled in standard mode. Pass experimental: true to probe explicitly.',
+            });
+            return;
+          }
           try {
             const result = await sendCodexRpc('plugin/list', {});
             sendJson(res, 200, { ok: true, result });

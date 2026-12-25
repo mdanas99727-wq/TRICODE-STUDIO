@@ -297,6 +297,7 @@ test('P26.2 [17-20]: thread/read restoration deduplicates IDs, marks interrupted
     activeModel: { id: 'm1', model: 'm1', inputModalities: ['text'] },
     webSearchMode: 'cached',
     threadReadSupported: true,
+    historyPaginationSupported: true,
     pluginListSupported: false,
     subagentEventSeen: true,
     customAgentCount: 1,
@@ -304,7 +305,7 @@ test('P26.2 [17-20]: thread/read restoration deduplicates IDs, marks interrupted
   });
   assert.equal(caps.find((c) => c.id === 'image-inputs')?.status, 'unsupported');
   assert.equal(caps.find((c) => c.id === 'thread-read')?.status, 'verified');
-  assert.equal(caps.find((c) => c.id === 'plugins')?.status, 'version_dependent');
+  assert.equal(caps.find((c) => c.id === 'plugins')?.status, 'available');
   assert.equal(caps.find((c) => c.id === 'subagents')?.status, 'experimental');
   assert.equal(caps.find((c) => c.id === 'subagents')?.runtimeConfirmed, false);
 

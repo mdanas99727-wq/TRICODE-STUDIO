@@ -33,6 +33,7 @@ import type {
   CodexConversationSnapshot,
   CodexImageAttachment,
   CodexPluginInfo,
+  CodexThreadItemsPage,
 } from '../src/shared/codexAdvancedTypes.js';
 import {
   buildCodexTurnInputItems,
@@ -40,6 +41,9 @@ import {
   parseWebSearchItem,
   redactCodexConfigSecrets,
   restoreConversationFromThreadRead,
+  restoreConversationFromTurns,
+  restoreItemsFromList,
+  validateCodexCursor,
 } from './codexAdvanced.js';
 
 const MAX_RPC_LINE_BYTES = 2 * 1024 * 1024;
@@ -1588,15 +1592,8 @@ export class CodexAppServerClient extends EventEmitter {
     };
   }
 
-  public async readThread(
-    threadId: string,
-    includeTurns = true,
-    existingIds: Set<string> = new Set()
-  ): Promise<CodexConversationSnapshot> {
-    const cleanId = String(threadId || '').trim();
+  private verifyMappedThreadWorkspace(cleanId: string, action: string): string {
     if (!cleanId) throw new Error('threadId is required.');
-
-    // Workstream A: require a previously verified thread-to-workspace mapping before reading history.
     const storedRoot = this.threadWorkspaces.get(cleanId);
     if (!storedRoot) {
       throw new Error(
@@ -1607,8 +1604,33 @@ export class CodexAppServerClient extends EventEmitter {
     if (!trustedCheck.ok) {
       this.threadWorkspaces.delete(cleanId);
       this.threadModels.delete(cleanId);
-      throw new Error(`Thread workspace is no longer approved: ${trustedCheck.error}`);
+      throw new Error(`Thread workspace is no longer approved for ${action}: ${trustedCheck.error}`);
     }
+    try {
+      if (!fs.existsSync(trustedCheck.cwd) || !fs.statSync(trustedCheck.cwd).isDirectory()) {
+        throw new Error('Approved workspace directory no longer exists.');
+      }
+      const realNow = fs.realpathSync.native ? fs.realpathSync.native(trustedCheck.cwd) : fs.realpathSync(trustedCheck.cwd);
+      if (!isSameCodexPath(realNow, storedRoot)) {
+        throw new Error('Approved workspace directory changed or was replaced.');
+      }
+      return realNow;
+    } catch (err) {
+      this.threadWorkspaces.delete(cleanId);
+      this.threadModels.delete(cleanId);
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Thread workspace is no longer approved for ${action}: ${msg}`);
+    }
+  }
+
+  public async readThread(
+    threadId: string,
+    includeTurns = false,
+    existingIds: Set<string> = new Set()
+  ): Promise<CodexConversationSnapshot> {
+    const cleanId = String(threadId || '').trim();
+    // Workstream A: require a previously verified thread-to-workspace mapping before reading metadata/history.
+    const trustedCwd = this.verifyMappedThreadWorkspace(cleanId, 'reading thread');
 
     const res = (await this.sendRawRequest('thread/read', {
       threadId: cleanId,
@@ -1620,7 +1642,7 @@ export class CodexAppServerClient extends EventEmitter {
       this.threadWorkspaces.delete(cleanId);
       this.threadModels.delete(cleanId);
       throw new Error(
-        'Thread history cannot be returned because Codex did not return a verifiable workspace directory.'
+        'Thread metadata cannot be returned because Codex did not return a verifiable workspace directory.'
       );
     }
     const returnedCheck = validateCodexWorkspaceRoot(rawCwd, this.approvedRoots);
@@ -1629,7 +1651,7 @@ export class CodexAppServerClient extends EventEmitter {
       this.threadModels.delete(cleanId);
       throw new Error(`Thread workspace rejected: ${returnedCheck.error}`);
     }
-    if (!isSameCodexPath(returnedCheck.cwd, trustedCheck.cwd)) {
+    if (!isSameCodexPath(returnedCheck.cwd, trustedCwd)) {
       this.threadWorkspaces.delete(cleanId);
       this.threadModels.delete(cleanId);
       throw new Error(
@@ -1647,6 +1669,12 @@ export class CodexAppServerClient extends EventEmitter {
         : typeof thread.nextCursor === 'string'
         ? thread.nextCursor
         : undefined;
+    const backwardsCursor =
+      typeof res?.backwardsCursor === 'string'
+        ? res.backwardsCursor
+        : typeof thread.backwardsCursor === 'string'
+        ? thread.backwardsCursor
+        : undefined;
     const hasMore =
       typeof res?.hasMore === 'boolean'
         ? res.hasMore
@@ -1654,9 +1682,124 @@ export class CodexAppServerClient extends EventEmitter {
         ? thread.hasMore
         : Boolean(nextCursor);
     return restoreConversationFromThreadRead(thread, cleanId, existingIds, {
-      nextCursor,
+      nextCursor: nextCursor ?? null,
+      backwardsCursor: backwardsCursor ?? null,
       hasMore,
     });
+  }
+
+  public async listThreadTurns(params: {
+    threadId: string;
+    cursor?: string | null;
+    limit?: number;
+    sortDirection?: 'asc' | 'desc';
+    itemsView?: 'notLoaded' | 'summary' | 'full';
+    existingIds?: Set<string>;
+    metadata?: { title?: string; cwd?: string; createdAt?: number; updatedAt?: number };
+  }): Promise<CodexConversationSnapshot> {
+    const cleanId = String(params.threadId || '').trim();
+    const trustedCwd = this.verifyMappedThreadWorkspace(cleanId, 'listing thread turns');
+
+    const cursorCheck = validateCodexCursor(params.cursor);
+    if (!cursorCheck.ok) {
+      throw new Error(cursorCheck.error);
+    }
+    const sortDirection: 'asc' | 'desc' = params.sortDirection === 'asc' ? 'asc' : 'desc';
+    const itemsView: 'notLoaded' | 'summary' | 'full' =
+      params.itemsView === 'notLoaded' || params.itemsView === 'summary' ? params.itemsView : 'full';
+    const limit =
+      typeof params.limit === 'number' && Number.isFinite(params.limit)
+        ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+        : 20;
+
+    const res = (await this.sendRawRequest('thread/turns/list', {
+      threadId: cleanId,
+      cursor: cursorCheck.cursor,
+      limit,
+      sortDirection,
+      itemsView,
+    })) as Record<string, unknown> | undefined;
+
+    const turns = Array.isArray(res?.data) ? res.data : Array.isArray(res?.turns) ? res.turns : [];
+    const nextCursor = typeof res?.nextCursor === 'string' && res.nextCursor.trim() ? res.nextCursor : null;
+    const backwardsCursor =
+      typeof res?.backwardsCursor === 'string' && res.backwardsCursor.trim() ? res.backwardsCursor : null;
+    const hasMore = typeof res?.hasMore === 'boolean' ? res.hasMore : Boolean(nextCursor);
+
+    return restoreConversationFromTurns(
+      turns,
+      {
+        threadId: cleanId,
+        title: params.metadata?.title,
+        cwd: params.metadata?.cwd || trustedCwd,
+        createdAt: params.metadata?.createdAt,
+        updatedAt: params.metadata?.updatedAt,
+      },
+      {
+        existingIds: params.existingIds,
+        sortDirection,
+        nextCursor,
+        backwardsCursor,
+        hasMore,
+        paginationSupported: true,
+      }
+    );
+  }
+
+  public async listThreadItems(params: {
+    threadId: string;
+    turnId?: string;
+    cursor?: string | null;
+    limit?: number;
+    sortDirection?: 'asc' | 'desc';
+    turnStatus?: string;
+    existingIds?: Set<string>;
+  }): Promise<CodexThreadItemsPage> {
+    const cleanId = String(params.threadId || '').trim();
+    this.verifyMappedThreadWorkspace(cleanId, 'listing thread items');
+
+    const cursorCheck = validateCodexCursor(params.cursor);
+    if (!cursorCheck.ok) {
+      throw new Error(cursorCheck.error);
+    }
+    const sortDirection: 'asc' | 'desc' = params.sortDirection === 'desc' ? 'desc' : 'asc';
+    const limit =
+      typeof params.limit === 'number' && Number.isFinite(params.limit)
+        ? Math.max(1, Math.min(100, Math.floor(params.limit)))
+        : 50;
+    const cleanTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : undefined;
+
+    const res = (await this.sendRawRequest('thread/items/list', {
+      threadId: cleanId,
+      ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+      cursor: cursorCheck.cursor,
+      limit,
+      sortDirection,
+    })) as Record<string, unknown> | undefined;
+
+    const rawItems = Array.isArray(res?.data) ? res.data : Array.isArray(res?.items) ? res.items : [];
+    const nextCursor = typeof res?.nextCursor === 'string' && res.nextCursor.trim() ? res.nextCursor : null;
+    const backwardsCursor =
+      typeof res?.backwardsCursor === 'string' && res.backwardsCursor.trim() ? res.backwardsCursor : null;
+    const hasMore = typeof res?.hasMore === 'boolean' ? res.hasMore : Boolean(nextCursor);
+    const items = restoreItemsFromList(
+      rawItems,
+      { threadId: cleanId, turnId: cleanTurnId, turnStatus: params.turnStatus },
+      { existingIds: params.existingIds, sortDirection }
+    );
+    const interruptedTurnIds =
+      params.turnStatus === 'interrupted' && cleanTurnId ? [cleanTurnId] : [];
+
+    return {
+      threadId: cleanId,
+      ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+      items,
+      interruptedTurnIds,
+      nextCursor,
+      backwardsCursor,
+      sortDirection,
+      hasMore,
+    };
   }
 
   public async readConfig(): Promise<Record<string, unknown>> {
@@ -1666,7 +1809,16 @@ export class CodexAppServerClient extends EventEmitter {
     return redactCodexConfigSecrets(res?.config || res || {}) as Record<string, unknown>;
   }
 
-  public async listPlugins(): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+  public async listPlugins(options?: {
+    experimental?: boolean;
+  }): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+    if (options?.experimental !== true) {
+      return {
+        supported: false,
+        plugins: [],
+        error: 'Runtime plugin/list is experimental and disabled in standard production mode.',
+      };
+    }
     try {
       const res = (await this.sendRawRequest('plugin/list', {})) as Record<string, unknown> | undefined;
       const rawList = Array.isArray(res?.plugins)

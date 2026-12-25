@@ -75,8 +75,8 @@ function createMockSpawn(
   };
 }
 
-test('P26.3 [Syntax]: generated companion bridge v3.7.0 passes ESM syntax check', () => {
-  assert.equal(BRIDGE_VERSION, '3.7.0');
+test('P26.3 [Syntax]: generated companion bridge v3.8.0 passes ESM syntax check', () => {
+  assert.equal(BRIDGE_VERSION, '3.8.0');
   const script = generateCompanionBridgeScript('http://localhost:3000');
   const res = spawnSync(process.execPath, ['--input-type=module', '--check'], {
     input: script,
@@ -147,9 +147,9 @@ test('P26.3 [A]: CodexAppServerClient thread/read enforces strict thread-to-work
     await assert.rejects(() => client.readThread('thr_unmapped'), /verified workspace mapping/i);
     assert.equal(rpcReadCalls, 0);
 
-    // 2. Valid started thread succeeds and preserves pagination
+    // 2. Valid started thread succeeds and preserves pagination (explicit legacy includeTurns=true)
     await client.startThread({ cwd: wsAReal });
-    const okSnap = await client.readThread('thr_valid');
+    const okSnap = await client.readThread('thr_valid', true);
     assert.equal(okSnap.items.length, 1);
     assert.equal(okSnap.nextCursor, 'cur_2');
     assert.equal(okSnap.hasMore, true);
@@ -553,7 +553,7 @@ test('P26.3 [F & G]: accurate history restoration & honest capability statuses',
   }
 });
 
-test('P26.3 [Live Bridge]: companion-bridge.mjs v3.7.0 enforces strict thread/read, image modality, symlink-safe discover & config precedence', async () => {
+test('P26.3 [Live Bridge]: companion-bridge.mjs v3.8.0 enforces strict thread/read, image modality, symlink-safe discover & config precedence', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tricode-p263-bridge-'));
   const ws = path.join(tmpDir, 'workspace');
   const ws2 = path.join(tmpDir, 'workspace-2');

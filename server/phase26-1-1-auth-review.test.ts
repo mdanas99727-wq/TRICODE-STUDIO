@@ -216,7 +216,7 @@ test('P26.1.1 [1-13]: live companion bridge enforces fail-closed auth & review w
 
   const bridge = await startTempAuthBridge({ approvedRoot, outsideRoot, accountMode: 'error' });
   try {
-    assert.equal(BRIDGE_VERSION, '3.7.0');
+    assert.equal(BRIDGE_VERSION, '3.8.0');
 
     // [1] account/read failure sets status='unknown' and connectionState='auth_required' (fail-closed)
     const startedErr = await bridge.reqJson('POST', '/codex/start', { cwd: approvedRoot });

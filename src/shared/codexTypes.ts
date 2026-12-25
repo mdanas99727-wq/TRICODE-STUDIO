@@ -235,12 +235,27 @@ export interface CodexStreamEvent {
   account?: CodexAccountInfo;
 }
 
+export type CodexHistorySortDirection = 'asc' | 'desc';
+
+export type CodexHistoryItemsView = 'notLoaded' | 'summary' | 'full';
+
+export interface CodexHistoryPageRequest {
+  threadId: string;
+  cursor?: string | null;
+  limit?: number;
+  sortDirection?: CodexHistorySortDirection;
+  itemsView?: CodexHistoryItemsView;
+  turnId?: string;
+}
+
 export const ALLOWED_CODEX_RPC_METHODS = [
   'account/read',
   'account/login/start',
   'model/list',
   'thread/list',
   'thread/read',
+  'thread/turns/list',
+  'thread/items/list',
   'thread/start',
   'thread/resume',
   'turn/start',

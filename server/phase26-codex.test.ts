@@ -493,7 +493,7 @@ test('P26 [16]: RPC allowlist, honest capability matrix, and Companion Bridge v3
   assert.equal(caps.find((c) => c.id === 'plugins')?.support, 'experimental');
   assert.equal(caps.find((c) => c.id === 'sdk-jobs')?.support, 'sdk_only');
 
-  assert.equal(BRIDGE_VERSION, '3.7.0');
+  assert.equal(BRIDGE_VERSION, '3.8.0');
   const script = generateCompanionBridgeScript('https://tricode.example');
   assert.equal(script.includes('codex.app-server'), true);
   assert.equal(script.includes("url.pathname.startsWith('/codex/')"), true);
