@@ -1799,7 +1799,142 @@ export class CodexAppServerClient extends EventEmitter {
       backwardsCursor,
       sortDirection,
       hasMore,
+      incomplete: hasMore,
+      pagesLoaded: 1,
     };
+  }
+
+  public async listAllThreadItems(params: {
+    threadId: string;
+    turnId?: string;
+    cursor?: string | null;
+    limit?: number;
+    sortDirection?: 'asc' | 'desc';
+    turnStatus?: string;
+    existingIds?: Set<string>;
+    maxPages?: number;
+  }): Promise<CodexThreadItemsPage> {
+    const cleanId = String(params.threadId || '').trim();
+    const cleanTurnId = typeof params.turnId === 'string' && params.turnId.trim() ? params.turnId.trim() : undefined;
+    const sortDirection: 'asc' | 'desc' = params.sortDirection === 'desc' ? 'desc' : 'asc';
+    const maxPages =
+      typeof params.maxPages === 'number' && Number.isFinite(params.maxPages)
+        ? Math.max(1, Math.min(200, Math.floor(params.maxPages)))
+        : 50;
+    const existingIds = params.existingIds ?? new Set<string>();
+    const seenIds = new Set<string>(existingIds);
+    const usedCursors = new Set<string>();
+    const collected: CodexThreadItemsPage['items'] = [];
+    const interruptedSet = new Set<string>(
+      params.turnStatus === 'interrupted' && cleanTurnId ? [cleanTurnId] : []
+    );
+
+    let cursor: string | null = params.cursor ?? null;
+    let backwardsCursor: string | null = null;
+    let pagesLoaded = 0;
+
+    while (true) {
+      if (cursor !== null && usedCursors.has(cursor)) {
+        return {
+          threadId: cleanId,
+          ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+          items: collected,
+          interruptedTurnIds: Array.from(interruptedSet),
+          nextCursor: cursor,
+          backwardsCursor,
+          sortDirection,
+          hasMore: true,
+          incomplete: true,
+          stopReason: 'repeated_cursor',
+          pagesLoaded,
+          warning: 'Pagination cursor repeated during item hydration; stopped to prevent an infinite loop.',
+        };
+      }
+      if (pagesLoaded >= maxPages) {
+        return {
+          threadId: cleanId,
+          ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+          items: collected,
+          interruptedTurnIds: Array.from(interruptedSet),
+          nextCursor: cursor,
+          backwardsCursor,
+          sortDirection,
+          hasMore: Boolean(cursor),
+          incomplete: Boolean(cursor),
+          stopReason: cursor ? 'page_limit' : 'complete',
+          pagesLoaded,
+          ...(cursor
+            ? { warning: `Item hydration reached the ${maxPages}-page safety limit; additional items remain.` }
+            : {}),
+        };
+      }
+
+      if (cursor !== null) usedCursors.add(cursor);
+      let page: CodexThreadItemsPage;
+      try {
+        // Re-validates mapped thread workspace on every page request.
+        page = await this.listThreadItems({
+          threadId: cleanId,
+          turnId: cleanTurnId,
+          cursor,
+          limit: params.limit,
+          sortDirection,
+          turnStatus: params.turnStatus,
+          existingIds: seenIds,
+        });
+      } catch (err) {
+        const msg = redactCodexText(err instanceof Error ? err.message : String(err));
+        // If workspace/auth validation failed, propagate immediately instead of swallowing security denials.
+        if (/workspace|approved|mapping|unauthenticated|authenticated|not running/i.test(msg)) {
+          throw err;
+        }
+        const isUnsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
+        return {
+          threadId: cleanId,
+          ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+          items: collected,
+          interruptedTurnIds: Array.from(interruptedSet),
+          nextCursor: cursor,
+          backwardsCursor,
+          sortDirection,
+          hasMore: Boolean(cursor),
+          incomplete: true,
+          stopReason: isUnsupported ? 'unsupported' : 'error',
+          pagesLoaded,
+          warning: msg,
+        };
+      }
+
+      pagesLoaded++;
+      if (page.backwardsCursor && !backwardsCursor) backwardsCursor = page.backwardsCursor;
+      for (const tid of page.interruptedTurnIds) interruptedSet.add(tid);
+      if (page.items.length > 0) {
+        for (const it of page.items) seenIds.add(it.id);
+        if (sortDirection === 'desc') {
+          collected.unshift(...page.items);
+        } else {
+          collected.push(...page.items);
+        }
+      }
+
+      const next = page.nextCursor ?? null;
+      if (!next) {
+        return {
+          threadId: cleanId,
+          ...(cleanTurnId ? { turnId: cleanTurnId } : {}),
+          items: collected,
+          interruptedTurnIds: Array.from(interruptedSet),
+          nextCursor: null,
+          backwardsCursor,
+          sortDirection,
+          hasMore: false,
+          incomplete: false,
+          stopReason: 'complete',
+          pagesLoaded,
+        };
+      }
+      cursor = next;
+    }
   }
 
   public async readConfig(): Promise<Record<string, unknown>> {
@@ -1809,45 +1944,13 @@ export class CodexAppServerClient extends EventEmitter {
     return redactCodexConfigSecrets(res?.config || res || {}) as Record<string, unknown>;
   }
 
-  public async listPlugins(options?: {
-    experimental?: boolean;
-  }): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
-    if (options?.experimental !== true) {
-      return {
-        supported: false,
-        plugins: [],
-        error: 'Runtime plugin/list is experimental and disabled in standard production mode.',
-      };
-    }
-    try {
-      const res = (await this.sendRawRequest('plugin/list', {})) as Record<string, unknown> | undefined;
-      const rawList = Array.isArray(res?.plugins)
-        ? res.plugins
-        : Array.isArray(res?.data)
-        ? res.data
-        : [];
-      const plugins: CodexPluginInfo[] = rawList
-        .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
-        .map((p) => ({
-          name: String(p.name || p.id || '').trim(),
-          version: typeof p.version === 'string' ? p.version : undefined,
-          description: typeof p.description === 'string' ? redactCodexText(p.description) : undefined,
-          path: typeof p.path === 'string' ? p.path : '',
-          manifestPath: typeof p.manifestPath === 'string' ? p.manifestPath : '',
-          scope: 'runtime' as const,
-          enabled: typeof p.enabled === 'boolean' ? p.enabled : undefined,
-          runtimeConfirmed: true,
-          bundledSkills: [],
-          bundledMcpServers: [],
-          valid: true,
-          errors: [],
-        }))
-        .filter((p) => Boolean(p.name));
-      return { supported: true, plugins };
-    } catch (err) {
-      const msg = redactCodexText(err instanceof Error ? err.message : String(err));
-      return { supported: false, plugins: [], error: msg };
-    }
+  public async listPlugins(): Promise<{ supported: boolean; plugins: CodexPluginInfo[]; error?: string }> {
+    return {
+      supported: false,
+      plugins: [],
+      error:
+        'Runtime plugin/list API is under development in Codex App Server and is not available for production use (experimentalApi remains disabled).',
+    };
   }
 
   public async interruptTurn(threadId: string, turnId: string): Promise<{ ok: true }> {

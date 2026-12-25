@@ -75,8 +75,8 @@ function createMockSpawn(
   };
 }
 
-test('P26.3 [Syntax]: generated companion bridge v3.8.0 passes ESM syntax check', () => {
-  assert.equal(BRIDGE_VERSION, '3.8.0');
+test('P26.3 [Syntax]: generated companion bridge v3.8.1 passes ESM syntax check', () => {
+  assert.equal(BRIDGE_VERSION, '3.8.1');
   const script = generateCompanionBridgeScript('http://localhost:3000');
   const res = spawnSync(process.execPath, ['--input-type=module', '--check'], {
     input: script,
@@ -553,7 +553,7 @@ test('P26.3 [F & G]: accurate history restoration & honest capability statuses',
   }
 });
 
-test('P26.3 [Live Bridge]: companion-bridge.mjs v3.8.0 enforces strict thread/read, image modality, symlink-safe discover & config precedence', async () => {
+test('P26.3 [Live Bridge]: companion-bridge.mjs v3.8.1 enforces strict thread/read, image modality, symlink-safe discover & config precedence', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tricode-p263-bridge-'));
   const ws = path.join(tmpDir, 'workspace');
   const ws2 = path.join(tmpDir, 'workspace-2');

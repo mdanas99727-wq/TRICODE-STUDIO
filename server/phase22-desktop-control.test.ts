@@ -488,7 +488,7 @@ test('Phase 22: Secret redaction, multimodal honesty, Brain parity, Blender/mult
 
   // Companion Bridge script compiles cleanly and includes v3.2+ desktop routes
   const script = generateCompanionBridgeScript('http://localhost:3000');
-  assert.match(script, /BRIDGE_VERSION = '3\.[2-9]\.0'/);
+  assert.match(script, /BRIDGE_VERSION = '3\.[2-9]\.\d+'/);
   assert.match(script, /\/desktop\/capabilities/);
   assert.match(script, /\/desktop\/uia\/tree/);
   assert.match(script, /\/desktop\/screenshot/);

@@ -112,8 +112,8 @@ function extractBridgeTomlParser(script: string): (raw: string) =>
     | { ok: false; error: string };
 }
 
-test('P26.3.1 [Bridge v3.8.0]: generated script passes ESM syntax check & RPC allowlist contains pagination without plugin write methods', () => {
-  assert.equal(BRIDGE_VERSION, '3.8.0');
+test('P26.3.1 [Bridge v3.8.1]: generated script passes ESM syntax check & RPC allowlist contains pagination without plugin write methods', () => {
+  assert.equal(BRIDGE_VERSION, '3.8.1');
   const script = generateCompanionBridgeScript('http://localhost:3000');
   const res = spawnSync(process.execPath, ['--input-type=module', '--check'], {
     input: script,
@@ -210,8 +210,18 @@ test('P26.3.1 [Pagination Server]: unmapped thread, page-2 workspace invalidatio
         id,
         result: {
           data: [
-            { id: 'i1', type: 'userMessage', content: [{ type: 'text', text: 'first item' }] },
-            { id: 'i2', type: 'agentMessage', text: 'second item' },
+            {
+              turnId: 't1',
+              item: { id: 'i1', type: 'userMessage', content: [{ type: 'text', text: 'first item' }] },
+              startedAtMs: 1000,
+              completedAtMs: 1010,
+            },
+            {
+              turnId: 't1',
+              item: { id: 'i2', type: 'agentMessage', text: 'second item' },
+              startedAtMs: 1020,
+              completedAtMs: 1050,
+            },
           ],
           nextCursor: null,
           hasMore: false,
@@ -355,7 +365,14 @@ test('P26.3.1 [Pagination Client]: codexReadThread uses metadata+turns/list, blo
         JSON.stringify({
           ok: true,
           result: {
-            data: [{ id: 'hyd_1', type: 'agentMessage', text: 'hydrated message' }],
+            data: [
+              {
+                turnId: 't_new',
+                item: { id: 'hyd_1', type: 'agentMessage', text: 'hydrated message' },
+                startedAtMs: 2000,
+                completedAtMs: 2050,
+              },
+            ],
             nextCursor: null,
             hasMore: false,
           },
@@ -418,10 +435,11 @@ test('P26.3.1 [Pagination Client]: codexReadThread uses metadata+turns/list, blo
 test('P26.3.1 [Plugins & UI Honesty]: CodexAgentView excludes plugin/list from routine refresh & capabilities stay honest', () => {
   const viewSource = fs.readFileSync(path.join(process.cwd(), 'src/components/CodexAgentView.tsx'), 'utf8');
   const refreshStart = viewSource.indexOf('const refreshRuntimeMetadata = useCallback(');
-  const refreshEnd = viewSource.indexOf('const handleProbeExperimentalPlugins = useCallback(');
+  const refreshEnd = viewSource.indexOf('const handleCodexEvent = useCallback(');
   assert.ok(refreshStart > -1 && refreshEnd > refreshStart);
   const refreshBody = viewSource.slice(refreshStart, refreshEnd);
   assert.equal(refreshBody.includes('codexFetchPlugins'), false, 'plugin/list must not run during routine metadata refresh');
+  assert.equal(viewSource.includes('codexFetchPlugins'), false, 'production UI must not call plugin/list');
   assert.equal(viewSource.includes('codexReadThreadMetadata'), true);
   assert.equal(viewSource.includes('codexListThreadTurns'), true);
   assert.equal(viewSource.includes('Load older history'), true);
@@ -449,7 +467,7 @@ test('P26.3.1 [Plugins & UI Honesty]: CodexAgentView excludes plugin/list from r
     });
     assert.equal(unverified.find((c) => c.id === 'thread-read')?.runtimeConfirmed, false);
     assert.equal(unverified.find((c) => c.id === 'plugins')?.runtimeConfirmed, false);
-    assert.match(String(unverified.find((c) => c.id === 'plugins')?.detail || ''), /not proven installed/i);
+    assert.match(String(unverified.find((c) => c.id === 'plugins')?.detail || ''), /not runtime-confirmed/i);
 
     const unsupported = fn({
       status: statusObj,
@@ -638,7 +656,7 @@ if (args[0] === 'app-server') {
         console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { data: [{ id: 't1', status: 'completed', items: [{ id: 'm1', type: 'userMessage', content: [{ type: 'text', text: 'older' }] }] }], nextCursor: null, hasMore: false } }));
       }
     } else if (msg.method === 'thread/items/list') {
-      console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { data: [{ id: 'i1', type: 'agentMessage', text: 'item ok' }], nextCursor: null, hasMore: false } }));
+      console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { data: [{ turnId: 't1', item: { id: 'i1', type: 'agentMessage', text: 'item ok' }, startedAtMs: 1000, completedAtMs: 1005 }], nextCursor: null, hasMore: false } }));
     } else if (msg.method === 'config/read') {
       console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { config: {} } }));
     } else {

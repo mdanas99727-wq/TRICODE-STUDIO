@@ -1,4 +1,4 @@
-export const BRIDGE_VERSION = '3.8.0';
+export const BRIDGE_VERSION = '3.8.1';
 
 export function generateCompanionBridgeScript(defaultOrigin?: string): string {
   const originHint = defaultOrigin || 'https://your-tricode-studio-url';
@@ -72,7 +72,7 @@ const WINDOWS_RESERVED_BASENAMES = new Set([
   'com1', 'com2', 'com3', 'com4', 'com5', 'com6', 'com7', 'com8', 'com9',
   'lpt1', 'lpt2', 'lpt3', 'lpt4', 'lpt5', 'lpt6', 'lpt7', 'lpt8', 'lpt9',
 ]);
-const BRIDGE_VERSION = '3.8.0';
+const BRIDGE_VERSION = '3.8.1';
 const BRIDGE_STARTED_AT = Date.now();
 const BRIDGE_CAPABILITIES = [
   'fs.v2',
@@ -5984,22 +5984,11 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (method === 'plugin/list') {
-          if (params.experimental !== true) {
-            sendJson(res, 501, {
-              ok: false,
-              unsupported: true,
-              error: 'Runtime plugin/list is experimental and disabled in standard mode. Pass experimental: true to probe explicitly.',
-            });
-            return;
-          }
-          try {
-            const result = await sendCodexRpc('plugin/list', {});
-            sendJson(res, 200, { ok: true, result });
-          } catch (err) {
-            const msg = redactBridgeSecrets(err instanceof Error ? err.message : String(err));
-            const unsupported = /method not found|-32601|unknown method|unsupported/i.test(msg);
-            sendJson(res, unsupported ? 501 : 500, { ok: false, unsupported, error: msg });
-          }
+          sendJson(res, 501, {
+            ok: false,
+            unsupported: true,
+            error: 'Runtime plugin/list API is under development in Codex App Server and is not available for production use (experimentalApi remains disabled).',
+          });
           return;
         }
 

@@ -1803,25 +1803,98 @@ function mapTurnItemStatus(
   return 'unknown';
 }
 
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return Boolean(val && typeof val === 'object' && !Array.isArray(val));
+}
+
+function finiteTimestamp(val: unknown): number | undefined {
+  return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
+}
+
+export interface UnwrappedThreadItemEntry {
+  item: Record<string, unknown>;
+  turnId?: string;
+  startedAtMs?: number;
+  completedAtMs?: number;
+}
+
+/**
+ * Unwraps an official Codex App Server ThreadItemEntry:
+ * `{ turnId?: string, item: ThreadItem, startedAtMs?: number, completedAtMs?: number }`.
+ * When `requireWrapper` is true (used for `thread/items/list`), bare objects without a
+ * valid nested `item` object are rejected safely instead of reading wrapper fields as item fields.
+ */
+export function unwrapThreadItemEntry(
+  raw: unknown,
+  fallbackTurnId?: string,
+  requireWrapper = false
+): UnwrappedThreadItemEntry | null {
+  if (!isPlainRecord(raw)) return null;
+  const hasItemProp = Object.prototype.hasOwnProperty.call(raw, 'item');
+  if (requireWrapper || hasItemProp) {
+    if (!isPlainRecord(raw.item)) return null;
+    const item = raw.item;
+    if (typeof item.type !== 'string' || !item.type.trim()) return null;
+    const wrapperTurnId =
+      typeof raw.turnId === 'string' && raw.turnId.trim() ? raw.turnId.trim() : undefined;
+    const itemTurnId =
+      typeof item.turnId === 'string' && item.turnId.trim() ? item.turnId.trim() : undefined;
+    const startedAtMs = finiteTimestamp(raw.startedAtMs);
+    const completedAtMs = finiteTimestamp(raw.completedAtMs);
+    return {
+      item,
+      turnId: wrapperTurnId ?? itemTurnId ?? (fallbackTurnId && fallbackTurnId.trim() ? fallbackTurnId.trim() : undefined),
+      ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+      ...(completedAtMs !== undefined ? { completedAtMs } : {}),
+    };
+  }
+  if (typeof raw.type !== 'string' || !raw.type.trim()) return null;
+  const itemTurnId =
+    typeof raw.turnId === 'string' && raw.turnId.trim() ? raw.turnId.trim() : undefined;
+  return {
+    item: raw,
+    turnId: itemTurnId ?? (fallbackTurnId && fallbackTurnId.trim() ? fallbackTurnId.trim() : undefined),
+  };
+}
+
 function convertRawHistoryItem(
   it: unknown,
-  context: { threadId: string; turnId: string; turnStatus: string; turnTs?: number; index: number }
+  context: {
+    threadId: string;
+    turnId: string;
+    turnStatus: string;
+    turnTs?: number;
+    index: number;
+    requireWrapper?: boolean;
+  }
 ): CodexRestoredItem | null {
-  if (!it || typeof it !== 'object') return null;
-  const obj = it as Record<string, unknown>;
-  const itemId = String(obj.id || `${context.threadId}_${context.turnId}_${context.index}`);
-  const itemType = String(obj.type || '');
-  const itemTs = typeof obj.createdAt === 'number' ? obj.createdAt : context.turnTs;
-  const effectiveTurnId = typeof obj.turnId === 'string' && obj.turnId ? obj.turnId : context.turnId || undefined;
+  const unwrapped = unwrapThreadItemEntry(it, context.turnId, Boolean(context.requireWrapper));
+  if (!unwrapped) return null;
+  const obj = unwrapped.item;
+  const effectiveTurnId = unwrapped.turnId || (context.turnId ? context.turnId : undefined);
+  const itemId =
+    typeof obj.id === 'string' && obj.id.trim()
+      ? obj.id.trim()
+      : `${context.threadId}_${effectiveTurnId || 'turn'}_${context.index}`;
+  const itemType = String(obj.type || '').trim();
+  if (!itemType) return null;
+  const startedAtMs = unwrapped.startedAtMs;
+  const completedAtMs = unwrapped.completedAtMs;
+  const itemCreatedAt = finiteTimestamp(obj.createdAt);
+  const itemTs = startedAtMs ?? completedAtMs ?? itemCreatedAt ?? context.turnTs;
+  const wrapperTsFields = {
+    ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+    ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+    ...(completedAtMs !== undefined ? { completedAtMs } : {}),
+  };
 
   if (itemType === 'userMessage') {
     const contentArr = Array.isArray(obj.content) ? obj.content : [];
     const text = contentArr
       .map((c) => {
-        if (!c || typeof c !== 'object') return '';
-        const cc = c as Record<string, unknown>;
-        if (cc.type === 'text' && typeof cc.text === 'string') return cc.text;
-        if (cc.type === 'image' || cc.type === 'localImage') return '[image attachment]';
+        if (!isPlainRecord(c)) return '';
+        if (c.type === 'text' && typeof c.text === 'string') return c.text;
+        if (c.type === 'image' || c.type === 'localImage') return '[image attachment]';
         return '';
       })
       .filter(Boolean)
@@ -1833,37 +1906,43 @@ function convertRawHistoryItem(
       kind: 'message',
       text,
       status: 'completed',
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      ...wrapperTsFields,
     };
   }
   if (itemType === 'agentMessage') {
+    const itemStatus =
+      typeof obj.status === 'string' && obj.status.trim()
+        ? mapTurnItemStatus(String(obj.status).toLowerCase().trim())
+        : mapTurnItemStatus(context.turnStatus);
     return {
       id: itemId,
       ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
       role: 'assistant',
       kind: 'message',
-      text: String(obj.text || ''),
-      status: mapTurnItemStatus(context.turnStatus),
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      text: typeof obj.text === 'string' ? obj.text : String(obj.text ?? ''),
+      status: itemStatus,
+      ...wrapperTsFields,
     };
   }
   if (itemType === 'commandExecution') {
     const cmdStatus = mapCommandStatus(
       obj.status ?? (context.turnStatus === 'interrupted' ? 'interrupted' : undefined)
     );
+    const safeCmd = redactCodexText(obj.command || '');
+    const safeOutput = redactCodexText(obj.aggregatedOutput || '');
     return {
       id: itemId,
       ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
       role: 'tool',
       kind: 'command',
-      text: redactCodexText(obj.command || ''),
+      text: safeCmd,
       status: cmdStatus,
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      ...wrapperTsFields,
       command: {
         id: itemId,
-        command: redactCodexText(obj.command || ''),
+        command: safeCmd,
         cwd: typeof obj.cwd === 'string' ? obj.cwd : undefined,
-        output: redactCodexText(obj.aggregatedOutput || ''),
+        output: safeOutput,
         status: cmdStatus,
         exitCode: typeof obj.exitCode === 'number' ? obj.exitCode : undefined,
       },
@@ -1872,22 +1951,35 @@ function convertRawHistoryItem(
   if (itemType === 'fileChange') {
     const changes = Array.isArray(obj.changes)
       ? obj.changes
-          .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
-          .map((c) => ({
-            path: String(c.path || ''),
-            kind: typeof c.kind === 'string' ? c.kind : undefined,
-            diff: typeof c.diff === 'string' ? redactCodexText(c.diff) : undefined,
-          }))
+          .filter((c): c is Record<string, unknown> => isPlainRecord(c))
+          .map((c) => {
+            const rawKind = c.kind;
+            const kind =
+              typeof rawKind === 'string'
+                ? rawKind
+                : isPlainRecord(rawKind) && typeof rawKind.type === 'string'
+                ? rawKind.type
+                : undefined;
+            return {
+              path: String(c.path || ''),
+              kind,
+              diff: typeof c.diff === 'string' ? redactCodexText(c.diff) : undefined,
+            };
+          })
           .filter((c) => Boolean(c.path))
       : [];
+    const itemStatus =
+      typeof obj.status === 'string' && obj.status.trim()
+        ? mapTurnItemStatus(String(obj.status).toLowerCase().trim())
+        : mapTurnItemStatus(context.turnStatus);
     return {
       id: itemId,
       ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
       role: 'tool',
       kind: 'file_change',
       text: `${changes.length} file change(s)`,
-      status: mapTurnItemStatus(context.turnStatus),
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      status: itemStatus,
+      ...wrapperTsFields,
       changes,
     };
   }
@@ -1901,7 +1993,7 @@ function convertRawHistoryItem(
       kind: 'web_search',
       text: ws.query ? `Web search: ${ws.query}` : 'Web search',
       status: ws.status === 'failed' ? 'failed' : ws.status === 'inProgress' ? 'running' : 'completed',
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      ...wrapperTsFields,
       webSearch: itemTs !== undefined ? { ...ws, timestamp: itemTs } : ws,
     };
   }
@@ -1925,7 +2017,7 @@ function convertRawHistoryItem(
       kind: 'subagent',
       text: sub.task || `Subagent action: ${sub.action}`,
       status: subStatus,
-      ...(itemTs !== undefined ? { timestamp: itemTs } : {}),
+      ...wrapperTsFields,
       subagent: itemTs !== undefined ? { ...sub, updatedAt: itemTs } : sub,
     };
   }
@@ -2018,6 +2110,7 @@ export function restoreItemsFromList(
       turnId: context.turnId || '',
       turnStatus: String(context.turnStatus || '').toLowerCase().trim(),
       index: idx,
+      requireWrapper: true,
     });
     if (!converted) continue;
     if (existingIds.has(converted.id) || seen.has(converted.id)) continue;
@@ -2094,7 +2187,7 @@ export function buildDynamicCapabilityMatrix(input: {
         : 'unverified',
       detail: input.status.codexVersion
         ? `CLI v${input.status.codexVersion}${connected ? ' · JSON-RPC initialized' : ''}`
-        : 'Requires local Codex CLI + Companion Bridge v3.8.0+',
+        : 'Requires local Codex CLI + Companion Bridge v3.8.1+',
       runtimeConfirmed: connected,
     },
     {
@@ -2182,20 +2275,13 @@ export function buildDynamicCapabilityMatrix(input: {
     },
     {
       id: 'plugins',
-      label: 'Codex Plugins (Local Manifest / Experimental API)',
-      status:
-        input.pluginListSupported === true
-          ? 'experimental'
-          : (input.pluginCount || 0) > 0
-          ? 'available'
-          : 'experimental',
+      label: 'Codex Plugins (Local Manifest Discovery)',
+      status: (input.pluginCount || 0) > 0 ? 'available' : 'unsupported',
       detail:
-        input.pluginListSupported === true
-          ? 'Experimental runtime plugin/list probed successfully; API remains under development per Codex docs.'
-          : (input.pluginCount || 0) > 0
-          ? `${input.pluginCount} local manifest(s) discovered (not proven installed/enabled). Runtime plugin/list is experimental and disabled during standard refresh.`
-          : 'Local manifest discovery only. Runtime plugin/list is experimental and not called in standard production refresh.',
-      runtimeConfirmed: input.pluginListSupported === true,
+        (input.pluginCount || 0) > 0
+          ? `${input.pluginCount} local manifest(s) discovered (not runtime-confirmed). Runtime plugin API support is not yet available for production use.`
+          : 'Local manifest discovery only. Runtime plugin API support (plugin/list) is under development and not available for production use.',
+      runtimeConfirmed: false,
     },
     {
       id: 'skills',

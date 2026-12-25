@@ -129,6 +129,10 @@ export interface CodexRestoredItem {
   text: string;
   status?: 'running' | 'completed' | 'failed' | 'declined' | 'interrupted' | 'unknown';
   timestamp?: number;
+  /** Recorded item start timestamp from official ThreadItemEntry metadata (startedAtMs). */
+  startedAtMs?: number;
+  /** Recorded item completion timestamp from official ThreadItemEntry metadata (completedAtMs). */
+  completedAtMs?: number;
   command?: {
     id: string;
     command: string;
@@ -154,9 +158,17 @@ export interface CodexConversationSnapshot {
   hasMore?: boolean;
   loadedTurnCount?: number;
   paginationSupported?: boolean;
+  /** Turn IDs whose item hydration stopped early (page limit, repeated cursor, or error). */
+  incompleteItemTurnIds?: string[];
+  /** True if any turn's items could not be completely hydrated. */
+  itemsIncomplete?: boolean;
+  /** Non-fatal hydration warnings surfaced honestly to the UI. */
+  hydrationWarnings?: string[];
   interruptedTurnIds: string[];
   items: CodexRestoredItem[];
 }
+
+export type CodexItemsStopReason = 'complete' | 'page_limit' | 'repeated_cursor' | 'unsupported' | 'error';
 
 export interface CodexThreadItemsPage {
   threadId: string;
@@ -167,6 +179,11 @@ export interface CodexThreadItemsPage {
   backwardsCursor?: string | null;
   sortDirection?: 'asc' | 'desc';
   hasMore: boolean;
+  /** True if additional pages remain or hydration terminated early. */
+  incomplete?: boolean;
+  stopReason?: CodexItemsStopReason;
+  pagesLoaded?: number;
+  warning?: string;
 }
 
 export type CodexDynamicCapabilityStatus =

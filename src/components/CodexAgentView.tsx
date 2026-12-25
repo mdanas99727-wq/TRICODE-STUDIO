@@ -47,7 +47,6 @@ import type {
   CodexAllowedImageMime,
   CodexDiscoveryResult,
   CodexImageAttachment,
-  CodexPluginInfo,
   CodexRestoredItem,
   CodexSubagentRecord,
   CodexWebSearchEvent,
@@ -57,7 +56,6 @@ import {
   codexDiscoverLocal,
   codexFetchMcpServers,
   codexFetchModels,
-  codexFetchPlugins,
   codexFetchSkills,
   codexFetchThreads,
   codexGetStatus,
@@ -182,10 +180,6 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
   const [subagents, setSubagents] = useState<CodexSubagentRecord[]>([]);
   const [webSearches, setWebSearches] = useState<CodexWebSearchEvent[]>([]);
   const [discovery, setDiscovery] = useState<CodexDiscoveryResult | null>(null);
-  const [runtimePlugins, setRuntimePlugins] = useState<CodexPluginInfo[]>([]);
-  const [pluginListSupported, setPluginListSupported] = useState<boolean | null>(null);
-  const [pluginProbeBusy, setPluginProbeBusy] = useState<boolean>(false);
-  const [pluginProbeNote, setPluginProbeNote] = useState<string | null>(null);
   const [historyPaginationSupported, setHistoryPaginationSupported] = useState<boolean | null>(null);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [historyHasMore, setHistoryHasMore] = useState<boolean>(false);
@@ -303,28 +297,6 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
     },
     [bridge, selectedCwd, extraSkillRoot, selectedModel]
   );
-
-  const handleProbeExperimentalPlugins = useCallback(async () => {
-    if (!bridge.connected) return;
-    setPluginProbeBusy(true);
-    setPluginProbeNote(null);
-    try {
-      const res = await codexFetchPlugins(bridge, { experimental: true });
-      setPluginListSupported(res.supported);
-      setRuntimePlugins(res.plugins);
-      if (res.supported) {
-        setPluginProbeNote(`Experimental plugin/list responded with ${res.plugins.length} plugin(s).`);
-      } else {
-        setPluginProbeNote(res.error || 'Experimental plugin/list is unavailable on this Codex CLI version.');
-      }
-    } catch (err) {
-      setPluginListSupported(false);
-      setRuntimePlugins([]);
-      setPluginProbeNote(err instanceof Error ? err.message : 'Experimental plugin/list probe failed.');
-    } finally {
-      setPluginProbeBusy(false);
-    }
-  }, [bridge]);
 
   const handleCodexEvent = useCallback(
     (evt: CodexStreamEvent) => {
@@ -735,7 +707,17 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         setHistoryHasMore(Boolean(snapshot.hasMore && snapshot.nextCursor));
         setHistoryLoadedTurns(snapshot.loadedTurnCount ?? 0);
         setHistoryInterruptedTurnIds(snapshot.interruptedTurnIds);
-        onToast(`Resumed and restored ${snapshot.items.length} item(s) via paginated history.`, 'success');
+        if (snapshot.itemsIncomplete && snapshot.hydrationWarnings?.length) {
+          setHistoryNotice(
+            `History restored partially (${snapshot.hydrationWarnings.join(' · ')})`
+          );
+        }
+        onToast(
+          snapshot.itemsIncomplete
+            ? `Resumed with ${snapshot.items.length} item(s) (some turn items could not be fully hydrated).`
+            : `Resumed and restored ${snapshot.items.length} item(s) via paginated history.`,
+          snapshot.itemsIncomplete ? 'info' : 'success'
+        );
       } catch (err) {
         setHistoryPaginationSupported(false);
         setHistoryCursor(null);
@@ -816,7 +798,17 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       setHistoryLoadedTurns((prev) => prev + (snapshot.loadedTurnCount ?? 0));
       setHistoryCursor(snapshot.nextCursor ?? null);
       setHistoryHasMore(Boolean(snapshot.hasMore && snapshot.nextCursor));
-      onToast(`Loaded ${snapshot.items.length} older history item(s).`, 'success');
+      if (snapshot.itemsIncomplete && snapshot.hydrationWarnings?.length) {
+        setHistoryNotice(
+          `Older history loaded partially (${snapshot.hydrationWarnings.join(' · ')})`
+        );
+      }
+      onToast(
+        snapshot.itemsIncomplete
+          ? `Loaded ${snapshot.items.length} older item(s) (some turn items remained incomplete).`
+          : `Loaded ${snapshot.items.length} older history item(s).`,
+        snapshot.itemsIncomplete ? 'info' : 'success'
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load older history.';
       setHistoryNotice(msg);
@@ -999,10 +991,10 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
         hasMcp: codexMcpServers.length > 0,
         threadReadSupported: historyPaginationSupported,
         historyPaginationSupported,
-        pluginListSupported,
+        pluginListSupported: null,
         subagentEventSeen: subagents.length > 0,
         customAgentCount: discovery?.customAgents.length || 0,
-        pluginCount: (discovery?.plugins.length || 0) + runtimePlugins.length,
+        pluginCount: discovery?.plugins.length || 0,
       }),
     [
       status,
@@ -1012,10 +1004,8 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
       skills.length,
       codexMcpServers.length,
       historyPaginationSupported,
-      pluginListSupported,
       subagents.length,
       discovery,
-      runtimePlugins.length,
     ]
   );
   const allPluginBundledSkills = useMemo(
@@ -1337,7 +1327,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                   <div className="space-y-1">
                     <h2 className="text-sm font-semibold text-zinc-100">
                       {!bridge.connected || status.connectionState === 'bridge_required'
-                        ? 'Connect Local Companion Bridge (v3.8.0+)'
+                        ? 'Connect Local Companion Bridge (v3.8.1+)'
                         : status.connectionState === 'cli_missing'
                         ? 'Install OpenAI Codex CLI Locally'
                         : 'Sign in to Your Codex Account'}
@@ -1359,7 +1349,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Open Settings → Companion Bridge
                     </button>
                     <span className="text-[10.5px] text-zinc-500">
-                      Download the updated v3.8.0 bridge script and connect using your pairing token.
+                      Download the updated v3.8.1 bridge script and connect using your pairing token.
                     </span>
                   </div>
                 )}
@@ -1974,47 +1964,18 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                       Scan Local
                     </button>
                   </div>
-                  <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2 space-y-1.5 text-[10px] text-zinc-400">
-                    <p>
-                      Experimental runtime <code className="text-zinc-200">plugin/list</code> is disabled in standard metadata refresh.
-                      Status:{' '}
-                      <span className={pluginListSupported === true ? 'text-emerald-300' : 'text-zinc-300'}>
-                        {pluginListSupported === true
-                          ? 'Responded (experimental)'
-                          : pluginListSupported === false
-                          ? 'Unavailable on this CLI version'
-                          : 'Not probed'}
-                      </span>
+                  <div className="rounded border border-white/[0.08] bg-[#121319] p-2 space-y-1 text-[10px] text-zinc-400">
+                    <p className="font-medium text-zinc-300">Runtime plugin API not yet available for production use</p>
+                    <p className="leading-snug text-zinc-500">
+                      The Codex App Server <code className="text-zinc-300">plugin/list</code> endpoint is still under
+                      development. TriCode keeps <code className="text-zinc-300">experimentalApi</code> disabled and
+                      does not call <code className="text-zinc-300">plugin/list</code>. Only safe local manifest
+                      discovery is shown below.
                     </p>
-                    <button
-                      type="button"
-                      disabled={!bridge.connected || pluginProbeBusy}
-                      onClick={handleProbeExperimentalPlugins}
-                      className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
-                    >
-                      {pluginProbeBusy ? (
-                        <>
-                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                          Probing…
-                        </>
-                      ) : (
-                        'Probe Experimental plugin/list'
-                      )}
-                    </button>
-                    {pluginProbeNote && <div className="text-[9.5px] text-zinc-400">{pluginProbeNote}</div>}
                   </div>
-                  {runtimePlugins.map((p) => (
-                    <div key={`rt_${p.name}`} className="rounded border border-emerald-500/30 bg-[#14151c] p-2 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-medium text-emerald-200">{p.name}</span>
-                        <span className="text-[9px] text-emerald-300">runtime confirmed</span>
-                      </div>
-                      {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}
-                    </div>
-                  ))}
-                  {(discovery?.plugins || []).length === 0 && runtimePlugins.length === 0 ? (
+                  {(discovery?.plugins || []).length === 0 ? (
                     <p className="text-[10.5px] text-zinc-500">
-                      No local plugin manifests discovered. Local manifests are never marked installed or active without runtime confirmation.
+                      No local plugin manifests discovered. Discovered local manifests are not runtime-confirmed.
                     </p>
                   ) : (
                     (discovery?.plugins || []).map((p) => (
@@ -2022,7 +1983,7 @@ export const CodexAgentView: React.FC<CodexAgentViewProps> = ({
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-medium text-zinc-200">{p.name}</span>
                           <span className="rounded bg-black/40 px-1 text-[9px] text-zinc-400">
-                            {p.valid ? 'local manifest (unconfirmed)' : 'invalid manifest'}
+                            {p.valid ? 'local manifest (not runtime-confirmed)' : 'invalid manifest'}
                           </span>
                         </div>
                         {p.description && <p className="text-[10px] text-zinc-400">{p.description}</p>}
