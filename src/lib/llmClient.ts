@@ -46,7 +46,7 @@ import {
   selectCandidateKeys,
 } from './geminiKeyPool';
 import { getClaudeBackendDisplay, isHarmlessClaudeCliNotice } from './autoCliEngine';
-import { serializeOpenAiCompatMessages } from './openAiCompat';
+import { sanitizeNvidiaCompatBody, serializeOpenAiCompatMessages } from './openAiCompat';
 import {
   emitGeminiFailoverEvent,
   getGlobalGeminiPool,
@@ -80,6 +80,7 @@ import {
 import {
   isFreeOnlyLockEnabled,
   isModelAllowedUnderFreeLock,
+  isToolUnsupportedMessage,
   resolveAutoModelForEntry,
 } from './freeCatalogEngine';
 import { formatHttpStatusMessage, redactSecrets, safeReadJson } from './security';
@@ -2899,7 +2900,7 @@ async function streamViaAiRouter(
           );
         }
       } else {
-        const oaiBody: Record<string, unknown> = {
+        const rawOaiBody: Record<string, unknown> = {
           model: chosenModel,
           stream: true,
           ...(typeof req.temperature === 'number' ? { temperature: req.temperature } : {}),
@@ -2918,28 +2919,32 @@ async function streamViaAiRouter(
               }
             : {}),
         };
+        const oaiBody =
+          candidate.providerId === 'nvidia'
+            ? sanitizeNvidiaCompatBody(rawOaiBody, chosenModel)
+            : rawOaiBody;
 
-        let res: Response;
-        if (candidate.providerId === 'custom') {
-          const base = resolveRouterBaseUrl('custom', { baseUrl: candidate.baseUrl });
-          const useBridge = isLoopbackUrl(base);
-          routedVia = useBridge ? 'bridge' : 'direct';
-          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-          if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
-          res = await performDirectOrBridgeFetch(
-            { id: 'custom', label: candidate.label, enabled: true, protocol: 'openai', baseUrl: base, defaultModel: chosenModel, models: [], transport: routedVia, requiresKey: false },
-            routedVia,
-            `${base}/chat/completions`,
-            { method: 'POST', headers, body: oaiBody },
-            options.bridge,
-            fetchFn,
-            options.signal
-          );
-        } else {
+        const dispatchOaiRequest = async (payload: Record<string, unknown>): Promise<Response> => {
+          if (candidate.providerId === 'custom') {
+            const base = resolveRouterBaseUrl('custom', { baseUrl: candidate.baseUrl });
+            const useBridge = isLoopbackUrl(base);
+            routedVia = useBridge ? 'bridge' : 'direct';
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
+            return performDirectOrBridgeFetch(
+              { id: 'custom', label: candidate.label, enabled: true, protocol: 'openai', baseUrl: base, defaultModel: chosenModel, models: [], transport: routedVia, requiresKey: false },
+              routedVia,
+              `${base}/chat/completions`,
+              { method: 'POST', headers, body: payload },
+              options.bridge,
+              fetchFn,
+              options.signal
+            );
+          }
           routedVia = 'proxy';
           const headers: Record<string, string> = { 'Content-Type': 'application/json' };
           if (cleanKey) headers['x-provider-api-key'] = cleanKey;
-          res = await fetchFn('/api/router/proxy', {
+          return fetchFn('/api/router/proxy', {
             method: 'POST',
             headers,
             body: JSON.stringify({
@@ -2948,10 +2953,24 @@ async function streamViaAiRouter(
               path: '/chat/completions',
               method: 'POST',
               freeOnlyLock,
-              body: oaiBody,
+              body: payload,
             }),
             signal: options.signal,
           });
+        };
+
+        let res = await dispatchOaiRequest(oaiBody);
+
+        // If a hosted model rejects `tools` with HTTP 400 (common on certain NVIDIA NIM deployments),
+        // retry once cleanly without tools so the user gets a response instead of a hard 400 failure.
+        if (!res.ok && res.status === 400 && Array.isArray(oaiBody.tools) && oaiBody.tools.length > 0) {
+          const probeText = await res.clone().text().catch(() => '');
+          if (isToolUnsupportedMessage(probeText)) {
+            const noToolPayload = { ...oaiBody };
+            delete noToolPayload.tools;
+            delete noToolPayload.tool_choice;
+            res = await dispatchOaiRequest(noToolPayload);
+          }
         }
 
         rateHeaders = parseRateLimitHeaders(res.headers);

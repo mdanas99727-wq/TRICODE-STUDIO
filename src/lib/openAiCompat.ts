@@ -99,11 +99,21 @@ export function serializeOpenAiCompatMessages(
     options?.supportsVision ?? isVisionCapableModel(options?.model, options?.providerId);
   const sanitized = sanitizeChatHistoryForApi(messages);
 
+  const validToolCallIds = new Set<string>();
+  const emittedToolResultIds = new Set<string>();
+
   for (const m of sanitized) {
     if (m.role === 'tool') {
+      const tcId = typeof m.toolCallId === 'string' ? m.toolCallId.trim() : '';
+      // Drop orphaned tool messages whose tool_call_id has no preceding assistant tool_call
+      // or duplicate tool responses (rejected with HTTP 400 on strict NVIDIA NIM / OpenAI APIs).
+      if (!tcId || !validToolCallIds.has(tcId) || emittedToolResultIds.has(tcId)) {
+        continue;
+      }
+      emittedToolResultIds.add(tcId);
       result.push({
         role: 'tool',
-        tool_call_id: m.toolCallId || 'unknown',
+        tool_call_id: tcId,
         content: typeof m.content === 'string' ? m.content : '',
       });
       continue;
@@ -121,14 +131,21 @@ export function serializeOpenAiCompatMessages(
         content: safeContent,
       };
       if (hasTools) {
-        entry.tool_calls = m.toolCalls!.map((call) => ({
-          id: call.id,
-          type: 'function',
-          function: {
-            name: call.name,
-            arguments: JSON.stringify(call.arguments || {}),
-          },
-        }));
+        entry.tool_calls = m.toolCalls!.map((call, idx) => {
+          const id =
+            typeof call.id === 'string' && call.id.trim()
+              ? call.id.trim()
+              : `call_${result.length}_${idx}`;
+          validToolCallIds.add(id);
+          return {
+            id,
+            type: 'function',
+            function: {
+              name: call.name,
+              arguments: JSON.stringify(call.arguments || {}),
+            },
+          };
+        });
       }
       result.push(entry);
       continue;
@@ -168,4 +185,35 @@ export function serializeOpenAiCompatMessages(
   }
 
   return result;
+}
+
+const KNOWN_NON_TOOL_NVIDIA_MODEL_RE = /(deepseek-r1|gemma-2|phi-3|codegemma|starcoder|yi-large)/i;
+
+/**
+ * Normalizes OpenAI-compatible request payloads for strict NVIDIA NIM endpoints:
+ * - Removes legacy `functions` / `function_call` fields.
+ * - Avoids `tool_choice: 'required'` (often rejected with HTTP 400 on hosted NIM).
+ * - Strips `tools` / `tool_choice` on known non-tool-capable NIM models.
+ */
+export function sanitizeNvidiaCompatBody(
+  body: Record<string, unknown>,
+  modelId?: string
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...body };
+  delete out.functions;
+  delete out.function_call;
+  const cleanModel = String(modelId || out.model || '').trim();
+  if (cleanModel && KNOWN_NON_TOOL_NVIDIA_MODEL_RE.test(cleanModel)) {
+    delete out.tools;
+    delete out.tool_choice;
+    return out;
+  }
+  if (out.tool_choice === 'required') {
+    out.tool_choice = 'auto';
+  }
+  if (!Array.isArray(out.tools) || out.tools.length === 0) {
+    delete out.tools;
+    delete out.tool_choice;
+  }
+  return out;
 }

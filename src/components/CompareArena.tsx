@@ -430,13 +430,19 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
         liveReady = st.readyCount > 0 || routerState.autoFallbackToFreeLlm || routerState.autoFallbackToOllama;
       }
       const isFreeProvider = p.freeTier || p.id === 'router' || p.id === 'gemini' || p.id === 'freellmapi' || p.id === 'ollama';
+      const parsedRouterBadge =
+        p.id === 'router' ? parseRouterTarget(chosenModel) : null;
+      const routerBadgeLabel =
+        parsedRouterBadge?.filterProviderId
+          ? getRouterPreset(parsedRouterBadge.filterProviderId).shortName
+          : 'AI Router';
       return {
         id: slot.id,
         provider: p.id,
         model: chosenModel,
         authBadge:
           p.id === 'router'
-            ? 'AI Router'
+            ? routerBadgeLabel
             : p.id === 'claude'
             ? getClaudeBadge(p)
             : getAuthModeBadge(p),
@@ -701,6 +707,21 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       {routerSummary.readyCount}/{routerSummary.enabledCount}
                     </span>
                   </button>
+                  {!connectedRouterProviders.includes('nvidia') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowManualMenu(false);
+                        addLiveSlot('router', 'nvidia');
+                      }}
+                      className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-lime-800 dark:text-lime-200 hover:bg-tc-inset"
+                    >
+                      <span>AI Router · NVIDIA NIM</span>
+                      <span className="font-mono text-[9px] text-amber-700 dark:text-amber-300">
+                        Connect key
+                      </span>
+                    </button>
+                  )}
                   {connectedRouterProviders.map((pid) => {
                     const preset = getRouterPreset(pid);
                     const pSum = getRouterStatusSummary(routerState, { filterProviderId: pid });

@@ -2,6 +2,7 @@ import { RouterProviderId } from '../src/shared/types.js';
 import {
   getRouterPreset,
   isValidCloudflareAccountId,
+  ROUTER_PROVIDER_PRESETS,
   ROUTER_PROXY_ALLOWED_HOSTNAMES,
   resolveRouterBaseUrl,
 } from '../src/lib/routerProviders.js';
@@ -33,18 +34,9 @@ export interface RejectedRouterProxyTarget {
 }
 
 const ALLOWED_PROXY_METHODS = new Set(['GET', 'POST']);
-const ALLOWED_PROVIDER_IDS = new Set<RouterProviderId>([
-  'gemini',
-  'nvidia',
-  'kilo',
-  'openrouter',
-  'groq',
-  'cohere',
-  'cloudflare',
-  'zai',
-  'mistral',
-  'siliconflow',
-]);
+const ALLOWED_PROVIDER_IDS = new Set<RouterProviderId>(
+  ROUTER_PROVIDER_PRESETS.filter((p) => p.useServerProxy).map((p) => p.id)
+);
 
 export const FORWARDED_RATE_HEADERS = [
   'retry-after',
@@ -291,7 +283,8 @@ export function checkFreeOnlyProxyBlock(
   body: unknown,
   freeOnlyLock?: boolean
 ): { blocked: true; status: number; error: string } | { blocked: false } {
-  if (freeOnlyLock !== true || method !== 'POST') {
+  // Fail-closed: Free-Only Lock is enforced unless explicitly disabled with false.
+  if (freeOnlyLock === false || method !== 'POST') {
     return { blocked: false };
   }
   const modelId =
@@ -302,7 +295,7 @@ export function checkFreeOnlyProxyBlock(
     return { blocked: false };
   }
   const check = isModelAllowedUnderFreeLock(providerId, modelId, {
-    allowUnknownCatalog: true,
+    allowUnknownCatalog: false,
   });
   if (!check.allowed) {
     return {

@@ -165,7 +165,12 @@ export function createVaultRouter(): express.Router {
   router.post('/mask', async (req: Request, res: Response) => {
     const user = await requireVerifiedUser(req, res);
     if (!user) return;
-    const keys = (req.body as { keys?: Record<string, string> })?.keys || {};
+    const rawKeys = (req.body as { keys?: unknown })?.keys;
+    if (rawKeys !== undefined && (!rawKeys || typeof rawKeys !== 'object' || Array.isArray(rawKeys))) {
+      res.status(400).json({ error: 'keys must be a plain object.' });
+      return;
+    }
+    const keys = (rawKeys || {}) as Record<string, unknown>;
     const masked: Record<string, string> = {};
     for (const [k, v] of Object.entries(keys).slice(0, 50)) {
       if (typeof v === 'string') masked[k] = maskSecretValue(v);

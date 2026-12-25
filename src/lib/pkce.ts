@@ -72,10 +72,11 @@ export async function buildChatGptPkceAuthUrl(pkce: PkceConfig): Promise<{ url: 
 }
 
 export function generateBridgePairingToken(): string {
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+  const webCrypto = globalThis.crypto;
+  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
     const bytes = new Uint8Array(18);
-    window.crypto.getRandomValues(bytes);
+    webCrypto.getRandomValues(bytes);
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
-  return 'tc_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  throw new Error('Secure random number generator is unavailable in this environment.');
 }

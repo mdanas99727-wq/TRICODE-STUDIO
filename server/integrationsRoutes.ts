@@ -931,7 +931,7 @@ export function createIntegrationsRouter(routerOptions?: {
       provider: allowedProvider,
       callerApiKey: headerKey,
       allowServerEnvKey: !headerKey && caller.isAdmin,
-      allowCardRequiredProvider: Boolean(body.allowCardRequiredProvider),
+      allowCardRequiredProvider: Boolean(headerKey) && Boolean(body.allowCardRequiredProvider),
       accountKey: caller.key,
       limit: typeof body.limit === 'number' ? body.limit : 5,
     });

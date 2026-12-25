@@ -22,6 +22,7 @@ import {
   CLOUDFLARE_10000_HINT,
   getRouterPreset,
   resolveRouterBaseUrl,
+  ROUTER_PROVIDER_PRESETS,
 } from './routerProviders';
 import { sanitizeApiKey } from './urlUtils';
 import { redactSecrets } from './security';
@@ -33,6 +34,7 @@ import {
   isModelNotFoundMessage,
   isModelQuarantined,
   isModelRetiredMessage,
+  isToolUnsupportedMessage,
   QUARANTINE_DEGRADED_MS,
   recordModelHealthFailure,
   recordModelHealthSuccess,
@@ -40,19 +42,9 @@ import {
   scoreRouterCandidate,
 } from './freeCatalogEngine';
 
-const KNOWN_ROUTER_PROVIDER_IDS = new Set<RouterProviderId>([
-  'gemini',
-  'nvidia',
-  'kilo',
-  'openrouter',
-  'groq',
-  'cohere',
-  'cloudflare',
-  'zai',
-  'mistral',
-  'siliconflow',
-  'custom',
-]);
+const KNOWN_ROUTER_PROVIDER_IDS = new Set<RouterProviderId>(
+  ROUTER_PROVIDER_PRESETS.map((p) => p.id)
+);
 
 export interface ParsedRouterTarget {
   mode: 'auto' | 'provider' | 'provider-model';
@@ -720,6 +712,17 @@ export function classifyRouterError(params: {
       label: 'Overloaded (503)',
       cooldownMs: parsedDelay ?? MODEL_OVERLOAD_BACKOFF_MS,
       hint: 'Model unavailable — auto-switching to next verified free model',
+    };
+  }
+
+  if (status === 400 && isToolUnsupportedMessage(msg)) {
+    return {
+      rotate: false,
+      globalBlock: false,
+      kind: 'non_key_error',
+      label: 'Tool calling unsupported (400)',
+      cooldownMs: 0,
+      hint: `${preset.shortName} model does not support tool calling. Retry without tools or pick a tool-capable model.`,
     };
   }
 

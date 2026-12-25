@@ -33,6 +33,7 @@ import {
   RouterProviderId,
   RouterRoutingMode,
 } from '../shared/types';
+import { IndependentCatalogPanel } from './IndependentCatalogPanel';
 import {
   createRouterEntry,
   detectDuplicateRouterTags,
@@ -95,6 +96,16 @@ const PROVIDER_BADGE_CLASS: Record<RouterProviderId, string> = {
   zai: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:text-cyan-200',
   mistral: 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200',
   siliconflow: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-200',
+  ovh: 'border-blue-500/40 bg-blue-500/10 text-blue-800 dark:text-blue-200',
+  aihorde: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
+  pollinations: 'border-pink-500/40 bg-pink-500/10 text-pink-800 dark:text-pink-200',
+  requesty: 'border-purple-500/40 bg-purple-500/10 text-purple-800 dark:text-purple-200',
+  typhoon: 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-200',
+  routeway: 'border-lime-500/40 bg-lime-500/10 text-lime-800 dark:text-lime-200',
+  voidai: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200',
+  modelscope: 'border-violet-500/40 bg-violet-500/10 text-violet-800 dark:text-violet-200',
+  sealion: 'border-teal-500/40 bg-teal-500/10 text-teal-800 dark:text-teal-200',
+  llm7: 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200',
   custom: 'border-tc-border-strong/40 bg-zinc-500/10 text-tc-text-2',
 };
 
@@ -978,6 +989,12 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           )}
         </div>
       )}
+
+      {/* Independent Provider & Capability Catalog Browser */}
+      <IndependentCatalogPanel
+        router={router}
+        onSelectProviderToAdd={(pid) => openAddModal(pid)}
+      />
 
       {/* Bulk Import Panel */}
       {bulkOpen && (

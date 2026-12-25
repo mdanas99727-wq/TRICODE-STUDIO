@@ -117,6 +117,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   if (req.path === '/sandbox-preview') {
     res.setHeader('Content-Security-Policy', SANDBOX_PREVIEW_CSP);
     res.setHeader('Cache-Control', 'no-store');
@@ -124,6 +125,7 @@ app.use((req, res, next) => {
     return;
   }
   if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     const nonce = generateCspNonce();
     res.locals.cspNonce = nonce;
     res.setHeader('Content-Security-Policy', buildProductionCspHeader(nonce));
@@ -316,7 +318,12 @@ app.post('/api/llm/stream', asyncHandler(async (req: Request, res: Response) => 
   }
 
   // Determine if this request would consume a server-managed env key (no caller BYOK key)
-  const callerApiKey = sanitizeApiKey(body.apiKey || '');
+  // Prefer x-provider-api-key header over JSON body.apiKey to reduce body-log exposure.
+  const headerProviderKeyRaw = req.headers['x-provider-api-key'];
+  const headerProviderKey = sanitizeApiKey(
+    (Array.isArray(headerProviderKeyRaw) ? headerProviderKeyRaw[0] : headerProviderKeyRaw) || ''
+  );
+  const callerApiKey = headerProviderKey || sanitizeApiKey(body.apiKey || '');
   const freeEnv = resolveFreeLlmApiEnv();
   const serverEnvKeyForProvider =
     body.provider === 'freellmapi'
@@ -369,7 +376,7 @@ app.post('/api/llm/stream', asyncHandler(async (req: Request, res: Response) => 
   // Build request strictly scoped to this caller's key (never read/log/echo shared owner key)
   const effectiveReq: LLMStreamRequest = isGeminiReq
     ? { ...(body as LLMStreamRequest), apiKey: headerGeminiKey }
-    : (body as LLMStreamRequest);
+    : { ...(body as LLMStreamRequest), ...(callerApiKey ? { apiKey: callerApiKey } : {}) };
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -410,7 +417,7 @@ app.post('/api/llm/stream', asyncHandler(async (req: Request, res: Response) => 
       hint: eObj?.hint,
       retryAfter: eObj?.retryAfter,
       ...(eObj?.diagnostic && typeof eObj.diagnostic === 'object' ? { diagnostic: eObj.diagnostic } : {}),
-      message: redactErrorMessage(message, isGeminiReq ? headerGeminiKey : body.apiKey),
+      message: redactErrorMessage(message, isGeminiReq ? headerGeminiKey : callerApiKey),
     });
   } finally {
     if (!res.writableEnded) {
@@ -1182,7 +1189,10 @@ app.post('/api/mcp/call', asyncHandler(async (req: Request, res: Response) => {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
     };
-    if (body.sessionId) headers['mcp-session-id'] = String(body.sessionId);
+    if (typeof body.sessionId === 'string') {
+      const cleanSessionId = body.sessionId.replace(/[\r\n\0-\x1F\x7F]/g, '').trim().slice(0, 256);
+      if (cleanSessionId) headers['mcp-session-id'] = cleanSessionId;
+    }
     const upstream = await secureOutboundFetch(
       parsed.toString(),
       {

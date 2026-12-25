@@ -1537,6 +1537,16 @@ export type RouterProviderId =
   | 'zai'
   | 'mistral'
   | 'siliconflow'
+  | 'ovh'
+  | 'aihorde'
+  | 'pollinations'
+  | 'requesty'
+  | 'typhoon'
+  | 'routeway'
+  | 'voidai'
+  | 'modelscope'
+  | 'sealion'
+  | 'llm7'
   | 'custom';
 
 export type RouterResetWindow =

@@ -611,7 +611,10 @@ test('zero leftover error hint strings mentioning retired meta/llama-3.3-70b-ins
     lines.forEach((line, idx) => {
       // Allow Cloudflare @cf/ model slugs and RETIRED_NVIDIA_MODELS blocklist entries
       const isCloudflare = line.includes('@cf/meta/llama-3.3-70b-instruct');
-      const isRetiredBlocklist = file.endsWith('routerProviders.ts') && (idx + 1 >= 250 && idx + 1 <= 260);
+      const isRetiredBlocklist =
+        file.endsWith('routerProviders.ts') &&
+        ((lines[idx - 1] || '').includes('RETIRED_NVIDIA_MODELS') ||
+          (lines[idx - 2] || '').includes('RETIRED_NVIDIA_MODELS'));
       const isRegex = line.includes('starcoder2') && line.includes('NVIDIA_NON_CHAT_RE');
       if (isCloudflare || isRetiredBlocklist) return;
       assert.equal(
