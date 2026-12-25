@@ -6,7 +6,6 @@ import {
   Cloud,
   CloudOff,
   Columns2,
-  Cpu,
   Film,
   FolderKanban,
   FolderOpen,
@@ -157,9 +156,6 @@ const LocalFolderModal = React.lazy(() =>
 const CommandPalette = React.lazy(() =>
   import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
-const CodexAgentView = React.lazy(() =>
-  import('./components/CodexAgentView').then((m) => ({ default: m.CodexAgentView }))
-);
 
 function TabLoadingFallback({ label }: { label: string }) {
   return (
@@ -275,6 +271,18 @@ function StudioApp() {
 
   const [mode, setMode] = useState<AppMode>('terminal');
   const [highlightProvider, setHighlightProvider] = useState<ProviderId | undefined>(undefined);
+
+  // One-time cleanup of obsolete native Codex client preferences (Phase 27 removal).
+  // Intentionally leaves all unrelated workspaces, chats, sessions, and provider data intact.
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('tricode_codex_prefs_v1');
+      }
+    } catch {
+      // ignore storage access errors
+    }
+  }, []);
 
   const [providers, setProviders] = useState<ProviderConfig[]>(() => {
     const savedMeta = loadJson<Partial<ProviderConfig>[]>(LS_KEYS.providersMeta, []);
@@ -1833,7 +1841,6 @@ function StudioApp() {
   const navItems: Array<{ id: AppMode; label: string; Icon: React.ElementType }> = [
     { id: 'projects', label: 'Projects', Icon: FolderKanban },
     { id: 'terminal', label: 'Terminal', Icon: Terminal },
-    { id: 'codex', label: 'Codex', Icon: Cpu },
     { id: 'auto-cli', label: 'Auto CLI', Icon: Workflow },
     { id: 'anime-studio', label: 'Anime', Icon: Film },
     { id: 'chat', label: 'Chat', Icon: MessageSquareCode },
@@ -2348,20 +2355,6 @@ function StudioApp() {
             />
           </ErrorBoundary>
         </div>
-
-        {mode === 'codex' && (
-          <ErrorBoundary scope="OpenAI Codex" inline>
-            <React.Suspense fallback={<TabLoadingFallback label="OpenAI Codex" />}>
-              <CodexAgentView
-                bridge={bridge}
-                workspacePath={activeWorkspace.localPath}
-                mcpServers={mcpServers}
-                onOpenSettings={() => setMode('settings')}
-                onToast={toast}
-              />
-            </React.Suspense>
-          </ErrorBoundary>
-        )}
 
         {mode === 'chat' && (
           <ErrorBoundary scope="Multi-AI Chat" inline>
