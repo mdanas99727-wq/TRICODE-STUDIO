@@ -54,20 +54,20 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-white/[0.12] bg-[#0f1014] p-5 shadow-2xl"
+        className="w-full max-w-lg rounded-xl border border-tc-border-strong bg-tc-panel p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <div className="flex items-center justify-between border-b border-tc-border pb-3">
           <div className="flex items-center gap-2">
-            <Keyboard className="h-4 w-4 text-emerald-400" />
-            <h2 id="shortcuts-modal-title" className="text-sm font-semibold text-zinc-100">
+            <Keyboard className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <h2 id="shortcuts-modal-title" className="text-sm font-semibold text-tc-text">
               Keyboard Shortcuts
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            className="rounded p-1 text-tc-subtle transition hover:bg-tc-inset hover:text-tc-text-2"
             aria-label="Close shortcuts modal"
           >
             <X className="h-4 w-4" />
@@ -77,21 +77,21 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         <div className="mt-4 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
           {SHORTCUT_GROUPS.map((group) => (
             <div key={group.title}>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-tc-subtle">
                 {group.title}
               </h3>
               <div className="space-y-1.5">
                 {group.items.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between gap-4 rounded-lg border border-white/[0.06] bg-[#16181f] px-3 py-2"
+                    className="flex items-center justify-between gap-4 rounded-lg border border-tc-border bg-tc-surface px-3 py-2"
                   >
-                    <span className="text-xs text-zinc-300">{item.label}</span>
+                    <span className="text-xs text-tc-text-2">{item.label}</span>
                     <div className="flex shrink-0 items-center gap-1">
                       {item.keys.map((k, idx) => (
                         <React.Fragment key={`${item.label}-${idx}`}>
-                          {idx > 0 && <span className="text-[10px] text-zinc-600">+</span>}
-                          <kbd className="rounded border border-white/[0.12] bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-200">
+                          {idx > 0 && <span className="text-[10px] text-tc-subtle">+</span>}
+                          <kbd className="rounded border border-tc-border-strong bg-tc-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-tc-text-2">
                             {k}
                           </kbd>
                         </React.Fragment>
@@ -104,12 +104,12 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
           ))}
         </div>
 
-        <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3 text-[11px] text-zinc-500">
+        <div className="mt-4 flex items-center justify-between border-t border-tc-border pt-3 text-[11px] text-tc-subtle">
           <span>Tip: Press ? anywhere outside text inputs to toggle this guide.</span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-white/[0.1] bg-[#16181f] px-3 py-1 text-xs font-medium text-zinc-200 transition hover:bg-[#1e212b]"
+            className="rounded-md border border-tc-border bg-tc-surface px-3 py-1 text-xs font-medium text-tc-text-2 transition hover:bg-tc-elevated"
           >
             Done
           </button>

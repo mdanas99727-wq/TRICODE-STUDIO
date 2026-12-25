@@ -71,15 +71,15 @@ interface MissionControlViewProps {
 }
 
 const STATUS_BADGE: Record<OperatorTaskStatus, { label: string; cls: string }> = {
-  planned: { label: 'planned', cls: 'border-zinc-700 bg-zinc-800/70 text-zinc-300' },
-  awaiting_approval: { label: 'approval', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-200' },
-  in_progress: { label: 'in progress', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-200' },
-  executed: { label: 'executed', cls: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200' },
-  validated: { label: 'validated', cls: 'border-teal-500/40 bg-teal-500/15 text-teal-200' },
-  completed: { label: 'completed', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200' },
-  failed: { label: 'failed', cls: 'border-red-500/40 bg-red-500/15 text-red-200' },
-  blocked: { label: 'blocked', cls: 'border-orange-500/40 bg-orange-500/15 text-orange-200' },
-  cancelled: { label: 'cancelled', cls: 'border-zinc-700 bg-zinc-900 text-zinc-500' },
+  planned: { label: 'planned', cls: 'border-tc-border bg-tc-elevated/70 text-tc-text-2' },
+  awaiting_approval: { label: 'approval', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200' },
+  in_progress: { label: 'in progress', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200' },
+  executed: { label: 'executed', cls: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-200' },
+  validated: { label: 'validated', cls: 'border-teal-500/40 bg-teal-500/15 text-teal-800 dark:text-teal-200' },
+  completed: { label: 'completed', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200' },
+  failed: { label: 'failed', cls: 'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-200' },
+  blocked: { label: 'blocked', cls: 'border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-200' },
+  cancelled: { label: 'cancelled', cls: 'border-tc-border bg-tc-surface text-tc-subtle' },
 };
 
 const EXAMPLE_OBJECTIVES = [
@@ -434,23 +434,23 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
     : undefined;
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto bg-[#09090b] p-4 text-zinc-100">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-y-auto bg-tc-canvas p-4 text-tc-text">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
         {/* Header & Controls */}
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#26262e] pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-tc-border pb-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold tracking-tight text-zinc-50">
+              <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold tracking-tight text-tc-text">
                 Universal AI Operator — Mission Control
               </h2>
               {activeProject && (
-                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
                   {activeProject.name} ({activeProject.code})
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
+            <p className="mt-0.5 text-[11px] text-tc-muted">
               One shared orchestrator across all 14 project domains, Claude Code Terminal, and Automatic CLI.
             </p>
           </div>
@@ -458,14 +458,14 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
               <span
                 data-testid="mission-control-brain-badge"
-                className="rounded border border-[#26262e] bg-[#121217] px-2 py-1 font-mono text-[10px] text-zinc-400"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-1 font-mono text-[10px] text-tc-muted"
                 title="Active Brain thinking style & model (configured in Auto CLI → Brain)"
               >
                 {resolveBrainProfile(unifiedSnap.brainConfig.behaviorProfileId, unifiedSnap.customBrainProfiles).profile.shortLabel}
                 {' · '}
-                <span className="text-sky-300">{unifiedSnap.brainConfig.selectedModel}</span>
+                <span className="text-sky-700 dark:text-sky-300">{unifiedSnap.brainConfig.selectedModel}</span>
               </span>
-              <label className="text-[10px] uppercase tracking-wider text-zinc-500" htmlFor="op-autonomy-select">
+              <label className="text-[10px] uppercase tracking-wider text-tc-subtle" htmlFor="op-autonomy-select">
                 Autonomy
               </label>
               <select
@@ -481,7 +481,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   }
                   onToast(`Autonomy profile: ${AUTONOMY_PROFILES[next].label}`, 'info');
                 }}
-                className="rounded border border-[#26262e] bg-[#121217] px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none focus:border-emerald-500/50"
               >
               {Object.values(AUTONOMY_PROFILES).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -495,7 +495,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                 aria-label="Switch saved operator plan"
                 value={activePlan?.id || ''}
                 onChange={(e) => setActiveOperatorPlanInRuntime(e.target.value)}
-                className="max-w-[200px] truncate rounded border border-[#26262e] bg-[#121217] px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                className="max-w-[200px] truncate rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none"
               >
                 {unifiedSnap.operatorPlans.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -508,7 +508,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
         </div>
 
         {/* Objective Composer */}
-        <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
+        <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
@@ -519,7 +519,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                 if (e.key === 'Enter' && !planning) void handlePlan();
               }}
               placeholder='Describe any objective naturally (e.g. "Build a complete website", "Research local-first sync", "Produce LTON scene")'
-              className="flex-1 rounded border border-[#26262e] bg-[#0b0b0e] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500/60"
+              className="flex-1 rounded border border-tc-border bg-tc-panel px-3 py-2 text-xs text-tc-text placeholder-zinc-500 outline-none focus:border-emerald-500/60"
             />
             <button
               type="button"
@@ -537,7 +537,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                 key={ex}
                 type="button"
                 onClick={() => setObjective(ex)}
-                className="rounded border border-[#26262e] bg-[#14151c] px-2 py-0.5 text-[10px] text-zinc-400 hover:border-emerald-500/40 hover:text-zinc-200"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] text-tc-muted hover:border-emerald-500/40 hover:text-tc-text-2"
               >
                 {ex}
               </button>
@@ -547,10 +547,10 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
 
         {/* Empty State */}
         {!activePlan && (
-          <div className="rounded-lg border border-dashed border-[#26262e] bg-[#0e0f14] p-8 text-center">
-            <Activity className="mx-auto mb-2 h-6 w-6 text-zinc-500" />
-            <p className="text-xs font-medium text-zinc-200">No active operator plan yet</p>
-            <p className="mt-1 text-[11px] text-zinc-400">
+          <div className="rounded-lg border border-dashed border-tc-border bg-tc-panel p-8 text-center">
+            <Activity className="mx-auto mb-2 h-6 w-6 text-tc-subtle" />
+            <p className="text-xs font-medium text-tc-text-2">No active operator plan yet</p>
+            <p className="mt-1 text-[11px] text-tc-muted">
               Enter any objective above to analyze requirements, route skills/agents/tools/pipelines, check permissions, and coordinate real execution.
             </p>
           </div>
@@ -560,23 +560,23 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
         {activePlan && (
           <>
             {/* Status & Control Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#26262e] bg-[#101116] px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-tc-border bg-tc-panel px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-xs font-semibold text-zinc-100">
+                  <span className="truncate text-xs font-semibold text-tc-text">
                     {activePlan.objective}
                   </span>
-                  <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                  <span className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 font-mono text-[10px] text-tc-text-2">
                     {activeDomainMeta?.name || activePlan.domainName}
                   </span>
-                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-emerald-300">
+                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-emerald-700 dark:text-emerald-300">
                     {activePlan.status}
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-500">
+                  <span className="font-mono text-[10px] text-tc-subtle">
                     rev {activePlan.revision} · {verifiedCount}/{totalCount} verified ({progressPct}%)
                   </span>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-zinc-800">
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded bg-tc-elevated">
                   <div
                     className="h-full bg-emerald-500 transition-all"
                     style={{ width: `${progressPct}%` }}
@@ -602,7 +602,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                       pausedRef.current = true;
                       onToast('Pausing after current wave…', 'info');
                     }}
-                    className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] text-amber-200 hover:bg-amber-500/25"
+                    className="flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                   >
                     <Pause className="h-3 w-3" />
                     <span>Pause</span>
@@ -615,7 +615,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                       cancelledRef.current = true;
                       abortRef.current?.abort();
                     }}
-                    className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-200 hover:bg-red-500/25"
+                    className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-800 dark:text-red-200 hover:bg-red-500/25"
                   >
                     <Square className="h-3 w-3" />
                     <span>Cancel</span>
@@ -625,7 +625,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   type="button"
                   disabled={running}
                   onClick={handleRetryFailed}
-                  className="flex items-center gap-1 rounded border border-[#26262e] bg-[#16171f] px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40"
+                  className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 hover:border-tc-border-strong disabled:opacity-40"
                 >
                   <RotateCcw className="h-3 w-3" />
                   <span>Retry</span>
@@ -634,7 +634,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   type="button"
                   disabled={running || planning}
                   onClick={() => void handleReplan()}
-                  className="flex items-center gap-1 rounded border border-[#26262e] bg-[#16171f] px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40"
+                  className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 hover:border-tc-border-strong disabled:opacity-40"
                 >
                   <RefreshCw className="h-3 w-3" />
                   <span>Replan</span>
@@ -643,7 +643,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onLaunchPipelineTemplate(linkedPipelineMeta.id)}
-                    className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/12 px-2.5 py-1.5 text-[11px] text-sky-200 hover:bg-sky-500/20"
+                    className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/12 px-2.5 py-1.5 text-[11px] text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
                   >
                     <Workflow className="h-3 w-3" />
                     <span>Open Pipeline: {linkedPipelineMeta.name}</span>
@@ -654,8 +654,8 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
 
             {/* Approval Queue */}
             {pendingApprovals.length > 0 && (
-              <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 p-3">
-                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-200">
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/20 p-3">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
                   <ShieldAlert className="h-4 w-4" />
                   <span>Pending Approvals ({pendingApprovals.length})</span>
                 </div>
@@ -663,11 +663,11 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   {pendingApprovals.map((apr) => (
                     <div
                       key={apr.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/20 bg-[#121217] px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/20 bg-tc-surface px-3 py-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-[11px] font-medium text-zinc-100">{apr.taskTitle}</div>
-                        <div className="text-[10px] text-amber-300/90">
+                        <div className="text-[11px] font-medium text-tc-text">{apr.taskTitle}</div>
+                        <div className="text-[10px] text-amber-700 dark:text-amber-300/90">
                           [{apr.actionKind}] {apr.reason}
                         </div>
                       </div>
@@ -688,7 +688,7 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                             resolveOperatorApprovalInRuntime(activePlan.id, apr.id, false);
                             onToast(`Rejected "${apr.taskTitle}".`, 'info');
                           }}
-                          className="rounded border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[10px] text-red-200 hover:bg-red-500/25"
+                          className="rounded border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[10px] text-red-800 dark:text-red-200 hover:bg-red-500/25"
                         >
                           Reject
                         </button>
@@ -701,14 +701,14 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
 
             {/* Objective Understanding + Capability Routing */}
             <div className="grid gap-3 lg:grid-cols-2">
-              <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
+              <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-100">Objective Understanding</span>
+                  <span className="text-xs font-semibold text-tc-text">Objective Understanding</span>
                   <span
                     className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
                       activePlan.understanding.mode === 'ai_provider'
-                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                        : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
                     }`}
                   >
                     {activePlan.understanding.mode === 'ai_provider'
@@ -717,27 +717,27 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                   </span>
                 </div>
                 {activePlan.understanding.fallbackReason && (
-                  <p className="mb-2 text-[10px] text-amber-300/90">
+                  <p className="mb-2 text-[10px] text-amber-700 dark:text-amber-300/90">
                     {activePlan.understanding.fallbackReason}
                   </p>
                 )}
-                <div className="space-y-1.5 text-[11px] text-zinc-300">
+                <div className="space-y-1.5 text-[11px] text-tc-text-2">
                   <div>
-                    <span className="text-zinc-500">Confirmed:</span>{' '}
+                    <span className="text-tc-subtle">Confirmed:</span>{' '}
                     {activePlan.understanding.confirmedRequirements.join(' · ') || 'None'}
                   </div>
                   <div>
-                    <span className="text-zinc-500">Assumptions:</span>{' '}
+                    <span className="text-tc-subtle">Assumptions:</span>{' '}
                     {activePlan.understanding.assumptions.join(' · ') || 'None'}
                   </div>
                   {activePlan.understanding.missingDependencies.length > 0 && (
-                    <div className="text-orange-300">
-                      <span className="text-orange-400">Missing tools:</span>{' '}
+                    <div className="text-orange-700 dark:text-orange-300">
+                      <span className="text-orange-700 dark:text-orange-400">Missing tools:</span>{' '}
                       {activePlan.understanding.missingDependencies.join(', ')}
                     </div>
                   )}
                   {activePlan.understanding.essentialQuestions.length > 0 && (
-                    <div className="rounded border border-sky-500/25 bg-sky-950/20 p-2 text-[10.5px] text-sky-200">
+                    <div className="rounded border border-sky-500/25 bg-sky-500/20 p-2 text-[10.5px] text-sky-800 dark:text-sky-200">
                       <strong>Essential questions:</strong>{' '}
                       {activePlan.understanding.essentialQuestions.join(' · ')}
                     </div>
@@ -745,9 +745,9 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <Wrench className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-tc-text">
+                  <Wrench className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Capability Routing</span>
                 </div>
                 <div className="space-y-2 text-[10.5px]">
@@ -755,36 +755,36 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                     {activePlan.capabilityRouting.selectedAgents.map((a) => (
                       <span
                         key={`${a.role}_${a.agentName}`}
-                        className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 text-zinc-200"
+                        className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-elevated/80 px-1.5 py-0.5 text-tc-text-2"
                       >
-                        <Bot className="h-3 w-3 text-emerald-400" />
+                        <Bot className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
                         {a.agentName} ({a.role})
                       </span>
                     ))}
                   </div>
-                  <div className="text-zinc-400">
+                  <div className="text-tc-muted">
                     Skills:{' '}
-                    <span className="text-zinc-200">
+                    <span className="text-tc-text-2">
                       {activePlan.capabilityRouting.selectedSkills.join(', ') || 'none matched'}
                     </span>
                     {' · '}Verified local tools:{' '}
-                    <span className="text-zinc-200">
+                    <span className="text-tc-text-2">
                       {activePlan.capabilityRouting.selectedLocalTools.join(', ') || 'none'}
                     </span>
                   </div>
-                  <div className="text-zinc-400">
+                  <div className="text-tc-muted">
                     MCP:{' '}
-                    <span className="text-zinc-200">
+                    <span className="text-tc-text-2">
                       {activePlan.capabilityRouting.selectedMcpTools.length} trusted tool(s)
                     </span>
                     {' · '}Plugins:{' '}
-                    <span className="text-zinc-200">
+                    <span className="text-tc-text-2">
                       {activePlan.capabilityRouting.selectedPlugins.length} active
                     </span>
                     {activePlan.capabilityRouting.selectedProvider && (
                       <>
                         {' · '}Provider:{' '}
-                        <span className="text-emerald-300">
+                        <span className="text-emerald-700 dark:text-emerald-300">
                           {activePlan.capabilityRouting.selectedProvider.providerId}:
                           {activePlan.capabilityRouting.selectedProvider.model}
                         </span>
@@ -792,10 +792,10 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                     )}
                   </div>
                   {activePlan.capabilityRouting.skippedUnavailable.length > 0 && (
-                    <div className="max-h-20 overflow-y-auto rounded border border-zinc-800 bg-[#0b0b0e] p-1.5 text-[10px] text-zinc-400">
+                    <div className="max-h-20 overflow-y-auto rounded border border-tc-border bg-tc-panel p-1.5 text-[10px] text-tc-muted">
                       {activePlan.capabilityRouting.skippedUnavailable.slice(0, 6).map((s, idx) => (
                         <div key={`${s.kind}_${s.name}_${idx}`}>
-                          • Skipped {s.kind} <strong className="text-zinc-300">{s.name}</strong>: {s.reason}
+                          • Skipped {s.kind} <strong className="text-tc-text-2">{s.name}</strong>: {s.reason}
                         </div>
                       ))}
                     </div>
@@ -805,13 +805,13 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
             </div>
 
             {/* Task Graph */}
-            <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
+            <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
               <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <Layers className="h-3.5 w-3.5 text-emerald-400" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-tc-text">
+                  <Layers className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Execution Task Graph ({activePlan.tasks.length})</span>
                 </div>
-                <span className="font-mono text-[10px] text-zinc-500">
+                <span className="font-mono text-[10px] text-tc-subtle">
                   {activePlan.checkpoints.length} checkpoint(s) · {activePlan.recoveryEvents.length} recovery event(s)
                 </span>
               </div>
@@ -827,29 +827,29 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                       onClick={() => setInspectTaskId(isSelected ? null : t.id)}
                       className={`flex flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors ${
                         isSelected
-                          ? 'border-emerald-500/50 bg-[#14171f]'
-                          : 'border-[#26262e] bg-[#0c0d12] hover:border-zinc-600'
+                          ? 'border-emerald-500/50 bg-tc-surface'
+                          : 'border-tc-border bg-tc-panel hover:border-tc-border-strong'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-[11.5px] font-medium text-zinc-100">{t.title}</span>
+                        <span className="text-[11.5px] font-medium text-tc-text">{t.title}</span>
                         <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] uppercase ${badge.cls}`}>
                           {badge.label}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-tc-muted">
                         <span>@{t.agentName}</span>
                         <span>·</span>
                         <span>{t.executionMode}</span>
                         <span>·</span>
                         <span>perm:{t.permissionDecision}</span>
-                        {t.checkpointSaved && <span className="text-emerald-400">· checkpoint</span>}
+                        {t.checkpointSaved && <span className="text-emerald-700 dark:text-emerald-400">· checkpoint</span>}
                         {t.evidence.length > 0 && (
-                          <span className="text-teal-300">· {t.evidence.length} evidence</span>
+                          <span className="text-teal-700 dark:text-teal-300">· {t.evidence.length} evidence</span>
                         )}
                       </div>
                       {t.error && (
-                        <div className="flex items-start gap-1 text-[10px] text-amber-300">
+                        <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-300">
                           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                           <span>{t.error}</span>
                         </div>
@@ -860,27 +860,27 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
               </div>
 
               {inspectedTask && (
-                <div className="mt-3 rounded border border-emerald-500/30 bg-[#0b0c10] p-3 text-[11px]">
+                <div className="mt-3 rounded border border-emerald-500/30 bg-tc-panel p-3 text-[11px]">
                   <div className="mb-1.5 flex items-center justify-between">
-                    <strong className="text-zinc-100">Inspect: {inspectedTask.title}</strong>
-                    <span className="font-mono text-[10px] text-zinc-400">
+                    <strong className="text-tc-text">Inspect: {inspectedTask.title}</strong>
+                    <span className="font-mono text-[10px] text-tc-muted">
                       {inspectedTask.specialistRole} · CPU {inspectedTask.estimatedResources.cpuLevel}
                       {inspectedTask.estimatedResources.durationHint ? ` · ${inspectedTask.estimatedResources.durationHint}` : ''}
                     </span>
                   </div>
-                  <p className="text-zinc-300">{inspectedTask.description}</p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2 text-[10.5px] text-zinc-400">
+                  <p className="text-tc-text-2">{inspectedTask.description}</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 text-[10.5px] text-tc-muted">
                     <div>
-                      <strong className="text-zinc-300">Validation criteria:</strong>{' '}
+                      <strong className="text-tc-text-2">Validation criteria:</strong>{' '}
                       {inspectedTask.validationCriteria.map((c) => `${c.label} (${c.passed ? 'passed' : 'pending'})`).join('; ')}
                     </div>
                     <div>
-                      <strong className="text-zinc-300">Recovery strategy:</strong>{' '}
+                      <strong className="text-tc-text-2">Recovery strategy:</strong>{' '}
                       {inspectedTask.recoveryStrategy}
                     </div>
                   </div>
                   {inspectedTask.output && (
-                    <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-zinc-800 bg-[#09090b] p-2 font-mono text-[10px] text-zinc-300">
+                    <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-tc-border bg-tc-canvas p-2 font-mono text-[10px] text-tc-text-2">
                       {inspectedTask.output}
                     </pre>
                   )}
@@ -890,25 +890,25 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
 
             {/* Checkpoints, Recovery & Deliverable Report */}
             <div className="grid gap-3 lg:grid-cols-2">
-              <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <Cpu className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-tc-text">
+                  <Cpu className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Checkpoints & Adaptive Recovery</span>
                 </div>
                 {activePlan.checkpoints.length === 0 && activePlan.recoveryEvents.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">No checkpoints or recovery events recorded yet.</p>
+                  <p className="text-[11px] text-tc-subtle">No checkpoints or recovery events recorded yet.</p>
                 ) : (
                   <div className="space-y-1.5 text-[10.5px]">
                     {activePlan.checkpoints.map((cp) => (
-                      <div key={cp.id} className="flex items-center gap-1.5 text-emerald-300">
+                      <div key={cp.id} className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                         <CheckCircle2 className="h-3 w-3 shrink-0" />
                         <span>{cp.label}</span>
                       </div>
                     ))}
                     {activePlan.recoveryEvents.map((rec) => (
-                      <div key={rec.id} className="rounded border border-amber-500/20 bg-amber-950/15 p-1.5 text-amber-200">
+                      <div key={rec.id} className="rounded border border-amber-500/20 bg-amber-500/15 p-1.5 text-amber-800 dark:text-amber-200">
                         <strong>[{rec.failureKind}]</strong> {rec.analysis} → {rec.actionTaken}{' '}
-                        <span className="font-mono text-[9.5px] text-emerald-300">
+                        <span className="font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300">
                           (permissions preserved)
                         </span>
                       </div>
@@ -917,22 +917,22 @@ export const MissionControlView: React.FC<MissionControlViewProps> = ({
                 )}
               </div>
 
-              <div className="rounded-lg border border-[#26262e] bg-[#101116] p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <FileCheck2 className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="rounded-lg border border-tc-border bg-tc-panel p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-tc-text">
+                  <FileCheck2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Deliverable Report & Artifacts</span>
                 </div>
                 {activePlan.deliverableReport ? (
-                  <div className="space-y-1.5 text-[11px] text-zinc-300">
+                  <div className="space-y-1.5 text-[11px] text-tc-text-2">
                     <p>{activePlan.deliverableReport.summary}</p>
-                    <div className="font-mono text-[10px] text-zinc-400">
+                    <div className="font-mono text-[10px] text-tc-muted">
                       Evidence: {activePlan.deliverableReport.evidenceCount} · Recoveries:{' '}
                       {activePlan.deliverableReport.recoveryCount} · Artifacts:{' '}
                       {activePlan.artifacts.length}
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-zinc-500">
+                  <p className="text-[11px] text-tc-subtle">
                     Run the plan to generate an evidence-backed deliverable report.
                   </p>
                 )}

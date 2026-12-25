@@ -127,21 +127,21 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
       title={label}
       className={`flex items-center gap-1 border-b-2 px-2.5 py-2 text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
         activeTab === id
-          ? 'border-emerald-500 text-zinc-100 bg-[#16181f]'
-          : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+          ? 'border-emerald-500 text-tc-text bg-tc-surface'
+          : 'border-transparent text-tc-muted hover:text-tc-text-2 hover:bg-tc-inset'
       }`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
       {count !== undefined && count > 0 && (
-        <span className="font-mono text-[9.5px] text-emerald-400 tabular-nums">{count}</span>
+        <span className="font-mono text-[9.5px] text-emerald-700 dark:text-emerald-400 tabular-nums">{count}</span>
       )}
     </button>
   );
 
   return (
-    <div className="flex h-full min-w-0 flex-col bg-[#0f1014] border-l border-white/[0.07]">
-      <div className="flex min-w-0 items-center justify-start overflow-x-auto overflow-y-hidden border-b border-white/[0.07] bg-[#09090b] scrollbar-thin">
+    <div className="flex h-full min-w-0 flex-col bg-tc-panel border-l border-tc-border">
+      <div className="flex min-w-0 items-center justify-start overflow-x-auto overflow-y-hidden border-b border-tc-border bg-tc-canvas scrollbar-thin">
         {tabBtn('editor', 'Code Editor', Code2)}
         {tabBtn('diff', 'Live Diff', GitCompare, diffs.length)}
         {tabBtn('plan', 'Plan & Tasks', CheckSquare, todos.length)}
@@ -152,10 +152,10 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
       <div className="flex-1 overflow-hidden">
         {activeTab === 'editor' && (
           <div className="flex h-full flex-col">
-            <div className="flex items-center justify-between border-b border-[#26262e] bg-[#111116]">
+            <div className="flex items-center justify-between border-b border-tc-border bg-tc-surface">
               <div className="flex items-center overflow-x-auto">
                 {openTabs.length === 0 ? (
-                  <span className="px-3 py-1.5 text-[11px] text-zinc-500">No files open</span>
+                  <span className="px-3 py-1.5 text-[11px] text-tc-subtle">No files open</span>
                 ) : (
                   openTabs.map((p) => {
                     const name = p.split('/').pop() || p;
@@ -163,8 +163,8 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                     return (
                       <div
                         key={p}
-                        className={`flex items-center gap-1.5 border-r border-[#26262e] px-2.5 py-1.5 text-[11px] ${
-                          activeFile === p ? 'bg-[#0b0b0f] text-zinc-100' : 'text-zinc-400 hover:bg-[#16161d]'
+                        className={`flex items-center gap-1.5 border-r border-tc-border px-2.5 py-1.5 text-[11px] ${
+                          activeFile === p ? 'bg-tc-panel text-tc-text' : 'text-tc-muted hover:bg-tc-surface'
                         }`}
                       >
                         <button
@@ -178,7 +178,7 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                         <button
                           type="button"
                           onClick={() => onCloseTab(p)}
-                          className="text-zinc-500 hover:text-zinc-200"
+                          className="text-tc-subtle hover:text-tc-text-2"
                           aria-label={`Close ${name}`}
                         >
                           <X className="h-3 w-3" />
@@ -190,14 +190,14 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
               </div>
               {activeFile && (
                 <div className="flex items-center gap-2 px-2 shrink-0">
-                  <span className="text-[10px] font-mono text-zinc-500">
+                  <span className="text-[10px] font-mono text-tc-subtle">
                     {inferLanguage(activeFile)}
                   </span>
                   <button
                     type="button"
                     onClick={handleSave}
                     disabled={!isDirty}
-                    className="flex items-center gap-1 rounded border border-[#2f2f39] bg-[#1a1a22] px-2 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 whitespace-nowrap"
+                    className="flex items-center gap-1 rounded border border-tc-border bg-tc-elevated px-2 py-1 text-[11px] font-medium text-tc-text-2 transition-colors hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 whitespace-nowrap"
                   >
                     <Save className="h-3 w-3" />
                     <span>Save</span>
@@ -207,9 +207,9 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
             </div>
 
             {activeFile ? (
-              <div className="relative flex flex-1 overflow-auto bg-[#0b0b0f] font-mono text-[12px] leading-[1.6]">
+              <div className="relative flex flex-1 overflow-auto bg-tc-panel font-mono text-[12px] leading-[1.6]">
                 <div
-                  className="select-none border-r border-[#1f1f26] bg-[#0d0d12] px-2.5 py-3 text-right text-[11px] text-zinc-600 tabular-nums"
+                  className="select-none border-r border-tc-border bg-tc-panel px-2.5 py-3 text-right text-[11px] text-tc-subtle tabular-nums"
                   aria-hidden="true"
                 >
                   {Array.from({ length: Math.max(1, lineCount) }).map((_, i) => (
@@ -233,12 +233,12 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                   spellCheck={false}
                   aria-label={`Code editor for ${activeFile}`}
                   className={`min-h-full flex-1 resize-none bg-transparent p-3 outline-none leading-[1.6] font-mono whitespace-pre [font-variant-ligatures:none] ${
-                    activeFile && readOnlyPaths.includes(activeFile) ? 'text-amber-200/85' : 'text-zinc-200'
+                    activeFile && readOnlyPaths.includes(activeFile) ? 'text-amber-800 dark:text-amber-200/85' : 'text-tc-text-2'
                   }`}
                 />
               </div>
             ) : (
-              <div className="flex h-full items-center justify-center p-6 text-center text-xs text-zinc-500">
+              <div className="flex h-full items-center justify-center p-6 text-center text-xs text-tc-subtle">
                 Select a file from the explorer to inspect or edit code.
               </div>
             )}
@@ -248,29 +248,29 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
         {activeTab === 'diff' && (
           <div className="h-full overflow-auto p-3 space-y-4">
             {isLocalWorkspace && (
-              <div className="rounded-md border border-[#26262e] bg-[#0b0b0f] overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#202028] bg-[#141418] px-3 py-1.5 text-[11px] font-mono">
-                  <span className="text-emerald-300">Local Git Status &amp; Diff</span>
+              <div className="rounded-md border border-tc-border bg-tc-panel overflow-hidden">
+                <div className="flex items-center justify-between border-b border-tc-border bg-tc-surface px-3 py-1.5 text-[11px] font-mono">
+                  <span className="text-emerald-700 dark:text-emerald-300">Local Git Status &amp; Diff</span>
                   {onRefreshLocalGit && (
                     <button
                       type="button"
                       onClick={onRefreshLocalGit}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-800"
+                      className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] text-tc-text-2 hover:bg-tc-elevated"
                     >
                       <RefreshCw className="h-2.5 w-2.5" /> Refresh git
                     </button>
                   )}
                 </div>
-                <pre className="max-h-40 overflow-auto p-2.5 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap">
+                <pre className="max-h-40 overflow-auto p-2.5 text-[11px] font-mono text-tc-text-2 whitespace-pre-wrap">
                   {localGitStatus?.trim() || 'Clean working tree (or click Refresh git).'}
                 </pre>
                 {localGitDiff?.trim() && (
-                  <pre className="max-h-72 overflow-auto border-t border-[#1e1e26] p-2 text-[11px] font-mono leading-relaxed">
+                  <pre className="max-h-72 overflow-auto border-t border-tc-border p-2 text-[11px] font-mono leading-relaxed">
                     {localGitDiff.split('\n').map((line, i) => {
-                      let cls = 'text-zinc-400';
-                      if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-300';
-                      else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-300';
-                      else if (line.startsWith('@@')) cls = 'text-sky-400';
+                      let cls = 'text-tc-muted';
+                      if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+                      else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-700 dark:text-red-300';
+                      else if (line.startsWith('@@')) cls = 'text-sky-700 dark:text-sky-400';
                       return (
                         <div key={i} className={`px-2 ${cls}`}>
                           {line || ' '}
@@ -283,10 +283,10 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
             )}
             {diffs.length === 0 ? (
               !isLocalWorkspace && (
-                <div className="flex h-full flex-col items-center justify-center text-center text-xs text-zinc-500">
-                  <GitCompare className="mb-2 h-6 w-6 text-zinc-600" />
+                <div className="flex h-full flex-col items-center justify-center text-center text-xs text-tc-subtle">
+                  <GitCompare className="mb-2 h-6 w-6 text-tc-subtle" />
                   <p>No file changes relative to session baseline.</p>
-                  <p className="mt-1 text-[11px] text-zinc-600">
+                  <p className="mt-1 text-[11px] text-tc-subtle">
                     Edits made by the agent or in the Code Editor will appear here.
                   </p>
                 </div>
@@ -294,19 +294,19 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
             ) : (
               <div className="space-y-4">
                 {diffs.map((d) => (
-                  <div key={d.path} className="overflow-hidden rounded-md border border-[#26262e] bg-[#0b0b0f]">
-                    <div className="flex items-center justify-between border-b border-[#202028] bg-[#141418] px-3 py-1.5 text-[11px] font-mono">
-                      <span className="text-zinc-200">{d.path}</span>
-                      <span className={d.isNew ? 'text-emerald-400' : d.isDeleted ? 'text-red-400' : 'text-amber-400'}>
+                  <div key={d.path} className="overflow-hidden rounded-md border border-tc-border bg-tc-panel">
+                    <div className="flex items-center justify-between border-b border-tc-border bg-tc-surface px-3 py-1.5 text-[11px] font-mono">
+                      <span className="text-tc-text-2">{d.path}</span>
+                      <span className={d.isNew ? 'text-emerald-700 dark:text-emerald-400' : d.isDeleted ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}>
                         {d.isNew ? 'added' : d.isDeleted ? 'deleted' : 'modified'}
                       </span>
                     </div>
                     <pre className="overflow-x-auto p-2 text-[11px] font-mono leading-relaxed">
                       {d.patch.split('\n').map((line, i) => {
-                        let cls = 'text-zinc-400';
-                        if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-300';
-                        else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-300';
-                        else if (line.startsWith('@@')) cls = 'text-sky-400';
+                        let cls = 'text-tc-muted';
+                        if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+                        else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-700 dark:text-red-300';
+                        else if (line.startsWith('@@')) cls = 'text-sky-700 dark:text-sky-400';
                         return (
                           <div key={i} className={`px-2 ${cls}`}>
                             {line || ' '}
@@ -325,36 +325,36 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
           <div className="h-full overflow-auto p-4 space-y-5">
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-zinc-200">Session Task List</h3>
-                <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                <h3 className="text-xs font-semibold text-tc-text-2">Session Task List</h3>
+                <span className="font-mono text-[11px] text-tc-subtle tabular-nums">
                   {todos.filter((t) => t.status === 'completed').length}/{todos.length} done
                 </span>
               </div>
               {todos.length === 0 ? (
-                <p className="rounded-md border border-[#26262e] bg-[#121216] p-3 text-xs text-zinc-500">
-                  Tasks created by the agent via <code className="text-zinc-300">TodoWrite</code> will update live here.
+                <p className="rounded-md border border-tc-border bg-tc-surface p-3 text-xs text-tc-subtle">
+                  Tasks created by the agent via <code className="text-tc-text-2">TodoWrite</code> will update live here.
                 </p>
               ) : (
                 <ul className="space-y-1.5">
                   {todos.map((t) => (
                     <li
                       key={t.id}
-                      className="flex items-start gap-2 rounded-md border border-[#22222a] bg-[#121216] px-2.5 py-2 text-xs"
+                      className="flex items-start gap-2 rounded-md border border-tc-border bg-tc-surface px-2.5 py-2 text-xs"
                     >
                       {t.status === 'completed' ? (
-                        <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                       ) : (
                         <Square
                           className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                            t.status === 'in_progress' ? 'text-amber-400' : 'text-zinc-600'
+                            t.status === 'in_progress' ? 'text-amber-700 dark:text-amber-400' : 'text-tc-subtle'
                           }`}
                         />
                       )}
                       <span
                         className={
                           t.status === 'completed'
-                            ? 'text-zinc-500 line-through'
-                            : 'text-zinc-200'
+                            ? 'text-tc-subtle line-through'
+                            : 'text-tc-text-2'
                         }
                       >
                         {t.content}
@@ -367,7 +367,7 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
 
             <div>
               <div className="mb-2 space-y-2">
-                <h3 className="text-xs font-semibold text-zinc-200">Implementation Plan</h3>
+                <h3 className="text-xs font-semibold text-tc-text-2">Implementation Plan</h3>
                 {planMarkdown && (onApprovePlanWithMode || onApprovePlan) && (
                   <div className="flex flex-wrap gap-1.5">
                     {onApprovePlanWithMode ? (
@@ -375,7 +375,7 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                         <button
                           type="button"
                           onClick={() => onApprovePlanWithMode('auto')}
-                          className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
+                          className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                         >
                           Approve → Auto
                         </button>
@@ -389,7 +389,7 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                         <button
                           type="button"
                           onClick={() => onApprovePlanWithMode('default')}
-                          className="rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-[10px] font-medium text-zinc-100 hover:bg-zinc-700"
+                          className="rounded border border-tc-border-strong bg-tc-elevated px-2 py-1 text-[10px] font-medium text-tc-text hover:bg-tc-hover"
                         >
                           Approve → Manual
                         </button>
@@ -397,7 +397,7 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                           <button
                             type="button"
                             onClick={onKeepPlanning}
-                            className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[10px] text-sky-300 hover:bg-sky-500/20"
+                            className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[10px] text-sky-700 dark:text-sky-300 hover:bg-sky-500/20"
                           >
                             Keep planning
                           </button>
@@ -416,12 +416,12 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                 )}
               </div>
               {planMarkdown ? (
-                <pre className="whitespace-pre-wrap rounded-md border border-[#26262e] bg-[#0b0b0f] p-3 font-mono text-[11px] leading-relaxed text-zinc-300">
+                <pre className="whitespace-pre-wrap rounded-md border border-tc-border bg-tc-panel p-3 font-mono text-[11px] leading-relaxed text-tc-text-2">
                   {planMarkdown}
                 </pre>
               ) : (
-                <p className="rounded-md border border-[#26262e] bg-[#121216] p-3 text-xs text-zinc-500">
-                  Run <code className="text-emerald-400">/plan &lt;task&gt;</code> in the terminal to draft a read-only plan before allowing edits.
+                <p className="rounded-md border border-tc-border bg-tc-surface p-3 text-xs text-tc-subtle">
+                  Run <code className="text-emerald-700 dark:text-emerald-400">/plan &lt;task&gt;</code> in the terminal to draft a read-only plan before allowing edits.
                 </p>
               )}
             </div>
@@ -430,12 +430,12 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
 
         {activeTab === 'preview' && (
           <div className="flex h-full flex-col">
-            <div className="flex items-center justify-between border-b border-[#26262e] bg-[#111116] px-3 py-1.5 text-[11px] text-zinc-400">
+            <div className="flex items-center justify-between border-b border-tc-border bg-tc-surface px-3 py-1.5 text-[11px] text-tc-muted">
               <span>Sandboxed Preview · index.html</span>
               <button
                 type="button"
                 onClick={() => setPreviewKey((k) => k + 1)}
-                className="flex items-center gap-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
+                className="flex items-center gap-1 rounded px-2 py-0.5 text-tc-text-2 hover:bg-tc-elevated"
               >
                 <RefreshCw className="h-3 w-3" />
                 <span>Reload</span>
@@ -447,32 +447,32 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
               title="Virtual Workspace Live Preview"
               sandbox="allow-scripts"
               src="/sandbox-preview"
-              className="w-full flex-1 bg-[#09090b]"
+              className="w-full flex-1 bg-tc-canvas"
             />
           </div>
         )}
 
         {activeTab === 'shell' && (
-          <div className="flex h-full flex-col bg-[#09090b]">
+          <div className="flex h-full flex-col bg-tc-canvas">
             <div className="flex-1 overflow-auto p-3 font-mono text-[11px] space-y-3">
               {shellLogs.length === 0 ? (
-                <p className="text-zinc-500">
-                  Commands run via <code className="text-zinc-300">!command</code> or agent <code className="text-zinc-300">Bash</code> tool appear here.
+                <p className="text-tc-subtle">
+                  Commands run via <code className="text-tc-text-2">!command</code> or agent <code className="text-tc-text-2">Bash</code> tool appear here.
                 </p>
               ) : (
                 shellLogs.map((log) => (
-                  <div key={log.id} className="border-b border-[#1c1c23] pb-2.5">
-                    <div className="flex items-center justify-between text-emerald-400">
+                  <div key={log.id} className="border-b border-tc-border pb-2.5">
+                    <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
                       <span>$ {log.command}</span>
-                      <span className={log.exitCode === 0 ? 'text-zinc-500' : 'text-red-400'}>
+                      <span className={log.exitCode === 0 ? 'text-tc-subtle' : 'text-red-700 dark:text-red-400'}>
                         exit {log.exitCode}
                       </span>
                     </div>
                     {log.stdout && (
-                      <pre className="mt-1 whitespace-pre-wrap text-zinc-200">{log.stdout}</pre>
+                      <pre className="mt-1 whitespace-pre-wrap text-tc-text-2">{log.stdout}</pre>
                     )}
                     {log.stderr && (
-                      <pre className="mt-1 whitespace-pre-wrap text-red-400">{log.stderr}</pre>
+                      <pre className="mt-1 whitespace-pre-wrap text-red-700 dark:text-red-400">{log.stderr}</pre>
                     )}
                   </div>
                 ))
@@ -486,19 +486,19 @@ export const TerminalInspector: React.FC<TerminalInspectorProps> = ({
                   onRunShellQuick(quickCmd.trim());
                   setQuickCmd('');
                 }}
-                className="flex items-center gap-2 border-t border-[#26262e] bg-[#0e0e12] px-3 py-2"
+                className="flex items-center gap-2 border-t border-tc-border bg-tc-panel px-3 py-2"
               >
-                <span className="font-mono text-xs text-emerald-400">$</span>
+                <span className="font-mono text-xs text-emerald-700 dark:text-emerald-400">$</span>
                 <input
                   value={quickCmd}
                   onChange={(e) => setQuickCmd(e.target.value)}
                   placeholder="ls, cat app.js, node utils.js, git status..."
                   aria-label="Quick shell command"
-                  className="flex-1 bg-transparent font-mono text-xs text-zinc-100 placeholder:text-zinc-600 outline-none"
+                  className="flex-1 bg-transparent font-mono text-xs text-tc-text placeholder:text-tc-subtle outline-none"
                 />
                 <button
                   type="submit"
-                  className="flex items-center gap-1 rounded bg-[#1d1d26] px-2 py-1 text-[11px] text-zinc-200 hover:bg-[#2a2a36]"
+                  className="flex items-center gap-1 rounded bg-tc-elevated px-2 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated"
                 >
                   <Play className="h-3 w-3" />
                   <span>Run</span>

@@ -59,13 +59,13 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
   return (
     <section
       id="diagnostics-panel"
-      className="rounded-lg border border-white/[0.08] bg-[#0f1014] p-5 space-y-3"
+      className="rounded-lg border border-tc-border bg-tc-panel p-5 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-semibold text-zinc-100">Diagnostics</h2>
-          <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+          <Activity className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+          <h2 className="text-sm font-semibold text-tc-text">Diagnostics</h2>
+          <span className="font-mono text-[10px] tabular-nums text-tc-subtle">
             {events.length}/{MAX_DIAGNOSTIC_EVENTS} events · in-memory only
           </span>
         </div>
@@ -73,9 +73,9 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded border border-white/[0.12] bg-[#16181f] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40"
+            className="inline-flex items-center gap-1.5 rounded border border-tc-border-strong bg-tc-surface px-2.5 py-1 text-[11px] font-medium text-tc-text-2 hover:border-emerald-500/40"
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="h-3 w-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
             <span>{copied ? 'Copied' : 'Copy Sanitized Diagnostics'}</span>
           </button>
           <button
@@ -85,7 +85,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
               onToast?.('Cleared diagnostics log.', 'info');
             }}
             disabled={events.length === 0}
-            className="inline-flex items-center gap-1 rounded border border-white/[0.09] bg-[#16181f] px-2.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-100 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] text-tc-muted hover:text-tc-text disabled:opacity-40"
           >
             <Trash2 className="h-3 w-3" />
             <span>Clear</span>
@@ -93,12 +93,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
         </div>
       </div>
 
-      <p className="text-[11px] text-zinc-400">
+      <p className="text-[11px] text-tc-muted">
         Captures recent provider failures, bridge errors, stream timeouts, and uncaught browser errors (last {MAX_DIAGNOSTIC_EVENTS} events). API keys, Bearer tokens, and pairing secrets are automatically redacted before display or copy.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 rounded border border-white/[0.08] bg-[#09090b] p-0.5 text-[10.5px]">
+        <div className="flex items-center gap-1 rounded border border-tc-border bg-tc-canvas p-0.5 text-[10.5px]">
           {(['all', 'error', 'warn', 'info'] as const).map((lvl) => (
             <button
               key={lvl}
@@ -106,8 +106,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
               onClick={() => setLevelFilter(lvl)}
               className={`rounded px-2 py-0.5 capitalize transition-colors ${
                 levelFilter === lvl
-                  ? 'bg-[#1c1f28] text-zinc-100 font-medium'
-                  : 'text-zinc-500 hover:text-zinc-300'
+                  ? 'bg-tc-elevated text-tc-text font-medium'
+                  : 'text-tc-subtle hover:text-tc-text-2'
               }`}
             >
               {lvl}
@@ -115,53 +115,53 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({ onToast }) =
           ))}
         </div>
         <div className="relative flex-1 min-w-[180px]">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-tc-subtle" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter by tab, provider, model, HTTP status…"
-            className="w-full rounded border border-white/[0.08] bg-[#09090b] py-1 pl-7 pr-2.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-emerald-500/50"
+            className="w-full rounded border border-tc-border bg-tc-canvas py-1 pl-7 pr-2.5 text-[11px] text-tc-text-2 placeholder:text-tc-subtle outline-none focus:border-emerald-500/50"
           />
         </div>
       </div>
 
-      <div className="max-h-72 overflow-y-auto rounded-md border border-white/[0.07] bg-[#09090b] divide-y divide-white/[0.05] font-mono text-[10.5px]">
+      <div className="max-h-72 overflow-y-auto rounded-md border border-tc-border bg-tc-canvas divide-y divide-tc-border font-mono text-[10.5px]">
         {filtered.length === 0 ? (
-          <div className="px-4 py-8 text-center text-zinc-500">
+          <div className="px-4 py-8 text-center text-tc-subtle">
             No matching diagnostic events yet.
           </div>
         ) : (
           filtered.map((ev) => (
             <div key={ev.id} className="px-3 py-2 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                <span className="tabular-nums text-zinc-500">
+                <span className="tabular-nums text-tc-subtle">
                   {new Date(ev.timestamp).toLocaleTimeString()}
                 </span>
                 <span
                   className={`uppercase font-semibold ${
                     ev.level === 'error'
-                      ? 'text-red-400'
+                      ? 'text-red-700 dark:text-red-400'
                       : ev.level === 'warn'
-                      ? 'text-amber-300'
-                      : 'text-sky-400'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-sky-700 dark:text-sky-400'
                   }`}
                 >
                   {ev.level}
                 </span>
-                <span className="text-zinc-300">[{ev.source}]</span>
+                <span className="text-tc-text-2">[{ev.source}]</span>
                 {(ev.provider || ev.model) && (
-                  <span className="text-emerald-300">
+                  <span className="text-emerald-700 dark:text-emerald-300">
                     {ev.provider || '?'}:{ev.model || '?'}
                   </span>
                 )}
                 {ev.status !== undefined && (
-                  <span className="text-amber-200 tabular-nums">HTTP {ev.status}</span>
+                  <span className="text-amber-800 dark:text-amber-200 tabular-nums">HTTP {ev.status}</span>
                 )}
                 {ev.elapsedMs !== undefined && (
-                  <span className="text-zinc-500 tabular-nums">{ev.elapsedMs}ms</span>
+                  <span className="text-tc-subtle tabular-nums">{ev.elapsedMs}ms</span>
                 )}
               </div>
-              <div className="text-zinc-200 break-words leading-relaxed">{ev.message}</div>
+              <div className="text-tc-text-2 break-words leading-relaxed">{ev.message}</div>
             </div>
           ))
         )}

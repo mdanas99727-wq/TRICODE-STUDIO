@@ -76,21 +76,21 @@ const CATEGORY_LABELS: Array<{ key: SyncCategoryKey; label: string; desc: string
 function stateMeta(state: CloudSyncState) {
   switch (state) {
     case 'synced':
-      return { label: 'Synced', cls: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/12', Icon: CheckCircle2 };
+      return { label: 'Synced', cls: 'text-emerald-700 dark:text-emerald-300 border-emerald-500/40 bg-emerald-500/12', Icon: CheckCircle2 };
     case 'syncing':
-      return { label: 'Syncing…', cls: 'text-sky-300 border-sky-500/40 bg-sky-500/12', Icon: Loader2 };
+      return { label: 'Syncing…', cls: 'text-sky-700 dark:text-sky-300 border-sky-500/40 bg-sky-500/12', Icon: Loader2 };
     case 'offline':
-      return { label: 'Offline (queued)', cls: 'text-amber-300 border-amber-500/40 bg-amber-500/12', Icon: CloudOff };
+      return { label: 'Offline (queued)', cls: 'text-amber-700 dark:text-amber-300 border-amber-500/40 bg-amber-500/12', Icon: CloudOff };
     case 'pending':
-      return { label: 'Pending changes', cls: 'text-amber-200 border-amber-500/35 bg-amber-500/10', Icon: Cloud };
+      return { label: 'Pending changes', cls: 'text-amber-800 dark:text-amber-200 border-amber-500/35 bg-amber-500/10', Icon: Cloud };
     case 'conflict':
-      return { label: 'Conflicts merged', cls: 'text-amber-200 border-amber-500/45 bg-amber-500/12', Icon: AlertTriangle };
+      return { label: 'Conflicts merged', cls: 'text-amber-800 dark:text-amber-200 border-amber-500/45 bg-amber-500/12', Icon: AlertTriangle };
     case 'revoked':
-      return { label: 'Device revoked', cls: 'text-red-300 border-red-500/45 bg-red-500/15', Icon: ShieldAlert };
+      return { label: 'Device revoked', cls: 'text-red-700 dark:text-red-300 border-red-500/45 bg-red-500/15', Icon: ShieldAlert };
     case 'error':
-      return { label: 'Sync error', cls: 'text-red-300 border-red-500/45 bg-red-500/15', Icon: AlertTriangle };
+      return { label: 'Sync error', cls: 'text-red-700 dark:text-red-300 border-red-500/45 bg-red-500/15', Icon: AlertTriangle };
     default:
-      return { label: 'Local only', cls: 'text-zinc-400 border-zinc-700 bg-zinc-800/70', Icon: CloudOff };
+      return { label: 'Local only', cls: 'text-tc-muted border-tc-border bg-tc-elevated/70', Icon: CloudOff };
   }
 }
 
@@ -151,20 +151,20 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
   return (
     <section
       id="cloud-sync-dashboard"
-      className="rounded-lg border border-emerald-500/20 bg-[#0d1014] p-5 space-y-4"
+      className="rounded-lg border border-emerald-500/20 bg-tc-panel p-5 space-y-4"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.07] pb-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-tc-border pb-3.5">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Cloud className="h-4 w-4 text-emerald-400 shrink-0" />
-            <h2 className="text-sm font-semibold text-zinc-100">Cloud Account Sync &amp; Key Vault</h2>
+            <Cloud className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <h2 className="text-sm font-semibold text-tc-text">Cloud Account Sync &amp; Key Vault</h2>
             <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${meta.cls}`}>
               <StatusIcon className={`h-3 w-3 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
               {meta.label}
             </span>
           </div>
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-[11px] text-tc-muted">
             One account, one cloud-backed source of truth across devices. Device tokens and local OS paths stay strictly local.
           </p>
         </div>
@@ -172,7 +172,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {userUid ? (
             <>
-              <label className="flex items-center gap-1.5 rounded border border-white/[0.09] bg-[#14171f] px-2.5 py-1.5 text-[11px] text-zinc-200 cursor-pointer">
+              <label className="flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autoSyncEnabled}
@@ -185,7 +185,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 type="button"
                 disabled={busyAction !== null || syncState === 'syncing' || syncState === 'revoked'}
                 onClick={() => runAction('sync', onSyncNow)}
-                className="inline-flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
               >
                 <RefreshCw className={`h-3 w-3 ${busyAction === 'sync' ? 'animate-spin' : ''}`} />
                 <span>Sync Now</span>
@@ -195,7 +195,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
             <button
               type="button"
               onClick={onSignIn}
-              className="rounded border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+              className="rounded border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
             >
               Sign in with Google to Sync
             </button>
@@ -205,52 +205,52 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
 
       {/* Signed-out view */}
       {!userUid ? (
-        <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-4 text-xs text-zinc-400">
+        <div className="rounded-md border border-tc-border bg-tc-panel p-4 text-xs text-tc-muted">
           You are working in local-only mode. Sign in with Google to sync API keys (encrypted), provider routing, memories, prompts, chats, and eligible extensions automatically across all your devices.
         </div>
       ) : (
         <>
           {/* Account Summary Row */}
           <div className="grid gap-2.5 sm:grid-cols-4">
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Account</div>
-              <div className="mt-1 truncate font-mono text-[11px] text-zinc-100">{userEmail || userUid}</div>
-              <div className={`mt-0.5 text-[10px] ${emailVerified ? 'text-emerald-400' : 'text-amber-300'}`}>
+            <div className="rounded-md border border-tc-border bg-tc-panel p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Account</div>
+              <div className="mt-1 truncate font-mono text-[11px] text-tc-text">{userEmail || userUid}</div>
+              <div className={`mt-0.5 text-[10px] ${emailVerified ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
                 {emailVerified ? 'Verified owner' : 'Email unverified (read-only)'}
               </div>
             </div>
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Last Synced</div>
-              <div className="mt-1 font-mono text-[11px] tabular-nums text-zinc-100">
+            <div className="rounded-md border border-tc-border bg-tc-panel p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Last Synced</div>
+              <div className="mt-1 font-mono text-[11px] tabular-nums text-tc-text">
                 {lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString() : 'Never yet'}
               </div>
-              <div className="mt-0.5 text-[10px] text-zinc-500">
+              <div className="mt-0.5 text-[10px] text-tc-subtle">
                 {offlineQueueCount > 0 ? `${offlineQueueCount} queued offline` : 'Queue clean'}
               </div>
             </div>
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Cloud Records</div>
-              <div className="mt-1 font-mono text-[11px] tabular-nums text-zinc-100">{totalSyncedRecords}</div>
-              <div className="mt-0.5 text-[10px] text-zinc-500">{keyPoolMeta.length} key pool metadata</div>
+            <div className="rounded-md border border-tc-border bg-tc-panel p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Cloud Records</div>
+              <div className="mt-1 font-mono text-[11px] tabular-nums text-tc-text">{totalSyncedRecords}</div>
+              <div className="mt-0.5 text-[10px] text-tc-subtle">{keyPoolMeta.length} key pool metadata</div>
             </div>
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-2.5">
-              <div className="text-[10px] uppercase tracking-wider text-zinc-500">Vault Mode</div>
-              <div className="mt-1 truncate font-mono text-[11px] text-zinc-100">
+            <div className="rounded-md border border-tc-border bg-tc-panel p-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Vault Mode</div>
+              <div className="mt-1 truncate font-mono text-[11px] text-tc-text">
                 {vaultPassphraseSet
                   ? 'Passphrase E2E'
                   : vaultStatus?.persistentMasterKey
                   ? 'Server Envelope'
                   : 'Passphrase Only'}
               </div>
-              <div className={`mt-0.5 text-[10px] ${vaultPassphraseSet || vaultStatus?.persistentMasterKey ? 'text-emerald-400' : 'text-amber-300'}`}>
+              <div className={`mt-0.5 text-[10px] ${vaultPassphraseSet || vaultStatus?.persistentMasterKey ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
                 {vaultPassphraseSet || vaultStatus?.persistentMasterKey ? 'Restart-persistent' : 'Set passphrase below'}
               </div>
             </div>
           </div>
 
           {syncError && (
-            <div className="flex items-start gap-2 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+            <div className="flex items-start gap-2 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-[11px] text-red-800 dark:text-red-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-400" />
               <span>{syncError}</span>
             </div>
           )}
@@ -258,8 +258,8 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           {/* Unlock cloud passphrase prompt (Device B) */}
           {needsPassphraseUnlock && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-amber-100">
-                <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+              <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-100">
+                <KeyRound className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
                 <span>Unlock your synced API key vault on this device</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -268,7 +268,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                   value={unlockInput}
                   onChange={(e) => setUnlockInput(e.target.value)}
                   placeholder="Enter your Vault Passphrase"
-                  className="min-w-[200px] flex-1 rounded border border-amber-500/35 bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+                  className="min-w-[200px] flex-1 rounded border border-amber-500/35 bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none"
                 />
                 <button
                   type="button"
@@ -279,7 +279,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       setUnlockInput('');
                     })
                   }
-                  className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
+                  className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
                 >
                   {busyAction === 'unlock' ? 'Unlocking…' : 'Unlock Vault'}
                 </button>
@@ -291,19 +291,19 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           {migrationSummary && migrationSummary.hasLocalData && (
             <div className="rounded-md border border-sky-500/35 bg-sky-500/[0.07] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-sky-100">
-                  <Upload className="h-3.5 w-3.5 text-sky-300" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-100">
+                  <Upload className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" />
                   <span>Local browser data detected — ready to sync to your account</span>
                 </div>
                 <button
                   type="button"
                   onClick={onDismissMigration}
-                  className="text-[11px] text-zinc-400 hover:text-zinc-200"
+                  className="text-[11px] text-tc-muted hover:text-tc-text-2"
                 >
                   Dismiss
                 </button>
               </div>
-              <p className="text-[11px] text-zinc-300">
+              <p className="text-[11px] text-tc-text-2">
                 Found <strong>{migrationSummary.localSecretKeyCount}</strong> API key(s),{' '}
                 <strong>{migrationSummary.localMemoryCount}</strong> memories,{' '}
                 <strong>{migrationSummary.localExtensionCount}</strong> extensions,{' '}
@@ -311,8 +311,8 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 <strong>{migrationSummary.localChatCount}</strong> chat thread(s). Original local values stay intact until cloud write confirmation succeeds.
               </p>
               {migrationSummary.requiresSecretConfirmation && (
-                <div className="space-y-2 rounded border border-white/[0.08] bg-[#0a0c10] p-2.5">
-                  <label className="flex items-start gap-2 text-[11px] text-zinc-200 cursor-pointer">
+                <div className="space-y-2 rounded border border-tc-border bg-tc-panel p-2.5">
+                  <label className="flex items-start gap-2 text-[11px] text-tc-text-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={migrateIncludeSecrets}
@@ -329,7 +329,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       value={migratePass}
                       onChange={(e) => setMigratePass(e.target.value)}
                       placeholder="Set a Vault Passphrase (min 6 chars) for multi-device unlock"
-                      className="w-full rounded border border-white/[0.1] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none"
                     />
                   )}
                 </div>
@@ -344,7 +344,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       setMigratePass('');
                     })
                   }
-                  className="rounded border border-sky-400/50 bg-sky-500/20 px-3 py-1.5 text-[11px] font-medium text-sky-100 hover:bg-sky-500/30 disabled:opacity-50"
+                  className="rounded border border-sky-400/50 bg-sky-500/20 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-100 hover:bg-sky-500/30 disabled:opacity-50"
                 >
                   {busyAction === 'migrate'
                     ? 'Migrating…'
@@ -357,24 +357,24 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           )}
 
           {/* Vault Passphrase Setup */}
-          <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+          <div className="rounded-md border border-tc-border bg-tc-panel p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="flex items-center gap-1.5 text-xs font-medium text-tc-text-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Zero-Knowledge Vault Passphrase (optional, recommended)</span>
               </div>
               {vaultPassphraseSet && (
                 <button
                   type="button"
                   onClick={onClearVaultPassphrase}
-                  className="text-[10.5px] text-amber-300 hover:underline"
+                  className="text-[10.5px] text-amber-700 dark:text-amber-300 hover:underline"
                 >
                   Forget from session
                 </button>
               )}
             </div>
             {!vaultStatus?.persistentMasterKey && (
-              <p className="text-[10.5px] text-amber-300/90">
+              <p className="text-[10.5px] text-amber-700 dark:text-amber-300/90">
                 Note: Server <code>VAULT_MASTER_KEY</code> (64-character hex / 32 bytes) is not configured or invalid in server Secrets, so server-side envelope encryption is disabled. Use a personal Vault Passphrase for zero-knowledge multi-device sync, or configure <code>VAULT_MASTER_KEY</code> in server Secrets.
               </p>
             )}
@@ -384,7 +384,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 value={passInput}
                 onChange={(e) => setPassInput(e.target.value)}
                 placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : 'Set passphrase (min 6 chars) — never uploaded'}
-                className="min-w-[220px] flex-1 rounded border border-white/[0.08] bg-[#09090b] px-2.5 py-1.5 text-[11px] text-zinc-100 outline-none"
+                className="min-w-[220px] flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11px] text-tc-text outline-none"
               />
               <button
                 type="button"
@@ -393,7 +393,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                   onSaveVaultPassphrase(passInput.trim());
                   setPassInput('');
                 }}
-                className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+                className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
               >
                 Use Passphrase
               </button>
@@ -402,7 +402,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
 
           {/* Sync Categories */}
           <div className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Synced Data Categories</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-tc-muted">Synced Data Categories</h3>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {CATEGORY_LABELS.map((cat) => (
                 <label
@@ -410,7 +410,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                   className={`flex items-start gap-2 rounded-md border p-2.5 cursor-pointer transition-colors ${
                     categories[cat.key]
                       ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
-                      : 'border-white/[0.07] bg-[#0a0c10]'
+                      : 'border-tc-border bg-tc-panel'
                   }`}
                 >
                   <input
@@ -420,11 +420,11 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                     className="mt-0.5 accent-emerald-500"
                   />
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-zinc-100 truncate">
+                    <div className="text-[11px] font-medium text-tc-text truncate">
                       {cat.label}
-                      {cat.sensitive && <span className="ml-1 text-[9px] text-amber-300">Vault</span>}
+                      {cat.sensitive && <span className="ml-1 text-[9px] text-amber-700 dark:text-amber-300">Vault</span>}
                     </div>
-                    <div className="text-[10px] text-zinc-500 truncate">{cat.desc}</div>
+                    <div className="text-[10px] text-tc-subtle truncate">{cat.desc}</div>
                   </div>
                 </label>
               ))}
@@ -433,15 +433,15 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
 
           {/* Connected Devices + Stored Credential Summary */}
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+            <div className="rounded-md border border-tc-border bg-tc-panel p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                  <Laptop className="h-3.5 w-3.5 text-sky-400" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-tc-text-2">
+                  <Laptop className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />
                   Connected Devices ({devices.length})
                 </span>
               </div>
               {devices.length === 0 ? (
-                <p className="text-[11px] text-zinc-500">No devices registered yet.</p>
+                <p className="text-[11px] text-tc-subtle">No devices registered yet.</p>
               ) : (
                 <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                   {devices.map((d) => {
@@ -450,14 +450,14 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                     return (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-[11px] font-medium text-zinc-100">
+                          <div className="truncate text-[11px] font-medium text-tc-text">
                             {d.name}{' '}
-                            {isThis && <span className="font-mono text-[9px] text-emerald-400">(this)</span>}
+                            {isThis && <span className="font-mono text-[9px] text-emerald-700 dark:text-emerald-400">(this)</span>}
                           </div>
-                          <div className="font-mono text-[9.5px] text-zinc-500">
+                          <div className="font-mono text-[9.5px] text-tc-subtle">
                             {revoked ? 'Revoked' : `Active · ${new Date(d.lastActiveAt || d.updatedAt).toLocaleString()}`}
                           </div>
                         </div>
@@ -466,7 +466,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                             type="button"
                             disabled={busyAction === `rev_${d.id}`}
                             onClick={() => runAction(`rev_${d.id}`, () => onRevokeDevice(d.id))}
-                            className="shrink-0 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 text-[10px] text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+                            className="shrink-0 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 text-[10px] text-red-800 dark:text-red-200 hover:bg-red-500/20 disabled:opacity-50"
                           >
                             Revoke
                           </button>
@@ -478,32 +478,32 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
               )}
             </div>
 
-            <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2">
+            <div className="rounded-md border border-tc-border bg-tc-panel p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                  <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-tc-text-2">
+                  <KeyRound className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   Synced Credential Metadata ({keyPoolMeta.length})
                 </span>
-                <span className="text-[10px] text-zinc-500">Masked only</span>
+                <span className="text-[10px] text-tc-subtle">Masked only</span>
               </div>
               {keyPoolMeta.length === 0 ? (
-                <p className="text-[11px] text-zinc-500">No cloud key pool metadata synced yet.</p>
+                <p className="text-[11px] text-tc-subtle">No cloud key pool metadata synced yet.</p>
               ) : (
                 <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                   {keyPoolMeta.map((k) => (
                     <div
                       key={k.id}
-                      className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                      className="flex items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-[11px] text-zinc-100">
-                          {k.label} <span className="text-[10px] text-zinc-500">· {k.provider}</span>
+                        <div className="truncate text-[11px] text-tc-text">
+                          {k.label} <span className="text-[10px] text-tc-subtle">· {k.provider}</span>
                         </div>
-                        <div className="font-mono text-[9.5px] text-zinc-400">
+                        <div className="font-mono text-[9.5px] text-tc-muted">
                           {k.maskedKey || 'No key preview'} · {k.validationStatus || 'untested'}
                         </div>
                       </div>
-                      <span className={`font-mono text-[9.5px] ${k.active ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                      <span className={`font-mono text-[9.5px] ${k.active ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-subtle'}`}>
                         {k.active ? 'ON' : 'OFF'}
                       </span>
                     </div>
@@ -514,10 +514,10 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           </div>
 
           {/* Backups & Conflicts */}
-          <div className="rounded-md border border-white/[0.07] bg-[#0a0c10] p-3 space-y-2.5">
+          <div className="rounded-md border border-tc-border bg-tc-panel p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                <Archive className="h-3.5 w-3.5 text-violet-400" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-tc-text-2">
+                <Archive className="h-3.5 w-3.5 text-violet-700 dark:text-violet-400" />
                 Cloud Snapshots &amp; Recovery ({backups.length})
               </span>
               <div className="flex items-center gap-1.5">
@@ -525,7 +525,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                   value={backupLabel}
                   onChange={(e) => setBackupLabel(e.target.value)}
                   placeholder="Snapshot label…"
-                  className="w-40 rounded border border-white/[0.09] bg-[#09090b] px-2 py-1 text-[10.5px] text-zinc-100 outline-none"
+                  className="w-40 rounded border border-tc-border bg-tc-canvas px-2 py-1 text-[10.5px] text-tc-text outline-none"
                 />
                 <button
                   type="button"
@@ -536,14 +536,14 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       setBackupLabel('');
                     })
                   }
-                  className="rounded border border-violet-500/40 bg-violet-500/12 px-2.5 py-1 text-[10.5px] font-medium text-violet-200 hover:bg-violet-500/20 disabled:opacity-50"
+                  className="rounded border border-violet-500/40 bg-violet-500/12 px-2.5 py-1 text-[10.5px] font-medium text-violet-800 dark:text-violet-200 hover:bg-violet-500/20 disabled:opacity-50"
                 >
                   Create Snapshot
                 </button>
               </div>
             </div>
             {backups.length === 0 ? (
-              <p className="text-[10.5px] text-zinc-500">
+              <p className="text-[10.5px] text-tc-subtle">
                 No cloud backup snapshots yet. Snapshots store non-secret providers, memories, prompts, and eligible extensions.
               </p>
             ) : (
@@ -551,11 +551,11 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 {backups.map((b) => (
                   <div
                     key={b.id}
-                    className="flex items-center justify-between gap-2 rounded border border-white/[0.06] bg-[#101319] px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[11px] text-zinc-100">{b.label}</div>
-                      <div className="font-mono text-[9.5px] text-zinc-500">
+                      <div className="truncate text-[11px] text-tc-text">{b.label}</div>
+                      <div className="font-mono text-[9.5px] text-tc-subtle">
                         {b.recordCount ?? 0} records · {new Date(b.updatedAt).toLocaleString()}
                       </div>
                     </div>
@@ -563,7 +563,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       type="button"
                       disabled={busyAction === `rst_${b.id}`}
                       onClick={() => runAction(`rst_${b.id}`, () => onRestoreBackup(b))}
-                      className="shrink-0 rounded border border-white/[0.12] bg-[#171a24] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-emerald-500/40 disabled:opacity-50"
+                      className="shrink-0 rounded border border-tc-border-strong bg-tc-elevated px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-50"
                     >
                       Restore
                     </button>
@@ -573,14 +573,14 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
             )}
 
             {conflicts.length > 0 && (
-              <div className="border-t border-white/[0.07] pt-2">
-                <div className="text-[10.5px] font-medium text-amber-200 mb-1">
+              <div className="border-t border-tc-border pt-2">
+                <div className="text-[10.5px] font-medium text-amber-800 dark:text-amber-200 mb-1">
                   Recent Reconciliations ({conflicts.length})
                 </div>
-                <div className="space-y-1 max-h-24 overflow-y-auto text-[10px] text-zinc-400">
+                <div className="space-y-1 max-h-24 overflow-y-auto text-[10px] text-tc-muted">
                   {conflicts.slice(0, 8).map((c) => (
                     <div key={c.id} className="truncate">
-                      <span className="font-mono text-amber-300">{c.category}</span> · {c.label}: {c.reason}
+                      <span className="font-mono text-amber-700 dark:text-amber-300">{c.category}</span> · {c.label}: {c.reason}
                     </div>
                   ))}
                 </div>
@@ -589,12 +589,12 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           </div>
 
           {/* Account deletion vs Sign out notice */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-zinc-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10.5px] text-tc-subtle">
             <span>Signing out keeps all cloud data intact for your next device.</span>
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/[0.07] px-2 py-1 text-[10.5px] text-red-300 hover:bg-red-500/15"
+              className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/[0.07] px-2 py-1 text-[10.5px] text-red-700 dark:text-red-300 hover:bg-red-500/15"
             >
               <Trash2 className="h-3 w-3" />
               Delete All Cloud Data

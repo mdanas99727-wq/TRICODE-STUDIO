@@ -481,20 +481,20 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
 
     return (
       <div className="flex h-full flex-col">
-        <div className="border-b border-[#23232e] bg-[#111117] p-2.5 space-y-2">
+        <div className="border-b border-tc-border bg-tc-surface p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               {isNarrowScreen && (
                 <button
                   type="button"
                   onClick={() => setFlyoutProvider(null)}
-                  className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  className="rounded p-0.5 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                   aria-label="Back to providers"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </button>
               )}
-              <span className="truncate text-[11px] font-semibold text-zinc-100">
+              <span className="truncate text-[11px] font-semibold text-tc-text">
                 {preset.shortName} Pool · {poolSummary.readyCount}/{poolSummary.enabledCount} ready
               </span>
             </div>
@@ -502,26 +502,26 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
               type="button"
               onClick={() => handleRefreshFlyoutModels(flyoutProvider)}
               disabled={isSyncing}
-              className="inline-flex shrink-0 items-center gap-1 rounded border border-[#2f2f3d] bg-[#171720] px-1.5 py-0.5 text-[10px] text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[10px] text-tc-text-2 hover:border-emerald-500/50 disabled:opacity-50"
             >
-              {isSyncing ? <Loader2 className="h-2.5 w-2.5 animate-spin text-emerald-400" /> : <RefreshCw className="h-2.5 w-2.5 text-emerald-400" />}
+              {isSyncing ? <Loader2 className="h-2.5 w-2.5 animate-spin text-emerald-700 dark:text-emerald-400" /> : <RefreshCw className="h-2.5 w-2.5 text-emerald-700 dark:text-emerald-400" />}
               <span>Refresh</span>
             </button>
           </div>
 
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-tc-subtle" />
             <input
               type="text"
               value={flyoutQuery}
               onChange={(e) => setFlyoutQuery(e.target.value)}
               placeholder={`Search ${preset.shortName} models…`}
               aria-label={`Search ${preset.shortName} models`}
-              className="w-full rounded border border-[#2c2c38] bg-[#09090d] py-1 pl-7 pr-2 font-mono text-[10.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded border border-tc-border bg-tc-canvas py-1 pl-7 pr-2 font-mono text-[10.5px] text-tc-text placeholder:text-tc-subtle focus:border-emerald-500 focus:outline-none"
             />
           </div>
           {flyoutError && (
-            <div className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-[10px] text-red-200">
+            <div className="rounded border border-red-500/30 bg-red-500/10 px-2 py-1 text-[10px] text-red-800 dark:text-red-200">
               {flyoutError}
             </div>
           )}
@@ -537,34 +537,34 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             }}
             className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left transition-colors ${
               isAutoPoolSelected
-                ? 'bg-emerald-500/15 text-emerald-200'
-                : 'border border-sky-500/20 bg-sky-500/[0.06] text-sky-100 hover:bg-sky-500/12'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                : 'border border-sky-500/20 bg-sky-500/[0.06] text-sky-800 dark:text-sky-100 hover:bg-sky-500/12'
             }`}
           >
             <div className="min-w-0">
               <div className="font-mono text-[11px] font-medium">
                 {freeOnlyLock ? 'Auto (Best Free)' : 'Auto / Pool Default'}
               </div>
-              <div className="text-[9.5px] text-zinc-400">
+              <div className="text-[9.5px] text-tc-muted">
                 Rotate across all {poolSummary.enabledCount} {preset.shortName} key{poolSummary.enabledCount === 1 ? '' : 's'}
               </div>
             </div>
-            {isAutoPoolSelected && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+            {isAutoPoolSelected && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />}
           </button>
 
           <div className="flex items-center justify-between gap-1 px-2 pt-2 pb-1">
-            <span className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+            <span className="font-mono text-[9px] uppercase tracking-wider text-tc-subtle">
               {freeOnlyLock ? `Verified Free (${filteredModels.length})` : `Specific Models (${filteredModels.length})`}
             </span>
             {freeOnlyLock && flyoutData.paidHiddenCount > 0 && (
-              <span className="font-mono text-[8.5px] text-amber-300/80">
+              <span className="font-mono text-[8.5px] text-amber-700 dark:text-amber-300/80">
                 {flyoutData.paidHiddenCount} paid hidden
               </span>
             )}
           </div>
 
           {filteredModels.length === 0 ? (
-            <div className="px-2 py-3 text-center text-[10.5px] text-zinc-500">
+            <div className="px-2 py-3 text-center text-[10.5px] text-tc-subtle">
               No models match "{flyoutQuery}".
             </div>
           ) : (
@@ -590,41 +590,41 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                   }}
                   className={`flex w-full items-center gap-1 rounded px-2 py-1.5 text-left transition-colors ${
                     selected
-                      ? 'bg-emerald-500/15 text-emerald-200'
-                      : 'text-zinc-200 hover:bg-[#171720]'
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                      : 'text-tc-text-2 hover:bg-tc-surface'
                   }`}
                 >
                   <span className="min-w-0 flex-1 truncate font-mono text-[10.5px]">{mId}</span>
                   {(meta?.verifiedFree || freeOnlyLock) && (
-                    <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.2 font-mono text-[8px] text-emerald-300">
+                    <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.2 font-mono text-[8px] text-emerald-700 dark:text-emerald-300">
                       Free
                     </span>
                   )}
                   {meta?.supportsTools && (
                     <span
-                      className="inline-flex shrink-0 items-center rounded border border-sky-500/30 bg-sky-500/10 px-1 py-0.2 font-mono text-[8px] text-sky-300"
+                      className="inline-flex shrink-0 items-center rounded border border-sky-500/30 bg-sky-500/10 px-1 py-0.2 font-mono text-[8px] text-sky-700 dark:text-sky-300"
                       title="Supports tool calling"
                     >
                       Tools
                     </span>
                   )}
                   {health?.ewmaLatencyMs !== undefined && (
-                    <span className="shrink-0 font-mono text-[8.5px] text-zinc-400 tabular-nums">
+                    <span className="shrink-0 font-mono text-[8.5px] text-tc-muted tabular-nums">
                       {health.ewmaLatencyMs}ms
                     </span>
                   )}
                   <span
                     className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[8.5px] tabular-nums ${
                       mSum.readyCount === 0
-                        ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                        ? 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
                         : mSum.readyCount < mSum.enabledCount
-                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                     }`}
                   >
                     {mSum.readyCount}/{mSum.enabledCount}
                   </span>
-                  {selected && <Check className="h-3 w-3 shrink-0 text-emerald-400" />}
+                  {selected && <Check className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-400" />}
                 </button>
               );
             })
@@ -640,7 +640,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             setFlyoutCustomModel('');
             onClose?.();
           }}
-          className="border-t border-[#23232e] bg-[#111117] p-2 flex items-center gap-1.5"
+          className="border-t border-tc-border bg-tc-surface p-2 flex items-center gap-1.5"
         >
           <input
             type="text"
@@ -648,7 +648,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             onChange={(e) => setFlyoutCustomModel(e.target.value)}
             placeholder="Custom model ID…"
             aria-label="Custom specific model ID"
-            className="min-w-0 flex-1 rounded border border-[#2c2c38] bg-[#09090d] px-2 py-1 font-mono text-[10.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10.5px] text-tc-text placeholder:text-tc-subtle focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"
@@ -691,7 +691,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
           maxHeight: `${Math.round(maxHeight)}px`,
           zIndex: 60,
         }}
-        className="flex flex-col overflow-hidden rounded-lg border border-[#2f2f3d] bg-[#0e0e13] shadow-2xl"
+        className="flex flex-col overflow-hidden rounded-lg border border-tc-border bg-tc-panel shadow-2xl"
         role="region"
         aria-label={`${flyoutData.preset.shortName} specific models`}
       >
@@ -706,7 +706,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
     return (
       <div
         ref={panelRef}
-        className="flex w-[360px] max-w-[calc(100vw-24px)] max-h-[420px] flex-col overflow-hidden rounded-lg border border-[#2f2f3d] bg-[#0e0e13] shadow-2xl"
+        className="flex w-[360px] max-w-[calc(100vw-24px)] max-h-[420px] flex-col overflow-hidden rounded-lg border border-tc-border bg-tc-panel shadow-2xl"
         role="dialog"
         aria-label="Model switcher"
       >
@@ -718,27 +718,27 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="flex w-[360px] max-w-[calc(100vw-24px)] max-h-[420px] flex-col overflow-hidden rounded-lg border border-[#2f2f3d] bg-[#0e0e13] shadow-2xl"
+      className="flex w-[360px] max-w-[calc(100vw-24px)] max-h-[420px] flex-col overflow-hidden rounded-lg border border-tc-border bg-tc-panel shadow-2xl"
       role="dialog"
       aria-label="Model switcher"
     >
       {/* Header & Search */}
-      <div className="border-b border-[#23232e] bg-[#111117] p-2.5 space-y-2">
+      <div className="border-b border-tc-border bg-tc-surface p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold tracking-wide text-zinc-200">{title}</span>
+          <span className="text-[11px] font-semibold tracking-wide text-tc-text-2">{title}</span>
           <div className="flex items-center gap-1.5">
             {onSyncProvider && (
               <button
                 type="button"
                 onClick={() => onSyncProvider('freellmapi')}
                 disabled={syncingProviderId === 'freellmapi'}
-                className="flex items-center gap-1 rounded border border-[#2f2f3d] bg-[#171720] px-2 py-0.5 text-[10px] font-medium text-zinc-200 hover:border-emerald-500/50 disabled:opacity-50"
+                className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] font-medium text-tc-text-2 hover:border-emerald-500/50 disabled:opacity-50"
                 title="Sync FreeLLMAPI /v1/models"
               >
                 {syncingProviderId === 'freellmapi' ? (
-                  <Loader2 className="h-2.5 w-2.5 animate-spin text-emerald-400" />
+                  <Loader2 className="h-2.5 w-2.5 animate-spin text-emerald-700 dark:text-emerald-400" />
                 ) : (
-                  <RefreshCw className="h-2.5 w-2.5 text-emerald-400" />
+                  <RefreshCw className="h-2.5 w-2.5 text-emerald-700 dark:text-emerald-400" />
                 )}
                 <span>Sync FreeLLMAPI</span>
               </button>
@@ -748,7 +748,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close model switcher"
-                className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                className="rounded p-0.5 text-tc-subtle hover:bg-tc-elevated hover:text-tc-text-2"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -757,7 +757,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
         </div>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tc-subtle" />
           <input
             ref={searchRef}
             type="text"
@@ -765,7 +765,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search models or providers…"
             aria-label="Search models"
-            className="w-full rounded border border-[#2c2c38] bg-[#09090d] py-1.5 pl-8 pr-2.5 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded border border-tc-border bg-tc-canvas py-1.5 pl-8 pr-2.5 font-mono text-[11px] text-tc-text placeholder:text-tc-subtle focus:border-emerald-500 focus:outline-none"
           />
         </div>
 
@@ -776,21 +776,21 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             aria-pressed={showUnavailable}
             className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[10px] font-medium transition-colors ${
               showUnavailable
-                ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
-                : 'border-[#2c2c38] bg-[#14141b] text-zinc-400 hover:text-zinc-200'
+                ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
             }`}
           >
             Show unavailable / needsKey models
             {totalUnavailableCount > 0 ? ` (${totalUnavailableCount})` : ''}
           </button>
-          <span className="font-mono text-[10px] text-zinc-500 truncate">
+          <span className="font-mono text-[10px] text-tc-subtle truncate">
             {activeProviderId}:{activeModel}
           </span>
         </div>
       </div>
 
       {/* Grouped Provider Sections */}
-      <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-[#1f1f29]">
+      <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-tc-border">
         {orderedProviders.map((p) => {
           const dot = getProviderDotState(
             p,
@@ -850,16 +850,16 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
               <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotCls}`} title={dot.label} />
-                  <span className="truncate text-[11px] font-semibold text-zinc-200">
+                  <span className="truncate text-[11px] font-semibold text-tc-text-2">
                     {shortProviderLabel(p)}
                   </span>
                   <span
                     className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] tabular-nums ${
                       dot.tone === 'amber'
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
                         : dot.tone === 'green'
-                        ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
-                        : 'border-[#2f2f3d] bg-[#16161f] text-zinc-300'
+                        ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'border-tc-border bg-tc-surface text-tc-text-2'
                     }`}
                   >
                     {p.id === 'router'
@@ -883,7 +883,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                       type="button"
                       onClick={() => onSyncProvider(p.id)}
                       disabled={isSyncing}
-                      className="flex items-center gap-1 rounded border border-[#2b2b38] bg-[#15151d] px-1.5 py-0.5 text-[9.5px] text-zinc-300 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
+                      className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-50"
                       title={`Sync ${shortProviderLabel(p)} /v1/models`}
                     >
                       {isSyncing ? (
@@ -901,7 +901,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                         onOpenSettings(p.id);
                         onClose?.();
                       }}
-                      className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                      className="flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2"
                       title={`Open Settings → ${shortProviderLabel(p)}`}
                     >
                       <Settings className="h-2.5 w-2.5" />
@@ -915,8 +915,8 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                   <span
                     className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${
                       freeOnlyLock
-                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                        : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
                     }`}
                   >
                     {freeOnlyLock ? 'Free-Only ON' : 'Free-Only OFF'}
@@ -943,7 +943,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                         false
                       );
                     }}
-                    className="rounded border border-[#2c2c38] bg-[#14141b] px-1.5 py-0.5 text-[9.5px] text-zinc-200 outline-none focus:border-emerald-500"
+                    className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9.5px] text-tc-text-2 outline-none focus:border-emerald-500"
                   >
                     <option value="balanced">Balanced Free</option>
                     <option value="fastest">Fastest Free</option>
@@ -954,7 +954,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
               )}
 
               {needsAction && (
-                <div className="mb-1.5 flex items-center justify-between gap-2 rounded border border-amber-500/20 bg-amber-500/[0.06] px-2 py-1 text-[10px] text-amber-200/90">
+                <div className="mb-1.5 flex items-center justify-between gap-2 rounded border border-amber-500/20 bg-amber-500/[0.06] px-2 py-1 text-[10px] text-amber-800 dark:text-amber-200/90">
                   <span className="truncate">{dot.label}</span>
                   {needsSettings && onOpenSettings ? (
                     <button
@@ -963,7 +963,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                         onOpenSettings(p.id);
                         onClose?.();
                       }}
-                      className="shrink-0 font-medium text-amber-300 hover:underline"
+                      className="shrink-0 font-medium text-amber-700 dark:text-amber-300 hover:underline"
                     >
                       Open Settings → {p.id === 'freellmapi' ? 'FreeLLMAPI' : shortProviderLabel(p).split(' ')[0]}
                     </button>
@@ -972,7 +972,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                       type="button"
                       onClick={() => onSyncProvider(p.id)}
                       disabled={isSyncing}
-                      className="shrink-0 font-medium text-emerald-300 hover:underline"
+                      className="shrink-0 font-medium text-emerald-700 dark:text-emerald-300 hover:underline"
                     >
                       Sync Models
                     </button>
@@ -981,7 +981,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
               )}
 
               {visibleEntries.length === 0 ? (
-                <div className="px-2 py-1 text-[10.5px] text-zinc-500">
+                <div className="px-2 py-1 text-[10.5px] text-tc-subtle">
                   {q
                     ? 'No matching models in this section.'
                     : unavailableInSection > 0
@@ -1029,23 +1029,23 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                         }}
                         className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors ${
                           selected || isFlyoutOpen
-                            ? 'bg-emerald-500/15 text-emerald-200'
+                            ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                             : isUnavailable
-                            ? 'text-zinc-500 hover:bg-[#171720] hover:text-zinc-300'
-                            : 'text-zinc-200 hover:bg-[#171720]'
+                            ? 'text-tc-subtle hover:bg-tc-surface hover:text-tc-text-2'
+                            : 'text-tc-text-2 hover:bg-tc-surface'
                         }`}
                       >
                         <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
                           {routerPid ? getRouterPreset(routerPid).shortName : entry.id}
                           {entry.label && entry.label !== entry.id && !routerPid && (
-                            <span className="ml-1.5 font-sans text-[10px] text-zinc-500">
+                            <span className="ml-1.5 font-sans text-[10px] text-tc-subtle">
                               {entry.label}
                             </span>
                           )}
                           {routerPid &&
                             parsedActiveRouter?.mode === 'provider-model' &&
                             parsedActiveRouter.filterProviderId === routerPid && (
-                              <span className="ml-1.5 font-mono text-[9.5px] text-emerald-300/90">
+                              <span className="ml-1.5 font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300/90">
                                 {parsedActiveRouter.pinnedModelId}
                               </span>
                             )}
@@ -1054,10 +1054,10 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                           <span
                             className={`shrink-0 rounded border px-1 py-0.2 font-mono text-[9px] tabular-nums ${
                               routerRowSummary.readyCount === 0
-                                ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                                ? 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
                                 : routerRowSummary.readyCount < routerRowSummary.enabledCount
-                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             }`}
                           >
                             {routerRowSummary.readyCount}/{routerRowSummary.enabledCount}
@@ -1065,7 +1065,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                         )}
                         {entry.supportsTools && (
                           <span
-                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 font-mono text-[9px] text-emerald-300"
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-300"
                             title="Supports tool calling"
                           >
                             <Wrench className="h-2 w-2" />
@@ -1073,17 +1073,17 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                           </span>
                         )}
                         {ctxLabel && (
-                          <span className="shrink-0 rounded border border-[#2c2c38] bg-[#14141b] px-1 py-0.5 font-mono text-[9px] text-zinc-400">
+                          <span className="shrink-0 rounded border border-tc-border bg-tc-surface px-1 py-0.5 font-mono text-[9px] text-tc-muted">
                             {ctxLabel}
                           </span>
                         )}
                         {isUnavailable && (
-                          <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] text-amber-300">
+                          <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.5 font-mono text-[9px] text-amber-700 dark:text-amber-300">
                             {entry.unavailableReason || entry.executionStatus || 'needsKey'}
                           </span>
                         )}
-                        {selected && !routerPid && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
-                        {routerPid && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />}
+                        {selected && !routerPid && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />}
+                        {routerPid && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-tc-muted" />}
                       </button>
                     );
                   })}
@@ -1099,13 +1099,13 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                   }}
                   className={`mt-0.5 flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-mono text-[11px] ${
                     activeProviderId === 'claude' && activeModel === 'claude-cli'
-                      ? 'bg-emerald-500/15 text-emerald-200'
-                      : 'text-zinc-200 hover:bg-[#171720]'
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                      : 'text-tc-text-2 hover:bg-tc-surface'
                   }`}
                 >
                   <span>claude-cli (default local CLI)</span>
                   {activeProviderId === 'claude' && activeModel === 'claude-cli' && (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   )}
                 </button>
               )}
@@ -1117,16 +1117,16 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
       {/* Custom model ID input */}
       <form
         onSubmit={applyCustomModel}
-        className="border-t border-[#23232e] bg-[#111117] p-2 space-y-1.5"
+        className="border-t border-tc-border bg-tc-surface p-2 space-y-1.5"
       >
-        <div className="flex items-center justify-between text-[10px] text-zinc-400">
+        <div className="flex items-center justify-between text-[10px] text-tc-muted">
           <span>Use custom model ID</span>
           {!singleProviderOnly && (
             <select
               aria-label="Custom model provider"
               value={customProvider}
               onChange={(e) => setCustomProvider(e.target.value as ProviderId)}
-              className="rounded border border-[#2c2c38] bg-[#09090d] px-1.5 py-0.5 font-mono text-[10px] text-zinc-200 outline-none"
+              className="rounded border border-tc-border bg-tc-canvas px-1.5 py-0.5 font-mono text-[10px] text-tc-text-2 outline-none"
             >
               {orderedProviders.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -1143,7 +1143,7 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
             onChange={(e) => setCustomModel(e.target.value)}
             placeholder={query.trim() ? `Use "${query.trim()}"` : 'e.g. qwen3:8b or gpt-5'}
             aria-label="Custom model ID input"
-            className="min-w-0 flex-1 rounded border border-[#2c2c38] bg-[#09090d] px-2 py-1 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] text-tc-text placeholder:text-tc-subtle focus:border-emerald-500 focus:outline-none"
           />
           <button
             type="submit"
@@ -1242,7 +1242,7 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = ({
         title={`${shortProviderLabel(activeProv)} — ${dot.label} (click to switch model)`}
         className={
           buttonClassName ||
-          `flex items-center gap-1.5 rounded border border-[#2b2b36] bg-[#121217] font-mono text-zinc-200 transition-colors hover:border-emerald-500/50 hover:text-zinc-50 whitespace-nowrap ${
+          `flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface font-mono text-tc-text-2 transition-colors hover:border-emerald-500/50 hover:text-tc-text whitespace-nowrap ${
             compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
           }`
         }
@@ -1253,10 +1253,10 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = ({
           <span
             className={`hidden xl:inline-flex shrink-0 items-center rounded border px-1 py-0.2 font-mono text-[9px] tabular-nums ${
               routerChip.readyCount === 0
-                ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                ? 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
                 : routerChip.readyCount < routerChip.enabledCount
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
             title={`AI Router: ${routerChip.summaryPill}`}
           >
@@ -1267,10 +1267,10 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = ({
           <span
             className={`hidden xl:inline-flex shrink-0 items-center rounded border px-1 py-0.2 font-mono text-[9px] tabular-nums ${
               geminiPoolChip.usable === 0
-                ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                ? 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
                 : geminiPoolChip.usable < geminiPoolChip.enabled
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
             title={`Gemini Key Pool: ${geminiPoolChip.badgeText}`}
           >
@@ -1278,14 +1278,14 @@ export const ModelSwitcher: React.FC<ModelSwitcherProps> = ({
           </span>
         )}
         {activeIsFreeWeb && (
-          <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.2 text-[9px] text-amber-200">
+          <span className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1 py-0.2 text-[9px] text-amber-800 dark:text-amber-200">
             Free Web
           </span>
         )}
         {latencyMs !== undefined && (
-          <span className="text-zinc-500 tabular-nums">{latencyMs}ms</span>
+          <span className="text-tc-subtle tabular-nums">{latencyMs}ms</span>
         )}
-        <ChevronDown className={`${compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} shrink-0 text-zinc-400`} />
+        <ChevronDown className={`${compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} shrink-0 text-tc-muted`} />
       </button>
 
       <PortalPopover

@@ -160,17 +160,20 @@ const CommandPalette = React.lazy(() =>
 function TabLoadingFallback({ label }: { label: string }) {
   return (
     <div
-      className="flex h-full items-center justify-center bg-[#09090b] p-6"
+      className="flex h-full items-center justify-center bg-tc-canvas p-6"
       role="status"
       aria-live="polite"
     >
       <div className="flex flex-col items-center gap-3">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-400" />
-        <span className="font-mono text-xs text-zinc-400">Loading {label}…</span>
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-tc-border-strong border-t-tc-accent" />
+        <span className="font-mono text-xs text-tc-muted">Loading {label}…</span>
       </div>
     </div>
   );
 }
+import { BrandMark } from './components/ui/BrandMark';
+import { ThemeToggle } from './components/ui/ThemeToggle';
+import { useTheme } from './lib/theme';
 import {
   DEFAULT_GEMINI_POOL,
   formatCooldownRemaining,
@@ -271,6 +274,7 @@ function StudioApp() {
 
   const [mode, setMode] = useState<AppMode>('terminal');
   const [highlightProvider, setHighlightProvider] = useState<ProviderId | undefined>(undefined);
+  const { theme, setTheme, toggleTheme } = useTheme();
 
   // One-time cleanup of obsolete native Codex client preferences (Phase 27 removal).
   // Intentionally leaves all unrelated workspaces, chats, sessions, and provider data intact.
@@ -1821,8 +1825,9 @@ function StudioApp() {
 
   if (!authReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#09090b] text-xs font-mono text-zinc-400">
-        Initializing TriCode Studio…
+      <div className="tc-hero-ambient flex h-screen flex-col items-center justify-center gap-3 text-xs font-mono text-tc-muted">
+        <BrandMark size={36} />
+        <span>Initializing TriCode Studio…</span>
       </div>
     );
   }
@@ -1850,20 +1855,23 @@ function StudioApp() {
   ];
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#09090b] text-zinc-100">
-      {/* Persistent Top Bar */}
-      <header className="flex h-12 shrink-0 items-center gap-1.5 xl:gap-2 border-b border-[#26262e] bg-[#0b0b0e] px-2 sm:px-2.5 overflow-visible">
+    <div className="flex h-screen flex-col overflow-hidden bg-tc-canvas text-tc-text">
+      {/* Persistent Top Command Bar */}
+      <header className="tc-chrome-bar flex h-12 shrink-0 items-center gap-1.5 px-2.5 sm:px-3 xl:gap-2 overflow-visible z-20">
         {/* Left: Brand + Workspace Switcher */}
-        <div className="flex shrink-0 items-center gap-1.5 min-w-0 max-w-[235px] xl:max-w-[260px]">
-          <span className="text-[12.5px] font-bold tracking-tight text-zinc-50 whitespace-nowrap shrink-0">
-            TriCode Studio
-          </span>
-          <div className="hidden sm:flex min-w-0 max-w-[145px] shrink-0 items-center gap-1 overflow-hidden rounded border border-[#26262e] bg-[#121217] px-1 py-0.5">
+        <div className="flex shrink-0 items-center gap-2 min-w-0 max-w-[250px] xl:max-w-[285px]">
+          <div className="flex shrink-0 items-center gap-2">
+            <BrandMark size={22} />
+            <span className="hidden sm:inline text-[13px] font-bold tracking-tight text-tc-text whitespace-nowrap shrink-0">
+              TriCode Studio
+            </span>
+          </div>
+          <div className="hidden sm:flex min-w-0 max-w-[145px] shrink-0 items-center gap-1 overflow-hidden rounded-lg border border-tc-border bg-tc-inset px-1.5 py-0.5 transition-colors hover:border-tc-border-strong">
             <span
-              className={`shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-semibold uppercase tracking-wide ${
+              className={`shrink-0 font-mono text-[8.5px] font-semibold uppercase tracking-wide ${
                 activeWorkspace.source === 'local'
-                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700/60'
+                  ? 'text-tc-accent-text'
+                  : 'text-tc-muted'
               }`}
               title={
                 activeWorkspace.source === 'local'
@@ -1871,16 +1879,17 @@ function StudioApp() {
                   : 'In-browser virtual workspace'
               }
             >
-              {activeWorkspace.source === 'local' ? 'LOCAL' : 'VIRTUAL'}
+              {activeWorkspace.source === 'local' ? 'LOCAL' : 'VIRT'}
             </span>
+            <span aria-hidden="true" className="text-tc-subtle text-[9px]">·</span>
             <select
               aria-label="Switch workspace project"
               value={activeWorkspace.id}
               onChange={(e) => setActiveWorkspaceId(e.target.value)}
-              className="min-w-0 flex-1 truncate bg-transparent font-mono text-[10px] text-zinc-200 outline-none max-w-[68px] xl:max-w-[78px]"
+              className="min-w-0 flex-1 truncate bg-transparent font-mono text-[10.5px] text-tc-text outline-none max-w-[70px] xl:max-w-[82px]"
             >
               {workspaces.map((w) => (
-                <option key={w.id} value={w.id} className="bg-[#121217]">
+                <option key={w.id} value={w.id} className="bg-tc-surface text-tc-text">
                   {w.source === 'local' ? `[Local] ${w.name}` : w.name}
                 </option>
               ))}
@@ -1888,7 +1897,7 @@ function StudioApp() {
             <button
               type="button"
               onClick={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
-              className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+              className="shrink-0 rounded p-0.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-accent-text"
               aria-label="Open local folder"
               title="Open Local Folder (Windows / Bridge)"
             >
@@ -1897,7 +1906,7 @@ function StudioApp() {
             <button
               type="button"
               onClick={handleCreateWorkspace}
-              className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-400"
+              className="shrink-0 rounded p-0.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-accent-text"
               aria-label="Create new virtual workspace"
               title="New virtual workspace"
             >
@@ -1908,7 +1917,7 @@ function StudioApp() {
 
         {/* Center: Global 8 Mode Tabs */}
         <nav
-          className="flex min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto px-0.5"
+          className="flex min-w-0 flex-1 items-center justify-start md:justify-center gap-0.5 overflow-x-auto px-1"
           aria-label="Studio modes"
         >
           {navItems.map(({ id, label, Icon }) => {
@@ -1927,37 +1936,43 @@ function StudioApp() {
                 key={id}
                 type="button"
                 onClick={() => setMode(id)}
-                className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-[#1a1a23] text-zinc-50'
-                    : 'text-zinc-400 hover:bg-[#14141b] hover:text-zinc-200'
+                    ? 'bg-tc-accent-soft text-tc-text'
+                    : 'text-tc-muted hover:bg-tc-hover hover:text-tc-text'
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-emerald-400' : ''}`} />
+                <Icon className={`h-3.5 w-3.5 shrink-0 transition-colors ${active ? 'text-tc-accent-text' : ''}`} />
                 <span className="hidden lg:inline">{label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="tc-accent-gradient absolute bottom-0 left-2 right-2 h-[2px] rounded-full"
+                  />
+                )}
                 {autoPausedErr ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-red-500/45 bg-red-500/20 px-1 py-0.5 font-mono text-[9px] text-red-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+                  <span className="inline-flex items-center gap-1 rounded border border-red-500/45 bg-red-500/15 px-1 py-0.5 font-mono text-[9px] text-red-700 dark:text-red-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 dark:bg-red-400" />
                     Paused
                   </span>
                 ) : autoStalled ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] text-amber-700 dark:text-amber-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse" />
                     Stalled
                   </span>
                 ) : autoApproval ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/20 px-1 py-0.5 font-mono text-[9px] text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
+                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] text-amber-700 dark:text-amber-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-ping" />
                     Approval
                   </span>
                 ) : autoBusy ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-1 py-0.5 font-mono text-[9px] tabular-nums text-emerald-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-1 py-0.5 font-mono text-[9px] tabular-nums text-cyan-800 dark:text-cyan-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-pulse" />
                     {Math.max(1, autoCliBadge.cycle)}/{autoCliBadge.maxCycles}
                   </span>
                 ) : autoUnseenDone ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/20 px-1 py-0.5 font-mono text-[9px] text-emerald-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/15 px-1 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                     DONE
                   </span>
                 ) : null}
@@ -1966,18 +1981,20 @@ function StudioApp() {
           })}
         </nav>
 
-        {/* Right: Command Palette + Accounts + Active Provider/Model Switcher + User */}
+        {/* Right: Theme + Command Palette + Sync + Accounts + Active Model + User */}
         <div className="flex items-center gap-1 xl:gap-1.5 shrink-0">
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
-            className="flex shrink-0 items-center gap-1 rounded border border-white/[0.08] bg-[#16181f] p-1.5 xl:px-2 xl:py-1 text-[10px] text-zinc-400 transition hover:border-emerald-500/40 hover:text-zinc-200 whitespace-nowrap"
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface p-1.5 xl:px-2 xl:py-1 text-[10.5px] text-tc-muted transition-all hover:border-tc-border-strong hover:bg-tc-elevated hover:text-tc-text whitespace-nowrap"
             title="Open Command Palette (Ctrl+K)"
             aria-label="Open command palette"
           >
-            <Search className="h-3 w-3 shrink-0" />
+            <Search className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden 2xl:inline">Search</span>
-            <kbd className="hidden xl:inline rounded bg-black/40 px-1 font-mono text-[9px] text-zinc-500">⌘K</kbd>
+            <kbd className="hidden xl:inline rounded bg-tc-inset px-1 font-mono text-[9px] text-tc-subtle border border-tc-border-subtle">⌘K</kbd>
           </button>
 
           <button
@@ -1988,16 +2005,16 @@ function StudioApp() {
                 document.getElementById('cloud-sync-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }, 120);
             }}
-            className={`hidden md:flex shrink-0 items-center gap-1 rounded border px-1.5 xl:px-2 py-1 text-[10px] whitespace-nowrap transition ${
+            className={`hidden md:flex shrink-0 items-center gap-1 rounded-md border px-1.5 xl:px-2 py-1 text-[10.5px] whitespace-nowrap transition-colors ${
               syncState === 'synced'
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                 : syncState === 'syncing'
-                ? 'border-sky-500/35 bg-sky-500/10 text-sky-200'
+                ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-700 dark:text-cyan-200'
                 : syncState === 'error' || syncState === 'revoked'
-                ? 'border-red-500/40 bg-red-500/10 text-red-200'
+                ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-200'
                 : syncState === 'offline'
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                : 'border-white/[0.08] bg-[#16181f] text-zinc-400 hover:text-zinc-200'
+                ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-200'
+                : 'border-tc-border bg-tc-surface text-tc-muted hover:bg-tc-elevated hover:text-tc-text'
             }`}
             title={
               syncState === 'synced'
@@ -2037,10 +2054,10 @@ function StudioApp() {
           <button
             type="button"
             onClick={() => setMode('settings')}
-            className="hidden md:flex shrink-0 items-center gap-1 rounded border border-white/[0.08] bg-[#16181f] px-1.5 xl:px-2 py-1 text-[10px] text-zinc-300 hover:border-cyan-500/40 hover:text-cyan-200 whitespace-nowrap"
+            className="hidden md:flex shrink-0 items-center gap-1 rounded-md border border-tc-border bg-tc-surface px-1.5 xl:px-2 py-1 text-[10.5px] text-tc-text-2 transition-colors hover:border-tc-border-strong hover:bg-tc-elevated hover:text-tc-accent-text whitespace-nowrap"
             title="Open Connected Accounts Hub"
           >
-            <UserCheck className="h-3 w-3 shrink-0 text-emerald-400" />
+            <UserCheck className="h-3 w-3 shrink-0 text-tc-accent-text" />
             <span className="hidden 2xl:inline">Accounts</span>
           </button>
 
@@ -2065,7 +2082,7 @@ function StudioApp() {
             <button
               type="button"
               onClick={() => signOutUser()}
-              className="flex items-center gap-1.5 rounded border border-[#26262e] px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800 whitespace-nowrap"
+              className="flex items-center gap-1.5 rounded border border-tc-border px-2 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated whitespace-nowrap"
               title={`Signed in as ${user.email || user.displayName}. Click to sign out.`}
             >
               <span className="hidden xl:inline max-w-[110px] truncate">{user.displayName || user.email}</span>
@@ -2075,7 +2092,7 @@ function StudioApp() {
             <button
               type="button"
               onClick={handleGoogleSignIn}
-              className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap"
+              className="tc-accent-gradient rounded-lg px-3 py-1 text-[11px] font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap"
             >
               Sign in
             </button>
@@ -2108,12 +2125,12 @@ function StudioApp() {
         };
 
         return (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/[0.08] px-3 py-1.5 text-xs text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/[0.08] px-3 py-1.5 text-xs text-amber-800 dark:text-amber-100">
             <div className="flex min-w-0 items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
               <span className="truncate">{poolExhaustedBanner.message}</span>
               {earliestReset && earliestReset > bannerNowMs && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-black/30 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-200">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/30 bg-tc-inset px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-800 dark:text-amber-200">
                   <Clock className="h-2.5 w-2.5" />
                   {formatCooldownRemaining(earliestReset, bannerNowMs)}
                 </span>
@@ -2126,7 +2143,7 @@ function StudioApp() {
                     ref={bannerSwitchRef}
                     type="button"
                     onClick={() => setBannerSwitchOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-500/25"
+                    className="inline-flex items-center gap-1 rounded border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:text-sky-100 hover:bg-sky-500/25"
                   >
                     Switch to another Gemini model
                   </button>
@@ -2137,13 +2154,13 @@ function StudioApp() {
                     placement="bottom-start"
                     zIndex={60}
                   >
-                    <div className="w-72 max-w-[calc(100vw-24px)] rounded-md border border-[#2d3040] bg-[#101218] p-2 shadow-xl space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-zinc-400">
+                    <div className="w-72 max-w-[calc(100vw-24px)] rounded-md border border-tc-border bg-tc-surface p-2 shadow-xl space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-tc-muted">
                         <span>Ready Gemini Models</span>
                         <button
                           type="button"
                           onClick={() => setBannerSwitchOpen(false)}
-                          className="text-zinc-500 hover:text-zinc-200"
+                          className="text-tc-subtle hover:text-tc-text-2"
                           aria-label="Close model picker"
                         >
                           <X className="h-3 w-3" />
@@ -2152,28 +2169,28 @@ function StudioApp() {
                       {altGeminiModels.slice(0, 6).map((m) => (
                         <div
                           key={m}
-                          className="flex items-center justify-between gap-1 rounded border border-white/[0.06] bg-[#151822] px-2 py-1"
+                          className="flex items-center justify-between gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1"
                         >
-                          <span className="truncate font-mono text-[10.5px] text-zinc-100">{m}</span>
+                          <span className="truncate font-mono text-[10.5px] text-tc-text">{m}</span>
                           <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
                               onClick={() => applyGeminiSwitch(m, 'brain')}
-                              className="rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[9.5px] text-zinc-200 hover:border-sky-400/50"
+                              className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:border-sky-400/50"
                             >
                               Brain
                             </button>
                             <button
                               type="button"
                               onClick={() => applyGeminiSwitch(m, 'executor')}
-                              className="rounded border border-white/10 bg-zinc-800 px-1.5 py-0.5 text-[9.5px] text-zinc-200 hover:border-emerald-400/50"
+                              className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:border-emerald-400/50"
                             >
                               Executor
                             </button>
                             <button
                               type="button"
                               onClick={() => applyGeminiSwitch(m, 'both')}
-                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                             >
                               Both
                             </button>
@@ -2192,7 +2209,7 @@ function StudioApp() {
                   setBannerSwitchOpen(false);
                   toast('Reset all AI Router & Gemini key cooldowns — ready to retry.', 'info');
                 }}
-                className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-500/25"
+                className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/25"
               >
                 <RefreshCw className="h-2.5 w-2.5" />
                 Reset key cooldowns
@@ -2205,7 +2222,7 @@ function StudioApp() {
                   setBannerSwitchOpen(false);
                   toast('Switched to FreeLLMAPI (auto).', 'info');
                 }}
-                className="rounded border border-white/[0.12] bg-[#16181f] px-2 py-0.5 text-[10.5px] font-medium text-zinc-200 hover:border-white/[0.25]"
+                className="rounded border border-tc-border-strong bg-tc-surface px-2 py-0.5 text-[10.5px] font-medium text-tc-text-2 hover:border-tc-border-strong"
               >
                 Switch to FreeLLMAPI
               </button>
@@ -2215,7 +2232,7 @@ function StudioApp() {
                   setPoolExhaustedBanner(null);
                   setBannerSwitchOpen(false);
                 }}
-                className="rounded p-0.5 text-amber-300/70 hover:text-amber-100"
+                className="rounded p-0.5 text-amber-700 dark:text-amber-300/70 hover:text-amber-100"
                 aria-label="Dismiss banner"
               >
                 <X className="h-3.5 w-3.5" />
@@ -2449,6 +2466,9 @@ function StudioApp() {
               <SettingsView
                 providers={providers}
                 onUpdateProvider={handleUpdateProvider}
+                theme={theme}
+                onSetTheme={setTheme}
+                onToggleTheme={toggleTheme}
                 geminiPool={geminiPool}
                 onUpdateGeminiPool={handleUpdateGeminiPool}
                 aiRouter={aiRouter}

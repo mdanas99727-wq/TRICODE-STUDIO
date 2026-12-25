@@ -76,14 +76,14 @@ interface FinalVerificationCenterProps {
 }
 
 const MATRIX_STATUS_STYLE: Record<IntegrationHonestStatus, string> = {
-  verified: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  operational: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
-  connected: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  configured: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-300',
-  implemented: 'border-zinc-600/60 bg-zinc-800/70 text-zinc-200',
-  pending_verification: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
-  unconfigured: 'border-zinc-700 bg-zinc-900 text-zinc-400',
-  unavailable: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
+  verified: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  operational: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  connected: 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+  configured: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
+  implemented: 'border-tc-border-strong/60 bg-tc-elevated/70 text-tc-text-2',
+  pending_verification: 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200',
+  unconfigured: 'border-tc-border bg-tc-surface text-tc-muted',
+  unavailable: 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300',
 };
 
 function downloadTextBlob(content: string, filename: string, mimeType: string): void {
@@ -105,42 +105,42 @@ function stepBadge(step: {
   if (step.actionState === 'passed_session') {
     return {
       label: 'session passed',
-      cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+      cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     };
   }
   if (step.actionState === 'failed_session') {
     return {
       label: 'session failed',
-      cls: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+      cls: 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300',
     };
   }
   if (step.actionState === 'skipped_manual') {
     return {
       label: 'skipped',
-      cls: 'border-zinc-600 bg-zinc-800/80 text-zinc-300',
+      cls: 'border-tc-border-strong bg-tc-elevated/80 text-tc-text-2',
     };
   }
   if (step.actionState === 'authorized_pending') {
     return {
       label: 'authorized · pending evidence',
-      cls: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200',
+      cls: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:text-cyan-200',
     };
   }
   if (step.eligibility === 'manual_authorized_only') {
     return {
       label: 'manual auth required',
-      cls: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+      cls: 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200',
     };
   }
   if (step.eligibility === 'safe_read_only') {
     return {
       label: 'safe read-only',
-      cls: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
+      cls: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
     };
   }
   return {
     label: 'interactive guided',
-    cls: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
+    cls: 'border-sky-500/35 bg-sky-500/10 text-sky-800 dark:text-sky-200',
   };
 }
 
@@ -433,29 +433,29 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
   return (
     <section
       aria-label="Final Verification Center"
-      className="rounded-lg border border-amber-500/30 bg-[#10100d]"
+      className="rounded-lg border border-amber-500/30 bg-tc-panel"
     >
       {/* Header */}
       <div className="flex flex-col gap-3 border-b border-amber-500/20 p-3 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-400" />
-            <h3 className="text-xs font-semibold text-amber-100">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+            <h3 className="text-xs font-semibold text-amber-800 dark:text-amber-100">
               Final Verification Center (Phases 9–23)
             </h3>
-            <span className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+            <span className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-200">
               {counts.pending} baseline pending
             </span>
-            <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+            <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
               {counts.reportedPassed} reported passed
             </span>
             {sessionTotalRecorded > 0 && (
-              <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
+              <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 {sessionTotalRecorded} session recorded
               </span>
             )}
           </div>
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-[11px] text-tc-muted">
             Baseline statuses stay immutable. Session outcomes are saved in an isolated browser
             draft overlay and never auto-mark deferred checks verified. Bridge target: v
             {BRIDGE_VERSION}.
@@ -467,28 +467,28 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
           <button
             type="button"
             onClick={() => handleExport('md')}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2c34] bg-[#16171f] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-amber-500/40 hover:text-amber-100"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] font-medium text-tc-text-2 transition hover:border-amber-500/40 hover:text-amber-100"
           >
             <FileText className="h-3 w-3" /> MD
           </button>
           <button
             type="button"
             onClick={() => handleExport('json')}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2c34] bg-[#16171f] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-amber-500/40 hover:text-amber-100"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] font-medium text-tc-text-2 transition hover:border-amber-500/40 hover:text-amber-100"
           >
             <FileJson className="h-3 w-3" /> JSON
           </button>
           <button
             type="button"
             onClick={() => handleExport('html')}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2c34] bg-[#16171f] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-amber-500/40 hover:text-amber-100"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] font-medium text-tc-text-2 transition hover:border-amber-500/40 hover:text-amber-100"
           >
             <FileCode2 className="h-3 w-3" /> HTML
           </button>
           <button
             type="button"
             onClick={() => handleExport('manifest')}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2c34] bg-[#16171f] px-2 py-1 text-[10.5px] font-medium text-zinc-200 transition hover:border-amber-500/40 hover:text-amber-100"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] font-medium text-tc-text-2 transition hover:border-amber-500/40 hover:text-amber-100"
           >
             <Download className="h-3 w-3" /> Manifest
           </button>
@@ -496,7 +496,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-[#26262e] bg-[#0c0d12] px-2 py-1.5">
+      <div className="flex flex-wrap gap-1 border-b border-tc-border bg-tc-panel px-2 py-1.5">
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -506,8 +506,8 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
               onClick={() => setActiveTab(tab.id)}
               className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition ${
                 active
-                  ? 'border border-amber-500/40 bg-amber-500/15 text-amber-100'
-                  : 'border border-transparent text-zinc-400 hover:bg-[#16171f] hover:text-zinc-200'
+                  ? 'border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-100'
+                  : 'border border-transparent text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
               }`}
             >
               {tab.icon}
@@ -526,39 +526,39 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
               return (
                 <div
                   key={sec.group.id}
-                  className="overflow-hidden rounded-md border border-[#2a271d] bg-[#0d0c09]"
+                  className="overflow-hidden rounded-md border border-tc-border bg-tc-panel"
                 >
                   <button
                     type="button"
                     onClick={() => toggleGroup(sec.group.id)}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-[#15130d]"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-tc-surface"
                   >
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-zinc-100">
+                      <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-tc-text">
                         <span>
                           {sec.group.order}. {sec.group.label}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-[10.5px] text-zinc-400">{sec.group.description}</p>
+                      <p className="mt-0.5 text-[10.5px] text-tc-muted">{sec.group.description}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="font-mono text-[10px] text-amber-200">
+                      <span className="font-mono text-[10px] text-amber-800 dark:text-amber-200">
                         {sec.pendingCount} pending
                       </span>
                       {sec.passedCount > 0 && (
-                        <span className="font-mono text-[10px] text-emerald-300">
+                        <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
                           {sec.passedCount} passed
                         </span>
                       )}
                       {isOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                        <ChevronDown className="h-3.5 w-3.5 text-tc-muted" />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+                        <ChevronRight className="h-3.5 w-3.5 text-tc-muted" />
                       )}
                     </div>
                   </button>
                   {isOpen && (
-                    <div className="grid gap-2 border-t border-[#2a271d] p-2.5 md:grid-cols-2">
+                    <div className="grid gap-2 border-t border-tc-border p-2.5 md:grid-cols-2">
                       {sec.items.map((item) => {
                         const isPassed =
                           item.baselineStatus === 'reported_passed' || item.baselineStatus === 'verified';
@@ -567,19 +567,19 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                             key={item.id}
                             className={`rounded border p-2.5 text-[10.5px] ${
                               isPassed
-                                ? 'border-emerald-500/30 bg-[#0c1411]'
-                                : 'border-[#27272f] bg-[#111218]'
+                                ? 'border-emerald-500/30 bg-tc-surface'
+                                : 'border-tc-border bg-tc-surface'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="font-semibold text-zinc-100">
+                              <span className="font-semibold text-tc-text">
                                 {item.phase}: {item.title}
                               </span>
                               <span
                                 className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
                                   isPassed
-                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                    : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
                                 }`}
                               >
                                 {isPassed ? (
@@ -590,38 +590,38 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                                 {item.baselineStatus.replace(/_/g, ' ')}
                               </span>
                             </div>
-                            <p className="mt-1 text-zinc-300">{item.detail}</p>
+                            <p className="mt-1 text-tc-text-2">{item.detail}</p>
                             {item.sessionStatus && (
-                              <div className="mt-1.5 rounded border border-sky-500/25 bg-sky-500/10 px-2 py-1 text-[10px] text-sky-100">
+                              <div className="mt-1.5 rounded border border-sky-500/25 bg-sky-500/10 px-2 py-1 text-[10px] text-sky-800 dark:text-sky-100">
                                 Session draft: <strong>{item.sessionStatus}</strong>
                                 {item.evidenceNote ? ` — ${item.evidenceNote}` : ''}
                               </div>
                             )}
-                            <div className="mt-2 space-y-1 border-t border-[#24242c] pt-1.5 text-[10px] text-zinc-400">
+                            <div className="mt-2 space-y-1 border-t border-tc-border pt-1.5 text-[10px] text-tc-muted">
                               <div>
-                                <span className="text-zinc-500">Eligibility:</span>{' '}
+                                <span className="text-tc-subtle">Eligibility:</span>{' '}
                                 {item.automationEligibility.replace(/_/g, ' ')}
                               </div>
                               <div>
-                                <span className="text-zinc-500">Target:</span> {item.requiredTarget}
+                                <span className="text-tc-subtle">Target:</span> {item.requiredTarget}
                               </div>
                               <div>
-                                <span className="text-zinc-500">Prerequisites:</span>{' '}
+                                <span className="text-tc-subtle">Prerequisites:</span>{' '}
                                 {item.prerequisites.join(' ')}
                               </div>
                               <div>
-                                <span className="text-zinc-500">Expected:</span>{' '}
+                                <span className="text-tc-subtle">Expected:</span>{' '}
                                 {item.expectedResult}
                               </div>
                               <div>
-                                <span className="text-zinc-500">Evidence:</span>{' '}
+                                <span className="text-tc-subtle">Evidence:</span>{' '}
                                 {item.evidenceToCapture.join('; ')}
                               </div>
                             </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[9.5px] text-zinc-500">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[9.5px] text-tc-subtle">
                               <span>{item.id}</span>
                               {item.requiresManualAuthorization && (
-                                <span className="text-amber-300">· manual auth required</span>
+                                <span className="text-amber-700 dark:text-amber-300">· manual auth required</span>
                               )}
                             </div>
                           </div>
@@ -638,15 +638,15 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
         {activeTab === 'sequencer' && (
           <div className="space-y-3">
             {/* Toolbar */}
-            <div className="flex flex-col gap-2 rounded border border-[#26262e] bg-[#0c0d12] p-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-2 rounded border border-tc-border bg-tc-panel p-2.5 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setSequencerView('runner')}
                   className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10.5px] font-medium ${
                     sequencerView === 'runner'
-                      ? 'border border-amber-500/40 bg-amber-500/15 text-amber-100'
-                      : 'border border-[#2a2b34] text-zinc-400 hover:text-zinc-200'
+                      ? 'border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-100'
+                      : 'border border-tc-border text-tc-muted hover:text-tc-text-2'
                   }`}
                 >
                   <Play className="h-3 w-3" /> Interactive Runner
@@ -656,8 +656,8 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                   onClick={() => setSequencerView('preview')}
                   className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[10.5px] font-medium ${
                     sequencerView === 'preview'
-                      ? 'border border-sky-500/40 bg-sky-500/15 text-sky-100'
-                      : 'border border-[#2a2b34] text-zinc-400 hover:text-zinc-200'
+                      ? 'border border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-100'
+                      : 'border border-tc-border text-tc-muted hover:text-tc-text-2'
                   }`}
                 >
                   <Eye className="h-3 w-3" /> Dry-Run Preview
@@ -668,14 +668,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                 <button
                   type="button"
                   onClick={handleStartSession}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-medium text-emerald-200 transition hover:bg-emerald-500/25"
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 transition hover:bg-emerald-500/25"
                 >
                   <Play className="h-3 w-3" /> {session.started ? 'Resume Session' : 'Start Session'}
                 </button>
                 <button
                   type="button"
                   onClick={handleNextEligible}
-                  className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-200 transition hover:bg-sky-500/25"
+                  className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 transition hover:bg-sky-500/25"
                 >
                   <StepForward className="h-3 w-3" /> Next Eligible Step
                 </button>
@@ -684,14 +684,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                   onClick={handleRunSafeProbes}
                   disabled={seqCounts.safeReadOnly === 0}
                   title="No deferred real-world check qualifies for automatic completion without Windows, live providers, or human inspection."
-                  className="inline-flex items-center gap-1 rounded border border-[#2f303a] bg-[#16171f] px-2.5 py-1 text-[10.5px] font-medium text-zinc-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[10.5px] font-medium text-tc-text-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Sparkles className="h-3 w-3" /> Run Safe Read-Only Checks ({seqCounts.safeReadOnly})
                 </button>
                 <button
                   type="button"
                   onClick={handleResetSession}
-                  className="inline-flex items-center gap-1 rounded border border-[#2f303a] bg-[#16171f] px-2.5 py-1 text-[10.5px] font-medium text-zinc-300 transition hover:border-rose-500/40 hover:text-rose-200"
+                  className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[10.5px] font-medium text-tc-text-2 transition hover:border-rose-500/40 hover:text-rose-200"
                 >
                   <RotateCcw className="h-3 w-3" /> Reset Session Draft
                 </button>
@@ -700,27 +700,27 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
 
             {/* KPI Cards — derived strictly from step.eligibility so counts ALWAYS match badges */}
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-              <div className="rounded border border-[#26262e] bg-[#12131a] p-2.5">
-                <div className="text-[10px] text-zinc-400">Queued Pending Steps</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-100">
+              <div className="rounded border border-tc-border bg-tc-surface p-2.5">
+                <div className="text-[10px] text-tc-muted">Queued Pending Steps</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-tc-text">
                   {seqCounts.total}
                 </div>
               </div>
-              <div className="rounded border border-[#26262e] bg-[#12131a] p-2.5">
-                <div className="text-[10px] text-zinc-400">Safe / Read-Only</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-300">
+              <div className="rounded border border-tc-border bg-tc-surface p-2.5">
+                <div className="text-[10px] text-tc-muted">Safe / Read-Only</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                   {seqCounts.safeReadOnly}
                 </div>
               </div>
-              <div className="rounded border border-[#26262e] bg-[#12131a] p-2.5">
-                <div className="text-[10px] text-zinc-400">Interactive Guided</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-sky-300">
+              <div className="rounded border border-tc-border bg-tc-surface p-2.5">
+                <div className="text-[10px] text-tc-muted">Interactive Guided</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-sky-700 dark:text-sky-300">
                   {seqCounts.interactiveGuided}
                 </div>
               </div>
-              <div className="rounded border border-[#26262e] bg-[#12131a] p-2.5">
-                <div className="text-[10px] text-zinc-400">Manual Auth Required</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300">
+              <div className="rounded border border-tc-border bg-tc-surface p-2.5">
+                <div className="text-[10px] text-tc-muted">Manual Auth Required</div>
+                <div className="mt-0.5 font-mono text-sm font-semibold text-amber-700 dark:text-amber-300">
                   {seqCounts.manualAuthorizedOnly}
                 </div>
               </div>
@@ -728,7 +728,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
 
             {sequencerView === 'preview' ? (
               <div className="space-y-2.5">
-                <div className="rounded border border-sky-500/30 bg-sky-500/10 p-2.5 text-[11px] text-sky-100">
+                <div className="rounded border border-sky-500/30 bg-sky-500/10 p-2.5 text-[11px] text-sky-800 dark:text-sky-100">
                   <strong>Non-destructive dry-run planning view.</strong> Shows all{' '}
                   {seqCounts.total} pending checks in execution order with explicit per-check
                   eligibility metadata. Click any item to inspect or open it in the Interactive
@@ -745,14 +745,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                           selectStep(step.itemId);
                           setSequencerView('runner');
                         }}
-                        className="flex w-full flex-col gap-1 rounded border border-[#26262e] bg-[#0e0f14] px-2.5 py-2 text-left text-[10.5px] transition hover:border-amber-500/40 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex w-full flex-col gap-1 rounded border border-tc-border bg-tc-panel px-2.5 py-2 text-left text-[10.5px] transition hover:border-amber-500/40 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0">
-                          <span className="font-mono text-zinc-500">#{idx + 1}</span>{' '}
-                          <span className="font-semibold text-zinc-100">
+                          <span className="font-mono text-tc-subtle">#{idx + 1}</span>{' '}
+                          <span className="font-semibold text-tc-text">
                             {step.phase}: {step.title}
                           </span>
-                          <p className="text-[10px] text-zinc-400">{step.classificationReason}</p>
+                          <p className="text-[10px] text-tc-muted">{step.classificationReason}</p>
                         </div>
                         <span
                           className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${badge.cls}`}
@@ -779,12 +779,12 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                         className={`flex w-full flex-col gap-1 rounded border px-2.5 py-2 text-left text-[10.5px] transition ${
                           isSelected
                             ? 'border-amber-500/60 bg-amber-500/10'
-                            : 'border-[#26262e] bg-[#0e0f14] hover:border-zinc-500/60'
+                            : 'border-tc-border bg-tc-panel hover:border-tc-border-strong/60'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-zinc-100">
-                            <span className="font-mono text-zinc-500">#{idx + 1}</span>{' '}
+                          <span className="font-semibold text-tc-text">
+                            <span className="font-mono text-tc-subtle">#{idx + 1}</span>{' '}
                             {step.phase}: {step.title}
                           </span>
                           <span
@@ -793,29 +793,29 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                             {badge.label}
                           </span>
                         </div>
-                        <div className="font-mono text-[9.5px] text-zinc-500">{step.itemId}</div>
+                        <div className="font-mono text-[9.5px] text-tc-subtle">{step.itemId}</div>
                       </button>
                     );
                   })}
                 </div>
 
                 {/* Selected Check Detail & Action Panel */}
-                <div className="rounded-md border border-[#2a2b34] bg-[#0d0e14] p-3 lg:col-span-7">
+                <div className="rounded-md border border-tc-border bg-tc-panel p-3 lg:col-span-7">
                   {!selectedStep || !selectedEnriched ? (
-                    <p className="text-xs text-zinc-400">
+                    <p className="text-xs text-tc-muted">
                       Select any queued check on the left to inspect its procedure and record
                       session evidence.
                     </p>
                   ) : (
                     <div className="space-y-3 text-[11px]">
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#24252e] pb-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-tc-border pb-2.5">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h4 className="text-xs font-semibold text-zinc-100">
+                            <h4 className="text-xs font-semibold text-tc-text">
                               {selectedEnriched.phase}: {selectedEnriched.objective}
                             </h4>
                           </div>
-                          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                          <p className="mt-0.5 font-mono text-[10px] text-tc-subtle">
                             {selectedEnriched.id} · Group: {selectedEnriched.groupLabel}
                           </p>
                         </div>
@@ -827,60 +827,60 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                       </div>
 
                       <div className="grid gap-2 text-[10.5px] sm:grid-cols-2">
-                        <div className="rounded border border-[#24252e] bg-[#12131b] p-2">
-                          <div className="text-[10px] text-zinc-500">Baseline Status (immutable)</div>
-                          <div className="mt-0.5 font-mono font-medium text-amber-200">
+                        <div className="rounded border border-tc-border bg-tc-surface p-2">
+                          <div className="text-[10px] text-tc-subtle">Baseline Status (immutable)</div>
+                          <div className="mt-0.5 font-mono font-medium text-amber-800 dark:text-amber-200">
                             {selectedEnriched.baselineStatus}
                           </div>
                         </div>
-                        <div className="rounded border border-[#24252e] bg-[#12131b] p-2">
-                          <div className="text-[10px] text-zinc-500">Session Overlay Status</div>
-                          <div className="mt-0.5 font-mono font-medium text-sky-200">
+                        <div className="rounded border border-tc-border bg-tc-surface p-2">
+                          <div className="text-[10px] text-tc-subtle">Session Overlay Status</div>
+                          <div className="mt-0.5 font-mono font-medium text-sky-800 dark:text-sky-200">
                             {selectedEnriched.sessionStatus ?? 'not recorded'}
                           </div>
                         </div>
                       </div>
 
-                      <div className="space-y-1.5 text-[10.5px] text-zinc-300">
+                      <div className="space-y-1.5 text-[10.5px] text-tc-text-2">
                         <div>
-                          <span className="font-semibold text-zinc-200">Target:</span>{' '}
+                          <span className="font-semibold text-tc-text-2">Target:</span>{' '}
                           {selectedEnriched.requiredTarget}
                         </div>
                         <div>
-                          <span className="font-semibold text-zinc-200">Prerequisites:</span>
-                          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-zinc-400">
+                          <span className="font-semibold text-tc-text-2">Prerequisites:</span>
+                          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-tc-muted">
                             {selectedEnriched.prerequisites.map((p) => (
                               <li key={p}>{p}</li>
                             ))}
                           </ul>
                         </div>
                         <div>
-                          <span className="font-semibold text-zinc-200">Procedure:</span>
-                          <ol className="mt-0.5 list-decimal space-y-0.5 pl-4 text-zinc-400">
+                          <span className="font-semibold text-tc-text-2">Procedure:</span>
+                          <ol className="mt-0.5 list-decimal space-y-0.5 pl-4 text-tc-muted">
                             {selectedEnriched.procedure.map((p) => (
                               <li key={p}>{p}</li>
                             ))}
                           </ol>
                         </div>
                         <div>
-                          <span className="font-semibold text-zinc-200">Expected Result:</span>{' '}
-                          <span className="text-zinc-400">{selectedEnriched.expectedResult}</span>
+                          <span className="font-semibold text-tc-text-2">Expected Result:</span>{' '}
+                          <span className="text-tc-muted">{selectedEnriched.expectedResult}</span>
                         </div>
                         <div>
-                          <span className="font-semibold text-zinc-200">Safety Precautions:</span>
-                          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-amber-200/80">
+                          <span className="font-semibold text-tc-text-2">Safety Precautions:</span>
+                          <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-amber-800 dark:text-amber-200/80">
                             {selectedEnriched.safetyPrecautions.map((s) => (
                               <li key={s}>{s}</li>
                             ))}
                           </ul>
                         </div>
                         <div>
-                          <span className="font-semibold text-zinc-200">Required Evidence:</span>{' '}
-                          <span className="text-zinc-400">
+                          <span className="font-semibold text-tc-text-2">Required Evidence:</span>{' '}
+                          <span className="text-tc-muted">
                             {selectedEnriched.evidenceToCapture.join('; ')}
                           </span>
                         </div>
-                        <div className="text-[10px] text-zinc-500">
+                        <div className="text-[10px] text-tc-subtle">
                           Classification: {selectedEnriched.classificationReason}
                         </div>
                       </div>
@@ -890,14 +890,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                         <div
                           className={`rounded border p-2.5 text-[10.5px] ${
                             isSelectedManualLocked
-                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
-                              : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-100'
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-100'
+                              : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-800 dark:text-cyan-100'
                           }`}
                         >
                           {isSelectedManualLocked ? (
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                               <div className="flex items-start gap-2">
-                                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" />
                                 <span>
                                   <strong>Locked — Manual Authorization Required.</strong> Passing
                                   or failing this check stays blocked until you explicitly confirm
@@ -907,14 +907,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                               <button
                                 type="button"
                                 onClick={() => openManualAuthDialog(selectedStep.itemId)}
-                                className="shrink-0 rounded border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-medium text-amber-100 transition hover:bg-amber-500/30"
+                                className="shrink-0 rounded border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 transition hover:bg-amber-500/30"
                               >
                                 Request Authorization
                               </button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-300" />
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" />
                               <span>
                                 Authorized at{' '}
                                 {new Date(session.authorizedIds[selectedStep.itemId]).toLocaleString()}.
@@ -926,9 +926,9 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                       )}
 
                       {/* Evidence Recording Form */}
-                      <div className="space-y-2 border-t border-[#24252e] pt-2.5">
+                      <div className="space-y-2 border-t border-tc-border pt-2.5">
                         <label className="block space-y-1">
-                          <span className="text-[10.5px] font-medium text-zinc-200">
+                          <span className="text-[10.5px] font-medium text-tc-text-2">
                             Sanitized Evidence Note (required for Passed / Failed; secrets redacted)
                           </span>
                           <textarea
@@ -939,11 +939,11 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                               setFormError(null);
                             }}
                             placeholder="Enter timestamped observation or sanitized output summary (never paste API keys or Bridge tokens)..."
-                            className="w-full rounded border border-[#2c2d36] bg-[#13141c] px-2.5 py-1.5 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/50 focus:outline-none"
+                            className="w-full rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text placeholder:text-tc-subtle focus:border-amber-500/50 focus:outline-none"
                           />
                         </label>
                         <label className="block space-y-1">
-                          <span className="text-[10.5px] font-medium text-zinc-300">
+                          <span className="text-[10.5px] font-medium text-tc-text-2">
                             Optional Artifact Checksum (SHA-256)
                           </span>
                           <input
@@ -951,14 +951,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                             value={artifactChecksum}
                             onChange={(e) => setArtifactChecksum(e.target.value)}
                             placeholder="Optional checksum for exported artifact or screenshot"
-                            className="w-full rounded border border-[#2c2d36] bg-[#13141c] px-2.5 py-1 text-[11px] font-mono text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/50 focus:outline-none"
+                            className="w-full rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] font-mono text-tc-text placeholder:text-tc-subtle focus:border-amber-500/50 focus:outline-none"
                           />
                         </label>
 
                         {formError && (
                           <div
                             role="alert"
-                            className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] text-rose-200"
+                            className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] text-rose-800 dark:text-rose-200"
                           >
                             {formError}
                           </div>
@@ -969,7 +969,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                             type="button"
                             onClick={() => handleRecordOutcome('passed')}
                             disabled={isSelectedManualLocked}
-                            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" /> Mark Passed (Session)
                           </button>
@@ -977,14 +977,14 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                             type="button"
                             onClick={() => handleRecordOutcome('failed')}
                             disabled={isSelectedManualLocked}
-                            className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                            className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-[10.5px] font-medium text-rose-800 dark:text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
                           >
                             <XCircle className="h-3.5 w-3.5" /> Mark Failed (Session)
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRecordOutcome('skipped')}
-                            className="inline-flex items-center gap-1 rounded border border-[#2f303a] bg-[#16171f] px-2.5 py-1.5 text-[10.5px] font-medium text-zinc-200 transition hover:border-zinc-500"
+                            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[10.5px] font-medium text-tc-text-2 transition hover:border-tc-border-strong"
                           >
                             <SkipForward className="h-3.5 w-3.5" /> Skip Step
                           </button>
@@ -1002,7 +1002,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-left text-[10.5px]">
               <thead>
-                <tr className="border-b border-[#27272f] text-[10px] uppercase tracking-wider text-zinc-400">
+                <tr className="border-b border-tc-border text-[10px] uppercase tracking-wider text-tc-muted">
                   <th className="px-2 py-1.5">Component</th>
                   <th className="px-2 py-1.5">Phase</th>
                   <th className="px-2 py-1.5">Config</th>
@@ -1015,15 +1015,15 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                 {integrationMatrix.map((row) => (
                   <tr
                     key={row.component}
-                    className="border-b border-[#1f2028] align-top hover:bg-[#14151d]"
+                    className="border-b border-tc-border align-top hover:bg-tc-surface"
                   >
-                    <td className="px-2 py-2 font-medium text-zinc-100">
+                    <td className="px-2 py-2 font-medium text-tc-text">
                       <div>{row.component}</div>
-                      <div className="mt-0.5 text-[10px] font-normal text-zinc-500">
+                      <div className="mt-0.5 text-[10px] font-normal text-tc-subtle">
                         {row.permissionScope}
                       </div>
                     </td>
-                    <td className="px-2 py-2 font-mono text-[10px] text-zinc-400">{row.phase}</td>
+                    <td className="px-2 py-2 font-mono text-[10px] text-tc-muted">{row.phase}</td>
                     <td className="px-2 py-2">
                       <span
                         className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${MATRIX_STATUS_STYLE[row.configurationStatus]}`}
@@ -1038,10 +1038,10 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                         {row.connectionStatus.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className="px-2 py-2 font-mono text-[10px] text-zinc-400">
+                    <td className="px-2 py-2 font-mono text-[10px] text-tc-muted">
                       {row.verificationLayer.replace(/_/g, ' ')}
                     </td>
-                    <td className="px-2 py-2 text-zinc-400">{row.knownLimitations}</td>
+                    <td className="px-2 py-2 text-tc-muted">{row.knownLimitations}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1052,11 +1052,11 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
         {activeTab === 'events' && (
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[11px] text-tc-muted">
                 Ordered, deduplicated, secret-redacted stream covering all 16 Operator lifecycle
                 event categories (bounded ring buffer, max 400).
               </p>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-zinc-300">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-tc-text-2">
                 <input
                   type="checkbox"
                   checked={milestonesOnly}
@@ -1067,7 +1067,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
               </label>
             </div>
             {visibleEvents.length === 0 ? (
-              <div className="rounded border border-dashed border-[#2c2c34] bg-[#0e0f14] p-4 text-center text-[11px] text-zinc-400">
+              <div className="rounded border border-dashed border-tc-border bg-tc-panel p-4 text-center text-[11px] text-tc-muted">
                 No Operator events emitted yet in this session. Events stream live when tasks,
                 pipelines, or desktop actions run.
               </div>
@@ -1076,17 +1076,17 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                 {visibleEvents.map((ev) => (
                   <div
                     key={ev.eventId}
-                    className="rounded border border-[#24252d] bg-[#0e0f14] px-2.5 py-2 text-[10.5px]"
+                    className="rounded border border-tc-border bg-tc-panel px-2.5 py-2 text-[10.5px]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-zinc-200">
+                      <span className="font-mono text-[10px] text-tc-text-2">
                         #{ev.seq} · {ev.eventType.replace(/_/g, ' ')} · {ev.component}
                       </span>
-                      <span className="font-mono text-[9.5px] text-zinc-400">
+                      <span className="font-mono text-[9.5px] text-tc-muted">
                         {ev.status} · {new Date(ev.timestamp).toLocaleTimeString()}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-zinc-400">{ev.details}</p>
+                    <p className="mt-0.5 text-tc-muted">{ev.details}</p>
                   </div>
                 ))}
               </div>
@@ -1096,42 +1096,42 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
 
         {activeTab === 'safeguards' && (
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3">
-              <h4 className="mb-2 text-[11.5px] font-semibold text-zinc-100">
+            <div className="rounded border border-tc-border bg-tc-panel p-3">
+              <h4 className="mb-2 text-[11.5px] font-semibold text-tc-text">
                 Active Security &amp; Free-Only Guarantees
               </h4>
-              <ul className="space-y-1.5 text-[11px] text-zinc-300">
+              <ul className="space-y-1.5 text-[11px] text-tc-text-2">
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>Free-Only default routing enforced ({policySummary.freeOnlyDefaultEnforced ? 'yes' : 'no'})</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>Zero silent paid fallback ({policySummary.noSilentPaidFallback ? 'yes' : 'no'})</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>
                     Card-required providers disabled:{' '}
                     {policySummary.cardRequiredProvidersDisabledByDefault.join(', ')}
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>Firestore rules &amp; VAULT_MASTER_KEY preserved untouched</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   <span>Bridge tokens strictly device-local; LTON assets protected</span>
                 </li>
               </ul>
             </div>
 
-            <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3">
-              <h4 className="mb-2 text-[11.5px] font-semibold text-zinc-100">
+            <div className="rounded border border-tc-border bg-tc-panel p-3">
+              <h4 className="mb-2 text-[11.5px] font-semibold text-tc-text">
                 Pre-Verification Backup Guidance
               </h4>
-              <ul className="list-disc space-y-1.5 pl-4 text-[11px] text-zinc-300">
+              <ul className="list-disc space-y-1.5 pl-4 text-[11px] text-tc-text-2">
                 {policySummary.backupGuidance.map((tip) => (
                   <li key={tip}>{tip}</li>
                 ))}
@@ -1149,13 +1149,13 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
           aria-labelledby="manual-auth-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
         >
-          <div className="w-full max-w-md rounded-lg border border-amber-500/40 bg-[#12110e] p-4 shadow-2xl">
+          <div className="w-full max-w-md rounded-lg border border-amber-500/40 bg-tc-panel p-4 shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-amber-400" />
+                <ShieldAlert className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                 <h4
                   id="manual-auth-dialog-title"
-                  className="text-sm font-semibold text-amber-100"
+                  className="text-sm font-semibold text-amber-800 dark:text-amber-100"
                 >
                   Confirm Manual Authorization
                 </h4>
@@ -1167,22 +1167,22 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                   setAuthDialogStepId(null);
                   setAuthConfirmed(false);
                 }}
-                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-3 space-y-2 text-[11.5px] text-zinc-300">
-              <p className="font-medium text-zinc-100">
+            <div className="mt-3 space-y-2 text-[11.5px] text-tc-text-2">
+              <p className="font-medium text-tc-text">
                 {authDialogStep.phase}: {authDialogStep.title}
               </p>
-              <p className="text-zinc-400">{authDialogStep.classificationReason}</p>
-              <p className="rounded border border-amber-500/25 bg-amber-500/10 p-2 text-[11px] text-amber-100">
+              <p className="text-tc-muted">{authDialogStep.classificationReason}</p>
+              <p className="rounded border border-amber-500/25 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-100">
                 Authorizing only unlocks this step for manual execution and evidence recording. It
                 does <strong>not</strong> run anything automatically and does <strong>not</strong>{' '}
                 mark the check passed.
               </p>
-              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[11px] text-zinc-200">
+              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[11px] text-tc-text-2">
                 <input
                   type="checkbox"
                   checked={authConfirmed}
@@ -1202,7 +1202,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                   setAuthDialogStepId(null);
                   setAuthConfirmed(false);
                 }}
-                className="rounded border border-[#2f303a] bg-[#1a1b23] px-3 py-1.5 text-[11px] text-zinc-200 hover:border-zinc-500"
+                className="rounded border border-tc-border bg-tc-elevated px-3 py-1.5 text-[11px] text-tc-text-2 hover:border-tc-border-strong"
               >
                 Cancel
               </button>
@@ -1210,7 +1210,7 @@ export const FinalVerificationCenter: React.FC<FinalVerificationCenterProps> = (
                 type="button"
                 disabled={!authConfirmed}
                 onClick={confirmManualAuthorization}
-                className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-medium text-amber-100 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Authorize Step
               </button>

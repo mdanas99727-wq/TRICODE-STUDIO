@@ -136,14 +136,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-[12vh] px-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-[12vh] backdrop-blur-[3px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-white/[0.12] bg-[#0f1014] shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
-        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-3.5 py-2.5">
-          <Search className="h-4 w-4 text-zinc-400 shrink-0" />
+      <div className="tc-animate-in w-full max-w-xl overflow-hidden rounded-2xl border border-tc-border-strong bg-tc-surface tc-shadow-lg">
+        <div className="flex items-center gap-3 border-b border-tc-border px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-tc-accent-text" />
           <input
             ref={inputRef}
             value={query}
@@ -158,32 +158,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setSelectedIdx((i) => Math.min(items.length - 1, i + 1));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSelectedIdx((i) => Math.max(0, i - 1));
               } else if (e.key === 'Enter' && items[selectedIdx]) {
                 e.preventDefault();
                 items[selectedIdx].action();
                 onClose();
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSelectedIdx((i) => Math.max(0, i - 1));
               }
             }}
-            placeholder="Jump to workspace, local folder, model, tab, skill, or /command…"
+            placeholder="Jump to workspace, folder, model, view, or /command…"
             aria-label="Command palette search"
-            className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 outline-none"
+            className="flex-1 bg-transparent text-sm text-tc-text placeholder:text-tc-muted outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+            className="rounded-md p-1 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-text"
             aria-label="Close command palette"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-1.5 space-y-0.5">
+        <div className="max-h-[55vh] space-y-0.5 overflow-y-auto p-2">
           {items.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-zinc-500">No matches for &ldquo;{query}&rdquo;</div>
+            <div className="px-3 py-8 text-center text-xs text-tc-muted">No matches for &ldquo;{query}&rdquo;</div>
           ) : (
             items.map((item, idx) => {
               const Icon = item.Icon;
@@ -197,19 +197,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     item.action();
                     onClose();
                   }}
-                  className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-xs transition-colors ${
-                    active ? 'bg-emerald-500/14 text-emerald-100' : 'text-zinc-300 hover:bg-white/[0.04]'
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+                    active
+                      ? 'bg-tc-accent-soft text-tc-text'
+                      : 'text-tc-text-2 hover:bg-tc-hover'
                   }`}
                 >
-                  <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-emerald-400' : 'text-zinc-500'}`} />
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-tc-accent-text' : 'text-tc-muted'}`} />
                   <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{item.label}</span>
-                  <span className="shrink-0 text-[10px] text-zinc-500">{item.group}</span>
+                  <span className={`shrink-0 text-[10.5px] ${active ? 'text-tc-accent-text' : 'text-tc-subtle'}`}>
+                    {item.group}
+                  </span>
                 </button>
               );
             })
           )}
         </div>
-        <div className="flex items-center justify-between border-t border-white/[0.07] bg-[#09090b] px-3 py-1.5 font-mono text-[10px] text-zinc-500">
+        <div className="flex items-center justify-between border-t border-tc-border bg-tc-inset px-4 py-2 font-mono text-[10px] text-tc-muted">
           <span>↑↓ navigate · Enter select · Esc close</span>
           <span>Ctrl+K / Cmd+K</span>
         </div>

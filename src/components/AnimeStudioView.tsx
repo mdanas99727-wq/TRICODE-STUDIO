@@ -254,13 +254,13 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
   // Empty state when no project has been created yet
   if (!activeProject) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-[#09090b] p-6 text-zinc-100">
-        <div className="w-full max-w-xl rounded border border-[#26262e] bg-[#0c0d11] p-6 space-y-4">
+      <div className="flex h-full w-full flex-col items-center justify-center bg-tc-canvas p-6 text-tc-text">
+        <div className="w-full max-w-xl rounded border border-tc-border bg-tc-panel p-6 space-y-4">
           <div className="flex items-center gap-2.5">
-            <Film className="h-5 w-5 text-emerald-400" />
+            <Film className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
             <h1 className="text-base font-semibold">Anime Production Studio</h1>
           </div>
-          <p className="text-xs leading-relaxed text-zinc-400">
+          <p className="text-xs leading-relaxed text-tc-muted">
             Manage isolated anime projects from Story Bible and Character Asset Library through Episodes, Storyboards, Continuity checks, Blender asset prep, Japanese dialogue + English subtitles, and Phase 11 local production pipelines. Zero fake renders, models, or generated audio.
           </p>
 
@@ -271,7 +271,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
               onChange={(e) => setNewProjName(e.target.value)}
               placeholder="Project name"
               aria-label="New anime project name"
-              className="sm:col-span-2 rounded border border-[#2f2f3d] bg-[#09090b] px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500/70"
+              className="sm:col-span-2 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500/70"
             />
             <input
               type="text"
@@ -279,7 +279,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
               onChange={(e) => setNewProjCode(e.target.value)}
               placeholder="Code (e.g. PROJ)"
               aria-label="New anime project code"
-              className="rounded border border-[#2f2f3d] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs uppercase outline-none focus:border-emerald-500/70"
+              className="rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs uppercase outline-none focus:border-emerald-500/70"
             />
             <button
               type="submit"
@@ -290,20 +290,20 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
             </button>
           </form>
 
-          <div className="border-t border-[#26262e] pt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-zinc-400">Or initialize an empty structural workspace for LIGHT OF NIGHT:</span>
+          <div className="border-t border-tc-border pt-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-tc-muted">Or initialize an empty structural workspace for LIGHT OF NIGHT:</span>
             <button
               type="button"
               onClick={handleInitLtonStarter}
-              className="rounded border border-violet-500/45 bg-violet-500/15 px-3 py-1.5 text-[11px] font-medium text-violet-200 hover:bg-violet-500/25"
+              className="rounded border border-violet-500/45 bg-violet-500/15 px-3 py-1.5 text-[11px] font-medium text-violet-800 dark:text-violet-200 hover:bg-violet-500/25"
             >
               Init LTON Structure (Empty)
             </button>
           </div>
 
-          <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2.5 text-[10.5px] text-amber-200 space-y-0.5">
+          <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2.5 text-[10.5px] text-amber-800 dark:text-amber-200 space-y-0.5">
             <div className="font-medium">Outstanding Verification Items Preserved</div>
-            <p className="text-amber-200/80">
+            <p className="text-amber-800 dark:text-amber-200/80">
               • Phase 11: Real Windows Blender → FFmpeg → FFprobe → Git execution test pending.
               <br />• Phase 9: Live authenticated vault round-trip &amp; real second-device unlock pending.
             </p>
@@ -314,24 +314,24 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
   }
 
   return (
-    <div className="flex h-full w-full min-h-0 min-w-0 flex-col bg-[#09090b] text-zinc-100 overflow-hidden">
+    <div className="flex h-full w-full min-h-0 min-w-0 flex-col bg-tc-canvas text-tc-text overflow-hidden">
       {/* Studio Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] bg-[#101116] px-4 py-2 shrink-0">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Film className="h-4 w-4 shrink-0 text-emerald-400" />
+          <Film className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
           <select
             aria-label="Switch active anime project"
             value={activeProject.id}
             onChange={(e) => setActiveAnimeProjectInRuntime(e.target.value, true)}
-            className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 text-xs font-semibold text-zinc-100 outline-none"
+            className="rounded border border-tc-border bg-tc-canvas px-2 py-1 text-xs font-semibold text-tc-text outline-none"
           >
             {projects.map((p) => (
-              <option key={p.id} value={p.id} className="bg-[#121217]">
+              <option key={p.id} value={p.id} className="bg-tc-surface">
                 {p.name} ({p.code})
               </option>
             ))}
           </select>
-          <span className="hidden md:inline font-mono text-[10px] text-zinc-500">
+          <span className="hidden md:inline font-mono text-[10px] text-tc-subtle">
             {activeProject.primaryLanguage.toUpperCase()} audio · {activeProject.subtitleLanguage.toUpperCase()} subs
           </span>
         </div>
@@ -340,7 +340,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
           <button
             type="button"
             onClick={handleSyncCanonMemory}
-            className="flex items-center gap-1 rounded border border-[#2f2f3d] bg-[#14151c] px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+            className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated"
           >
             <RefreshCw className="h-3 w-3" />
             <span>Sync Canon → Memory</span>
@@ -348,7 +348,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
           <button
             type="button"
             onClick={() => setShowNewProj((v) => !v)}
-            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
           >
             <Plus className="h-3 w-3" />
             <span>New Project</span>
@@ -357,7 +357,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
             type="button"
             onClick={() => handleDeleteProject(activeProject.id)}
             title="Delete current anime project metadata"
-            className="rounded border border-[#2f2f3d] p-1.5 text-zinc-400 hover:border-red-500/50 hover:text-red-300"
+            className="rounded border border-tc-border p-1.5 text-tc-muted hover:border-red-500/50 hover:text-red-300"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -365,25 +365,25 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
       </header>
 
       {showNewProj && (
-        <form onSubmit={handleCreateProject} className="flex flex-wrap items-center gap-2 border-b border-[#26262e] bg-[#0c0d11] px-4 py-2">
+        <form onSubmit={handleCreateProject} className="flex flex-wrap items-center gap-2 border-b border-tc-border bg-tc-panel px-4 py-2">
           <input
             type="text"
             value={newProjName}
             onChange={(e) => setNewProjName(e.target.value)}
             placeholder="Project Name"
-            className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 text-xs outline-none"
+            className="rounded border border-tc-border bg-tc-canvas px-2 py-1 text-xs outline-none"
           />
           <input
             type="text"
             value={newProjCode}
             onChange={(e) => setNewProjCode(e.target.value)}
             placeholder="Code"
-            className="w-24 rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono text-xs uppercase outline-none"
+            className="w-24 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-xs uppercase outline-none"
           />
           <button type="submit" className="rounded bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-zinc-950">
             Create
           </button>
-          <button type="button" onClick={handleInitLtonStarter} className="rounded border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 text-xs text-violet-200">
+          <button type="button" onClick={handleInitLtonStarter} className="rounded border border-violet-500/40 bg-violet-500/15 px-2.5 py-1 text-xs text-violet-800 dark:text-violet-200">
             Init LTON
           </button>
         </form>
@@ -393,7 +393,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
       <div
         role="tablist"
         aria-label="Anime Studio sections"
-        className="flex items-center gap-1 border-b border-[#26262e] bg-[#0e0f14] px-4 pt-1.5 overflow-x-auto shrink-0"
+        className="flex items-center gap-1 border-b border-tc-border bg-tc-panel px-4 pt-1.5 overflow-x-auto shrink-0"
       >
         {(
           [
@@ -413,12 +413,12 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
             aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
-              tab === id ? 'border-emerald-400 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'
+              tab === id ? 'border-emerald-400 text-tc-text' : 'border-transparent text-tc-muted hover:text-tc-text-2'
             }`}
           >
             <Icon className="h-3.5 w-3.5" />
             <span>{label}</span>
-            {typeof count === 'number' && <span className="font-mono text-[10px] text-zinc-500 tabular-nums">{count}</span>}
+            {typeof count === 'number' && <span className="font-mono text-[10px] text-tc-subtle tabular-nums">{count}</span>}
           </button>
         ))}
       </div>
@@ -435,32 +435,32 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                 { label: 'Episodes / Scenes', value: allEpisodes.length, sub: `${allEpisodes.reduce((a, e) => a + e.scenes.length, 0)} scenes` },
                 { label: 'Open Continuity Flags', value: activeProject.continuityIssues.filter((i) => !i.resolved).length, sub: `${activeProject.approvals.filter((a) => a.status === 'pending').length} approvals pending` },
               ].map((stat) => (
-                <div key={stat.label} className="rounded border border-[#26262e] bg-[#0c0d11] p-3">
-                  <div className="font-mono text-[10px] uppercase text-zinc-500">{stat.label}</div>
-                  <div className="mt-1 text-xl font-semibold text-zinc-100 tabular-nums">{stat.value}</div>
-                  <div className="mt-0.5 text-[10.5px] text-zinc-400">{stat.sub}</div>
+                <div key={stat.label} className="rounded border border-tc-border bg-tc-panel p-3">
+                  <div className="font-mono text-[10px] uppercase text-tc-subtle">{stat.label}</div>
+                  <div className="mt-1 text-xl font-semibold text-tc-text tabular-nums">{stat.value}</div>
+                  <div className="mt-0.5 text-[10.5px] text-tc-muted">{stat.sub}</div>
                 </div>
               ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2">
-                <div className="text-xs font-semibold text-zinc-100">Project Readiness (Honest Local State)</div>
+              <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2">
+                <div className="text-xs font-semibold text-tc-text">Project Readiness (Honest Local State)</div>
                 <div className="space-y-1.5 text-[11px] font-mono">
-                  <div className="flex justify-between"><span className="text-zinc-400">Verified 3D Character Rigs</span><span className="text-zinc-200">{activeProject.characters.filter((c) => c.hasVerifiedRig).length} / {activeProject.characters.length}</span></div>
-                  <div className="flex justify-between"><span className="text-zinc-400">Verified Blender Assets</span><span className="text-zinc-200">{activeProject.blenderAssets.filter((a) => a.verifiedExists).length} / {activeProject.blenderAssets.length}</span></div>
-                  <div className="flex justify-between"><span className="text-zinc-400">Japanese Dialogue Lines w/ Verified Audio</span><span className="text-zinc-200">{audioReadiness?.withVerifiedAudio ?? 0} / {audioReadiness?.totalLines ?? 0}</span></div>
-                  <div className="flex justify-between"><span className="text-zinc-400">English Subtitle Cues</span><span className="text-zinc-200">{activeProject.subtitleCues.length} ({subtitleCheck?.valid ? 'valid sync' : 'issues'})</span></div>
-                  <div className="flex justify-between"><span className="text-zinc-400">Shared Runtime Pipelines Run</span><span className="text-zinc-200">{unifiedSnap.pipelineRuns.length}</span></div>
+                  <div className="flex justify-between"><span className="text-tc-muted">Verified 3D Character Rigs</span><span className="text-tc-text-2">{activeProject.characters.filter((c) => c.hasVerifiedRig).length} / {activeProject.characters.length}</span></div>
+                  <div className="flex justify-between"><span className="text-tc-muted">Verified Blender Assets</span><span className="text-tc-text-2">{activeProject.blenderAssets.filter((a) => a.verifiedExists).length} / {activeProject.blenderAssets.length}</span></div>
+                  <div className="flex justify-between"><span className="text-tc-muted">Japanese Dialogue Lines w/ Verified Audio</span><span className="text-tc-text-2">{audioReadiness?.withVerifiedAudio ?? 0} / {audioReadiness?.totalLines ?? 0}</span></div>
+                  <div className="flex justify-between"><span className="text-tc-muted">English Subtitle Cues</span><span className="text-tc-text-2">{activeProject.subtitleCues.length} ({subtitleCheck?.valid ? 'valid sync' : 'issues'})</span></div>
+                  <div className="flex justify-between"><span className="text-tc-muted">Shared Runtime Pipelines Run</span><span className="text-tc-text-2">{unifiedSnap.pipelineRuns.length}</span></div>
                 </div>
               </section>
 
-              <section className="rounded border border-amber-500/35 bg-[#120f08] p-3 space-y-2 text-[11px]">
-                <div className="flex items-center gap-1.5 font-semibold text-amber-200">
-                  <ShieldAlert className="h-4 w-4 text-amber-400" />
+              <section className="rounded border border-amber-500/35 bg-tc-panel p-3 space-y-2 text-[11px]">
+                <div className="flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-200">
+                  <ShieldAlert className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                   <span>Preserved Pending Verifications</span>
                 </div>
-                <ul className="space-y-1 text-amber-100/85">
+                <ul className="space-y-1 text-amber-800 dark:text-amber-100/85">
                   <li>• <strong>Phase 11 (Windows):</strong> Actual Windows Blender → FFmpeg → FFprobe → Git pipeline run pending.</li>
                   <li>• <strong>Phase 9 (Vault):</strong> Authenticated live fake-credential encrypt/decrypt round-trip pending.</li>
                   <li>• <strong>Phase 9 (Vault):</strong> Real second-device vault unlock verification pending.</li>
@@ -473,17 +473,17 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {/* TAB 2: CHARACTER ASSET LIBRARY */}
         {tab === 'characters' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-3">
-              <div className="text-xs font-semibold text-zinc-100">Add Character</div>
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-3">
+              <div className="text-xs font-semibold text-tc-text">Add Character</div>
               <div className="space-y-2 text-[11px]">
-                <input type="text" value={charName} onChange={(e) => setCharName(e.target.value)} placeholder="Character name" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 outline-none" />
+                <input type="text" value={charName} onChange={(e) => setCharName(e.target.value)} placeholder="Character name" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1.5 outline-none" />
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" value={charAge} onChange={(e) => setCharAge(e.target.value)} placeholder="Story age" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 outline-none" />
-                  <input type="text" value={charRole} onChange={(e) => setCharRole(e.target.value)} placeholder="Role" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 outline-none" />
+                  <input type="text" value={charAge} onChange={(e) => setCharAge(e.target.value)} placeholder="Story age" className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 outline-none" />
+                  <input type="text" value={charRole} onChange={(e) => setCharRole(e.target.value)} placeholder="Role" className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 outline-none" />
                 </div>
-                <input type="text" value={charHair} onChange={(e) => setCharHair(e.target.value)} placeholder="Hair description" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 outline-none" />
-                <input type="text" value={charEyes} onChange={(e) => setCharEyes(e.target.value)} placeholder="Eye description" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 outline-none" />
-                <input type="text" value={charPaletteInput} onChange={(e) => setCharPaletteInput(e.target.value)} placeholder="Hex palette (#1E293B, #38BDF8)" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1.5 font-mono text-[10.5px] outline-none" />
+                <input type="text" value={charHair} onChange={(e) => setCharHair(e.target.value)} placeholder="Hair description" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1.5 outline-none" />
+                <input type="text" value={charEyes} onChange={(e) => setCharEyes(e.target.value)} placeholder="Eye description" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1.5 outline-none" />
+                <input type="text" value={charPaletteInput} onChange={(e) => setCharPaletteInput(e.target.value)} placeholder="Hex palette (#1E293B, #38BDF8)" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[10.5px] outline-none" />
                 <button
                   type="button"
                   onClick={() => {
@@ -514,9 +514,9 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                   Create Character Draft
                 </button>
               </div>
-              <div className="border-t border-[#26262e] pt-2 space-y-1.5">
+              <div className="border-t border-tc-border pt-2 space-y-1.5">
                 {activeProject.characters.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">No characters created yet.</p>
+                  <p className="text-[11px] text-tc-subtle">No characters created yet.</p>
                 ) : (
                   activeProject.characters.map((ch) => (
                     <button
@@ -524,12 +524,12 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                       type="button"
                       onClick={() => setSelectedCharId(ch.id)}
                       className={`flex w-full items-center justify-between rounded border px-2.5 py-2 text-left text-[11px] ${
-                        selectedChar?.id === ch.id ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-[#26262e] bg-[#09090b]'
+                        selectedChar?.id === ch.id ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-tc-border bg-tc-canvas'
                       }`}
                     >
-                      <span className="truncate font-medium text-zinc-100">{ch.name}</span>
-                      <span className="flex items-center gap-1 font-mono text-[9.5px] text-zinc-400">
-                        {ch.locked && <Lock className="h-3 w-3 text-violet-300" />}
+                      <span className="truncate font-medium text-tc-text">{ch.name}</span>
+                      <span className="flex items-center gap-1 font-mono text-[9.5px] text-tc-muted">
+                        {ch.locked && <Lock className="h-3 w-3 text-violet-700 dark:text-violet-300" />}
                         v{ch.version}
                       </span>
                     </button>
@@ -538,20 +538,20 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
               </div>
             </section>
 
-            <section className="lg:col-span-2 rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-3">
+            <section className="lg:col-span-2 rounded border border-tc-border bg-tc-panel p-3 space-y-3">
               {selectedChar ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border pb-2">
                     <div>
-                      <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
+                      <h3 className="text-sm font-semibold text-tc-text flex items-center gap-1.5">
                         <span>{selectedChar.name}</span>
                         {selectedChar.locked && (
-                          <span className="inline-flex items-center gap-1 rounded border border-violet-500/45 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-violet-200">
+                          <span className="inline-flex items-center gap-1 rounded border border-violet-500/45 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-violet-800 dark:text-violet-200">
                             <Lock className="h-2.5 w-2.5" /> Locked Canon
                           </span>
                         )}
                       </h3>
-                      <div className="text-[11px] text-zinc-400">
+                      <div className="text-[11px] text-tc-muted">
                         Age: {selectedChar.storyAge} · Role: {selectedChar.role} · {selectedChar.hasVerifiedRig ? 'Verified 3D Rig' : '2D Reference Only (No 3D Rig Yet)'}
                       </div>
                     </div>
@@ -586,7 +586,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                             updateProject(next);
                             onToast('Created replacement approval request.', 'info');
                           }}
-                          className="rounded border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] text-amber-200 hover:bg-amber-500/25"
+                          className="rounded border border-amber-500/45 bg-amber-500/15 px-2.5 py-1 text-[11px] text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                         >
                           Request Design Replacement
                         </button>
@@ -597,17 +597,17 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                   {/* Color Palette Swatches */}
                   <div className="flex flex-wrap items-center gap-2">
                     {selectedChar.colorPalette.map((hex) => (
-                      <span key={hex} className="inline-flex items-center gap-1.5 rounded border border-[#26262e] bg-[#09090b] px-2 py-1 font-mono text-[10px]">
-                        <span className="h-3 w-3 rounded-sm border border-white/20" style={{ backgroundColor: hex }} />
+                      <span key={hex} className="inline-flex items-center gap-1.5 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10px]">
+                        <span className="h-3 w-3 rounded-sm border border-tc-border-strong" style={{ backgroundColor: hex }} />
                         {hex}
                       </span>
                     ))}
                   </div>
 
                   {/* Add Reference Sheet */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 rounded border border-white/[0.06] bg-[#09090b] p-2.5">
-                    <input type="text" value={refLabel} onChange={(e) => setRefLabel(e.target.value)} placeholder="Ref label" className="rounded border border-[#2f2f3d] bg-[#0c0d11] px-2 py-1 text-[11px] outline-none" />
-                    <select value={refKind} onChange={(e) => setRefKind(e.target.value as ReferenceSheetKind)} className="rounded border border-[#2f2f3d] bg-[#0c0d11] px-2 py-1 text-[11px] outline-none">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 rounded border border-tc-border bg-tc-canvas p-2.5">
+                    <input type="text" value={refLabel} onChange={(e) => setRefLabel(e.target.value)} placeholder="Ref label" className="rounded border border-tc-border bg-tc-panel px-2 py-1 text-[11px] outline-none" />
+                    <select value={refKind} onChange={(e) => setRefKind(e.target.value as ReferenceSheetKind)} className="rounded border border-tc-border bg-tc-panel px-2 py-1 text-[11px] outline-none">
                       <option value="front">Front</option>
                       <option value="side">Side</option>
                       <option value="back">Back</option>
@@ -615,7 +615,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                       <option value="outfit_sheet">Outfit Sheet</option>
                       <option value="pose">Pose</option>
                     </select>
-                    <input type="text" value={refPath} onChange={(e) => setRefPath(e.target.value)} placeholder="Local image path" className="rounded border border-[#2f2f3d] bg-[#0c0d11] px-2 py-1 font-mono text-[10.5px] outline-none" />
+                    <input type="text" value={refPath} onChange={(e) => setRefPath(e.target.value)} placeholder="Local image path" className="rounded border border-tc-border bg-tc-panel px-2 py-1 font-mono text-[10.5px] outline-none" />
                     <button
                       type="button"
                       onClick={() => {
@@ -651,7 +651,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                         setRefPath('');
                         onToast('Reference image registered (kept local).', 'success');
                       }}
-                      className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                      className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                     >
                       Add Ref
                     </button>
@@ -659,7 +659,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
 
                   {/* Link Blender .blend Model Path */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <input type="text" value={blendPathInput} onChange={(e) => setBlendPathInput(e.target.value)} placeholder="Local character .blend model path" className="flex-1 min-w-[200px] rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono text-[10.5px] outline-none" />
+                    <input type="text" value={blendPathInput} onChange={(e) => setBlendPathInput(e.target.value)} placeholder="Local character .blend model path" className="flex-1 min-w-[200px] rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10.5px] outline-none" />
                     <button
                       type="button"
                       onClick={() => {
@@ -677,38 +677,38 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                         setBlendPathInput('');
                         onToast('Linked Blender path (verify rig in Blender before animating).', 'info');
                       }}
-                      className="rounded border border-[#2f2f3d] bg-[#14151c] px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                      className="rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated"
                     >
                       Attach .blend
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-                    <div className="rounded border border-white/[0.06] bg-[#09090b] p-2.5 space-y-1">
-                      <div className="font-mono text-[10px] uppercase text-zinc-500">Registered References ({selectedChar.references.length})</div>
+                    <div className="rounded border border-tc-border bg-tc-canvas p-2.5 space-y-1">
+                      <div className="font-mono text-[10px] uppercase text-tc-subtle">Registered References ({selectedChar.references.length})</div>
                       {selectedChar.references.length === 0 ? (
-                        <div className="text-zinc-500">No references attached yet.</div>
+                        <div className="text-tc-subtle">No references attached yet.</div>
                       ) : (
                         selectedChar.references.map((r) => (
                           <div key={r.id} className="flex justify-between gap-2 font-mono text-[10px]">
-                            <span className="truncate text-zinc-200">{r.label} ({r.kind})</span>
-                            <span className={r.locked ? 'text-violet-300' : 'text-zinc-400'}>{r.locked ? 'LOCKED' : 'draft'}</span>
+                            <span className="truncate text-tc-text-2">{r.label} ({r.kind})</span>
+                            <span className={r.locked ? 'text-violet-700 dark:text-violet-300' : 'text-tc-muted'}>{r.locked ? 'LOCKED' : 'draft'}</span>
                           </div>
                         ))
                       )}
                     </div>
-                    <div className="rounded border border-white/[0.06] bg-[#09090b] p-2.5 space-y-1">
-                      <div className="font-mono text-[10px] uppercase text-zinc-500">Version History</div>
+                    <div className="rounded border border-tc-border bg-tc-canvas p-2.5 space-y-1">
+                      <div className="font-mono text-[10px] uppercase text-tc-subtle">Version History</div>
                       {selectedChar.versionHistory.slice(0, 5).map((vh, i) => (
-                        <div key={i} className="text-[10.5px] text-zinc-300">
-                          <span className="font-mono text-zinc-500">v{vh.version}</span> · {vh.summary}
+                        <div key={i} className="text-[10.5px] text-tc-text-2">
+                          <span className="font-mono text-tc-subtle">v{vh.version}</span> · {vh.summary}
                         </div>
                       ))}
                     </div>
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-zinc-500">Create or select a character to manage references, palette, models, and approval lock.</p>
+                <p className="text-xs text-tc-subtle">Create or select a character to manage references, palette, models, and approval lock.</p>
               )}
             </section>
           </div>
@@ -717,43 +717,43 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {/* TAB 3: VISUAL CANON */}
         {tab === 'canon' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5 text-[11px]">
-              <div className="text-xs font-semibold text-zinc-100">Visual Canon & Render Conventions</div>
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5 text-[11px]">
+              <div className="text-xs font-semibold text-tc-text">Visual Canon & Render Conventions</div>
               <textarea
                 rows={3}
                 value={activeProject.visualCanon.artDirection}
                 onChange={(e) => updateProject({ ...activeProject, visualCanon: { ...activeProject.visualCanon, artDirection: e.target.value, updatedAt: Date.now() } })}
                 placeholder="Approved art direction..."
-                className="w-full rounded border border-[#2f2f3d] bg-[#09090b] p-2 outline-none"
+                className="w-full rounded border border-tc-border bg-tc-canvas p-2 outline-none"
               />
               <textarea
                 rows={2}
                 value={activeProject.visualCanon.lightingConventions}
                 onChange={(e) => updateProject({ ...activeProject, visualCanon: { ...activeProject.visualCanon, lightingConventions: e.target.value, updatedAt: Date.now() } })}
                 placeholder="Lighting conventions..."
-                className="w-full rounded border border-[#2f2f3d] bg-[#09090b] p-2 outline-none"
+                className="w-full rounded border border-tc-border bg-tc-canvas p-2 outline-none"
               />
               <textarea
                 rows={2}
                 value={activeProject.visualCanon.cameraConventions}
                 onChange={(e) => updateProject({ ...activeProject, visualCanon: { ...activeProject.visualCanon, cameraConventions: e.target.value, updatedAt: Date.now() } })}
                 placeholder="Camera conventions..."
-                className="w-full rounded border border-[#2f2f3d] bg-[#09090b] p-2 outline-none"
+                className="w-full rounded border border-tc-border bg-tc-canvas p-2 outline-none"
               />
-              <div className="flex flex-wrap gap-3 font-mono text-[10.5px] text-zinc-400">
+              <div className="flex flex-wrap gap-3 font-mono text-[10.5px] text-tc-muted">
                 <span>Target: {activeProject.visualCanon.renderSettings.targetWidth}×{activeProject.visualCanon.renderSettings.targetHeight}</span>
                 <span>{activeProject.visualCanon.renderSettings.fps} fps</span>
                 <span>Engine: {activeProject.visualCanon.renderSettings.preferredEngine}</span>
               </div>
             </section>
 
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5 text-[11px]">
-              <div className="text-xs font-semibold text-zinc-100">Measured Palette Comparison (ΔRGB)</div>
-              <p className="text-zinc-400">
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5 text-[11px]">
+              <div className="text-xs font-semibold text-tc-text">Measured Palette Comparison (ΔRGB)</div>
+              <p className="text-tc-muted">
                 Runs quantitative Euclidean RGB distance against approved palette colors — never claims pixel-perfect visual consistency from text alone.
               </p>
               <div className="flex gap-2">
-                <input type="text" value={comparePalette} onChange={(e) => setComparePalette(e.target.value)} placeholder="#1E293B, #38BDF8" className="flex-1 rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono text-[11px] outline-none" />
+                <input type="text" value={comparePalette} onChange={(e) => setComparePalette(e.target.value)} placeholder="#1E293B, #38BDF8" className="flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] outline-none" />
                 <button
                   type="button"
                   onClick={() => {
@@ -791,12 +791,12 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
               </div>
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {activeProject.visualCanon.comparisons.map((vc) => (
-                  <div key={vc.id} className="rounded border border-white/[0.06] bg-[#09090b] p-2 font-mono text-[10px]">
+                  <div key={vc.id} className="rounded border border-tc-border bg-tc-canvas p-2 font-mono text-[10px]">
                     <div className="flex justify-between">
-                      <span className="uppercase text-sky-300">{vc.method}</span>
-                      <span className="text-zinc-400">ΔRGB: {vc.avgColorDistance ?? 'n/a'}</span>
+                      <span className="uppercase text-sky-700 dark:text-sky-300">{vc.method}</span>
+                      <span className="text-tc-muted">ΔRGB: {vc.avgColorDistance ?? 'n/a'}</span>
                     </div>
-                    <div className="mt-0.5 text-zinc-300">{vc.summary}</div>
+                    <div className="mt-0.5 text-tc-text-2">{vc.summary}</div>
                   </div>
                 ))}
               </div>
@@ -807,16 +807,16 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {/* TAB 4: STORY BIBLE */}
         {tab === 'bible' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5 text-[11px]">
-              <div className="text-xs font-semibold text-zinc-100">Add Story Bible Entry</div>
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5 text-[11px]">
+              <div className="text-xs font-semibold text-tc-text">Add Story Bible Entry</div>
               <div className="grid grid-cols-2 gap-2">
-                <input type="text" value={sbTitle} onChange={(e) => setSbTitle(e.target.value)} placeholder="Title" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-                <select value={sbCategory} onChange={(e) => setSbCategory(e.target.value as StoryCanonCategory)} className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none">
+                <input type="text" value={sbTitle} onChange={(e) => setSbTitle(e.target.value)} placeholder="Title" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+                <select value={sbCategory} onChange={(e) => setSbCategory(e.target.value as StoryCanonCategory)} className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none">
                   {STORY_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
               </div>
-              <textarea rows={2} value={sbContent} onChange={(e) => setSbContent(e.target.value)} placeholder="Lore / canon details..." className="w-full rounded border border-[#2f2f3d] bg-[#09090b] p-2 outline-none" />
-              <input type="text" value={sbFacts} onChange={(e) => setSbFacts(e.target.value)} placeholder="Locked facts separated by semicolons (;)" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+              <textarea rows={2} value={sbContent} onChange={(e) => setSbContent(e.target.value)} placeholder="Lore / canon details..." className="w-full rounded border border-tc-border bg-tc-canvas p-2 outline-none" />
+              <input type="text" value={sbFacts} onChange={(e) => setSbFacts(e.target.value)} placeholder="Locked facts separated by semicolons (;)" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
               <button
                 type="button"
                 onClick={() => {
@@ -839,30 +839,30 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                 Add & Lock Canon
               </button>
 
-              <div className="border-t border-[#26262e] pt-2 space-y-1.5 max-h-60 overflow-y-auto">
+              <div className="border-t border-tc-border pt-2 space-y-1.5 max-h-60 overflow-y-auto">
                 {activeProject.storyBible.map((e) => (
-                  <div key={e.id} className="rounded border border-white/[0.06] bg-[#09090b] p-2 space-y-0.5">
+                  <div key={e.id} className="rounded border border-tc-border bg-tc-canvas p-2 space-y-0.5">
                     <div className="flex justify-between gap-2">
-                      <span className="font-medium text-zinc-100">{e.title}</span>
-                      <span className="font-mono text-[9.5px] text-violet-300 uppercase">{e.category}</span>
+                      <span className="font-medium text-tc-text">{e.title}</span>
+                      <span className="font-mono text-[9.5px] text-violet-700 dark:text-violet-300 uppercase">{e.category}</span>
                     </div>
-                    <p className="text-zinc-400">{e.content}</p>
+                    <p className="text-tc-muted">{e.content}</p>
                     {e.establishedFacts.length > 0 && (
-                      <div className="font-mono text-[9.5px] text-emerald-300/90">Facts: {e.establishedFacts.join(' | ')}</div>
+                      <div className="font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300/90">Facts: {e.establishedFacts.join(' | ')}</div>
                     )}
                   </div>
                 ))}
               </div>
             </section>
 
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5 text-[11px]">
-              <div className="text-xs font-semibold text-zinc-100">Propose Canon Change (Contradiction-Checked)</div>
-              <select value={propTargetId} onChange={(e) => setPropTargetId(e.target.value)} className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none">
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5 text-[11px]">
+              <div className="text-xs font-semibold text-tc-text">Propose Canon Change (Contradiction-Checked)</div>
+              <select value={propTargetId} onChange={(e) => setPropTargetId(e.target.value)} className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none">
                 <option value="">New canon entry proposal</option>
                 {activeProject.storyBible.map((e) => <option key={e.id} value={e.id}>Update: {e.title}</option>)}
               </select>
-              <input type="text" value={propTitle} onChange={(e) => setPropTitle(e.target.value)} placeholder="Proposal title" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-              <textarea rows={3} value={propContent} onChange={(e) => setPropContent(e.target.value)} placeholder="Proposed text (kept separate from approved canon until explicitly approved)..." className="w-full rounded border border-[#2f2f3d] bg-[#09090b] p-2 outline-none" />
+              <input type="text" value={propTitle} onChange={(e) => setPropTitle(e.target.value)} placeholder="Proposal title" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+              <textarea rows={3} value={propContent} onChange={(e) => setPropContent(e.target.value)} placeholder="Proposed text (kept separate from approved canon until explicitly approved)..." className="w-full rounded border border-tc-border bg-tc-canvas p-2 outline-none" />
               <button
                 type="button"
                 onClick={() => {
@@ -878,25 +878,25 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                   setPropTitle(''); setPropContent('');
                   onToast(prop.contradictions.length > 0 ? `Proposal flagged ${prop.contradictions.length} canon contradiction(s)!` : 'Proposal added for review.', prop.contradictions.length > 0 ? 'error' : 'info');
                 }}
-                className="rounded border border-amber-500/45 bg-amber-500/15 px-3 py-1 font-medium text-amber-200"
+                className="rounded border border-amber-500/45 bg-amber-500/15 px-3 py-1 font-medium text-amber-800 dark:text-amber-200"
               >
                 Scan & Submit Proposal
               </button>
 
-              <div className="space-y-2 border-t border-[#26262e] pt-2">
+              <div className="space-y-2 border-t border-tc-border pt-2">
                 {activeProject.storyProposals.map((p) => (
-                  <div key={p.id} className="rounded border border-white/[0.08] bg-[#09090b] p-2 space-y-1">
+                  <div key={p.id} className="rounded border border-tc-border bg-tc-canvas p-2 space-y-1">
                     <div className="flex justify-between gap-2">
-                      <span className="font-medium text-zinc-100">{p.title}</span>
-                      <span className="font-mono text-[9.5px] uppercase text-zinc-400">{p.status}</span>
+                      <span className="font-medium text-tc-text">{p.title}</span>
+                      <span className="font-mono text-[9.5px] uppercase text-tc-muted">{p.status}</span>
                     </div>
-                    <p className="text-zinc-400">{p.proposedContent}</p>
-                    {p.contradictions.map((c, i) => <div key={i} className="text-[10px] text-red-300">⚠ {c}</div>)}
-                    {p.uncertainDetails.map((u, i) => <div key={i} className="text-[10px] text-amber-300">? {u}</div>)}
+                    <p className="text-tc-muted">{p.proposedContent}</p>
+                    {p.contradictions.map((c, i) => <div key={i} className="text-[10px] text-red-700 dark:text-red-300">⚠ {c}</div>)}
+                    {p.uncertainDetails.map((u, i) => <div key={i} className="text-[10px] text-amber-700 dark:text-amber-300">? {u}</div>)}
                     {p.status === 'pending' && (
                       <div className="flex gap-1.5 pt-1">
                         <button type="button" onClick={() => updateProject(decideStoryProposal(activeProject, p.id, 'approved'))} className="rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-semibold text-zinc-950">Approve</button>
-                        <button type="button" onClick={() => updateProject(decideStoryProposal(activeProject, p.id, 'rejected'))} className="rounded border border-red-500/45 px-2 py-0.5 text-[10px] text-red-300">Reject</button>
+                        <button type="button" onClick={() => updateProject(decideStoryProposal(activeProject, p.id, 'rejected'))} className="rounded border border-red-500/45 px-2 py-0.5 text-[10px] text-red-700 dark:text-red-300">Reject</button>
                       </div>
                     )}
                   </div>
@@ -910,10 +910,10 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {tab === 'episodes' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2 text-[11px]">
-                <div className="text-xs font-semibold text-zinc-100">Episodes (Season 1)</div>
+              <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2 text-[11px]">
+                <div className="text-xs font-semibold text-tc-text">Episodes (Season 1)</div>
                 <div className="flex gap-1.5">
-                  <input type="text" value={epTitle} onChange={(e) => setEpTitle(e.target.value)} placeholder="New episode title" className="flex-1 rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+                  <input type="text" value={epTitle} onChange={(e) => setEpTitle(e.target.value)} placeholder="New episode title" className="flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
                   <button
                     type="button"
                     onClick={() => {
@@ -946,9 +946,9 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                 </div>
                 <div className="space-y-1">
                   {allEpisodes.map((ep) => (
-                    <button key={ep.id} type="button" onClick={() => setSelectedEpId(ep.id)} className={`flex w-full justify-between rounded border px-2.5 py-1.5 text-left ${selectedEp?.id === ep.id ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-[#26262e] bg-[#09090b]'}`}>
+                    <button key={ep.id} type="button" onClick={() => setSelectedEpId(ep.id)} className={`flex w-full justify-between rounded border px-2.5 py-1.5 text-left ${selectedEp?.id === ep.id ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-tc-border bg-tc-canvas'}`}>
                       <span className="truncate">Ep {ep.episodeNumber}: {ep.title}</span>
-                      <span className="font-mono text-[9.5px] text-zinc-400">{ep.scenes.length}sc</span>
+                      <span className="font-mono text-[9.5px] text-tc-muted">{ep.scenes.length}sc</span>
                     </button>
                   ))}
                 </div>
@@ -959,24 +959,24 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                     updateProject(appendHistory({ ...activeProject, continuityIssues: detected }, { actor: 'user', category: 'continuity', action: 'scanned', detail: `Continuity scan found ${detected.length} issue(s).` }));
                     onToast(`Continuity check complete: ${detected.length} item(s).`, detected.some((d) => d.severity === 'conflict') ? 'error' : 'info');
                   }}
-                  className="w-full rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 font-medium text-sky-200"
+                  className="w-full rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1.5 font-medium text-sky-800 dark:text-sky-200"
                 >
                   Run Continuity Check
                 </button>
               </section>
 
-              <section className="lg:col-span-2 rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-3 text-[11px]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] pb-2">
-                  <span className="text-xs font-semibold text-zinc-100">
+              <section className="lg:col-span-2 rounded border border-tc-border bg-tc-panel p-3 space-y-3 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border pb-2">
+                  <span className="text-xs font-semibold text-tc-text">
                     {selectedEp ? `Ep ${selectedEp.episodeNumber} — Scenes & Storyboard` : 'Create an episode first'}
                   </span>
                 </div>
                 {selectedEp && (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                      <input type="text" value={scTitle} onChange={(e) => setScTitle(e.target.value)} placeholder="Scene title" className="sm:col-span-2 rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-                      <input type="text" value={scLocation} onChange={(e) => setScLocation(e.target.value)} placeholder="Location" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-                      <input type="text" value={scTime} onChange={(e) => setScTime(e.target.value)} placeholder="Time" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+                      <input type="text" value={scTitle} onChange={(e) => setScTitle(e.target.value)} placeholder="Scene title" className="sm:col-span-2 rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+                      <input type="text" value={scLocation} onChange={(e) => setScLocation(e.target.value)} placeholder="Location" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+                      <input type="text" value={scTime} onChange={(e) => setScTime(e.target.value)} placeholder="Time" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
                       <button
                         type="button"
                         onClick={() => {
@@ -1019,16 +1019,16 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                       </button>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input type="text" value={scObjective} onChange={(e) => setScObjective(e.target.value)} placeholder="Scene objective / action" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-                      <input type="text" value={scWeather} onChange={(e) => setScWeather(e.target.value)} placeholder="Weather" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+                      <input type="text" value={scObjective} onChange={(e) => setScObjective(e.target.value)} placeholder="Scene objective / action" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+                      <input type="text" value={scWeather} onChange={(e) => setScWeather(e.target.value)} placeholder="Weather" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
                     </div>
 
                     {selectedScene && (
-                      <div className="rounded border border-white/[0.08] bg-[#09090b] p-2.5 space-y-2">
+                      <div className="rounded border border-tc-border bg-tc-canvas p-2.5 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <span className="font-semibold text-zinc-100">{selectedScene.title}</span>
-                            <span className="ml-2 font-mono text-[10px] text-zinc-400">
+                            <span className="font-semibold text-tc-text">{selectedScene.title}</span>
+                            <span className="ml-2 font-mono text-[10px] text-tc-muted">
                               {selectedScene.location} · {selectedScene.timeOfDay} · {selectedScene.weather}
                             </span>
                           </div>
@@ -1047,7 +1047,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                                 updateProject({ ...activeProject, seasons: nextSeasons });
                                 onToast(`Proposed ${shots.length} storyboard shots for "${selectedScene.title}".`, 'success');
                               }}
-                              className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] text-emerald-200"
+                              className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] text-emerald-800 dark:text-emerald-200"
                             >
                               <Sparkles className="h-3 w-3" /> Propose Shots
                             </button>
@@ -1057,7 +1057,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                                 setScenePlan(prepareSceneProductionPlan(activeProject, selectedScene));
                                 setTab('assets');
                               }}
-                              className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[10.5px] text-sky-200"
+                              className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[10.5px] text-sky-800 dark:text-sky-200"
                             >
                               <FileCode2 className="h-3 w-3" /> Plan in Blender
                             </button>
@@ -1069,14 +1069,14 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                           {selectedScene.shots.map((sh, idx) => {
                             const animCheck = validateAnimationDependencies(activeProject, sh);
                             return (
-                              <div key={sh.id} className="flex items-center justify-between gap-2 rounded border border-[#26262e] bg-[#0c0d11] px-2.5 py-2">
+                              <div key={sh.id} className="flex items-center justify-between gap-2 rounded border border-tc-border bg-tc-panel px-2.5 py-2">
                                 <div className="min-w-0">
-                                  <div className="font-medium text-zinc-100">
+                                  <div className="font-medium text-tc-text">
                                     #{idx + 1} · {sh.cameraFraming} ({sh.estimatedDurationSec}s)
                                   </div>
-                                  <div className="truncate text-[10.5px] text-zinc-400">{sh.description}</div>
+                                  <div className="truncate text-[10.5px] text-tc-muted">{sh.description}</div>
                                   {!animCheck.ready && (
-                                    <div className="font-mono text-[9.5px] text-amber-300">
+                                    <div className="font-mono text-[9.5px] text-amber-700 dark:text-amber-300">
                                       Anim Check: {animCheck.missingRigs[0] || animCheck.missingCameras[0] || 'dependencies pending'}
                                     </div>
                                   )}
@@ -1097,7 +1097,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                                       }));
                                       updateProject({ ...activeProject, seasons: nextSeasons });
                                     }}
-                                    className="rounded border border-[#2f2f3d] p-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-30"
+                                    className="rounded border border-tc-border p-1 text-tc-muted hover:text-tc-text disabled:opacity-30"
                                   >
                                     <ArrowUp className="h-3 w-3" />
                                   </button>
@@ -1116,7 +1116,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                                       }));
                                       updateProject({ ...activeProject, seasons: nextSeasons });
                                     }}
-                                    className="rounded border border-[#2f2f3d] p-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-30"
+                                    className="rounded border border-tc-border p-1 text-tc-muted hover:text-tc-text disabled:opacity-30"
                                   >
                                     <ArrowDown className="h-3 w-3" />
                                   </button>
@@ -1133,14 +1133,14 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
             </div>
 
             {activeProject.continuityIssues.length > 0 && (
-              <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-1.5 text-[11px]">
-                <div className="text-xs font-semibold text-zinc-100">Detected Continuity Issues ({activeProject.continuityIssues.length})</div>
+              <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-1.5 text-[11px]">
+                <div className="text-xs font-semibold text-tc-text">Detected Continuity Issues ({activeProject.continuityIssues.length})</div>
                 {activeProject.continuityIssues.map((ci) => (
-                  <div key={ci.id} className="flex items-start gap-2 rounded border border-white/[0.06] bg-[#09090b] p-2">
-                    <AlertTriangle className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${ci.severity === 'conflict' ? 'text-red-400' : ci.severity === 'warning' ? 'text-amber-400' : 'text-sky-400'}`} />
+                  <div key={ci.id} className="flex items-start gap-2 rounded border border-tc-border bg-tc-canvas p-2">
+                    <AlertTriangle className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${ci.severity === 'conflict' ? 'text-red-700 dark:text-red-400' : ci.severity === 'warning' ? 'text-amber-700 dark:text-amber-400' : 'text-sky-700 dark:text-sky-400'}`} />
                     <div>
-                      <div className="font-medium text-zinc-100">{ci.title} <span className="font-mono text-[9.5px] uppercase text-zinc-500">({ci.domain})</span></div>
-                      <div className="text-zinc-400">{ci.detail}</div>
+                      <div className="font-medium text-tc-text">{ci.title} <span className="font-mono text-[9.5px] uppercase text-tc-subtle">({ci.domain})</span></div>
+                      <div className="text-tc-muted">{ci.detail}</div>
                     </div>
                   </div>
                 ))}
@@ -1152,11 +1152,11 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {/* TAB 6: ASSETS, AI SCENE PREP & AUDIO/SUBTITLES */}
         {tab === 'assets' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-[11px]">
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-100">Blender Asset & Scene Library</div>
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5">
+              <div className="text-xs font-semibold text-tc-text">Blender Asset & Scene Library</div>
               <div className="grid grid-cols-2 gap-2">
-                <input type="text" value={assetName} onChange={(e) => setAssetName(e.target.value)} placeholder="Asset name" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
-                <select value={assetKind} onChange={(e) => setAssetKind(e.target.value as BlenderAssetKind)} className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none">
+                <input type="text" value={assetName} onChange={(e) => setAssetName(e.target.value)} placeholder="Asset name" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
+                <select value={assetKind} onChange={(e) => setAssetKind(e.target.value as BlenderAssetKind)} className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none">
                   <option value="character_model">Character Model</option>
                   <option value="environment">Environment</option>
                   <option value="prop">Prop</option>
@@ -1166,7 +1166,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                   <option value="animation_action">Animation Action</option>
                 </select>
               </div>
-              <input type="text" value={assetPath} onChange={(e) => setAssetPath(e.target.value)} placeholder="Local .blend path" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono text-[10.5px] outline-none" />
+              <input type="text" value={assetPath} onChange={(e) => setAssetPath(e.target.value)} placeholder="Local .blend path" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10.5px] outline-none" />
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={assetIs3d} onChange={(e) => setAssetIs3d(e.target.checked)} className="accent-emerald-500" /> Genuine 3D Asset</label>
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={assetHasRig} onChange={(e) => setAssetHasRig(e.target.checked)} className="accent-emerald-500" /> Has Armature Rig</label>
@@ -1200,38 +1200,38 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
               </div>
               <div className="space-y-1 max-h-40 overflow-y-auto">
                 {activeProject.blenderAssets.map((a) => (
-                  <div key={a.id} className="flex justify-between gap-2 rounded border border-white/[0.06] bg-[#09090b] px-2 py-1.5 font-mono text-[10px]">
+                  <div key={a.id} className="flex justify-between gap-2 rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[10px]">
                     <span className="truncate">{a.name} ({a.kind})</span>
-                    <span className={a.protectedFile ? 'text-violet-300' : 'text-zinc-400'}>{a.protectedFile ? 'PROTECTED' : a.verifiedExists ? 'VERIFIED' : 'unverified'}</span>
+                    <span className={a.protectedFile ? 'text-violet-700 dark:text-violet-300' : 'text-tc-muted'}>{a.protectedFile ? 'PROTECTED' : a.verifiedExists ? 'VERIFIED' : 'unverified'}</span>
                   </div>
                 ))}
               </div>
 
               {scenePlan && (
-                <div className="border-t border-[#26262e] pt-2 space-y-1.5">
+                <div className="border-t border-tc-border pt-2 space-y-1.5">
                   <div className="flex justify-between items-center">
-                    <span className="font-semibold text-sky-200">Scene Prep Plan: {scenePlan.sceneTitle}</span>
-                    <span className="font-mono text-[9.5px] uppercase text-amber-300">{scenePlan.stageStatus}</span>
+                    <span className="font-semibold text-sky-800 dark:text-sky-200">Scene Prep Plan: {scenePlan.sceneTitle}</span>
+                    <span className="font-mono text-[9.5px] uppercase text-amber-700 dark:text-amber-300">{scenePlan.stageStatus}</span>
                   </div>
-                  {scenePlan.missingAssets.map((m, i) => <div key={i} className="text-[10px] text-amber-300">⚠ {m}</div>)}
-                  <pre className="max-h-36 overflow-auto rounded border border-white/[0.06] bg-[#09090b] p-2 font-mono text-[9.5px] text-emerald-200/90 whitespace-pre-wrap">{scenePlan.pythonScriptPreview}</pre>
+                  {scenePlan.missingAssets.map((m, i) => <div key={i} className="text-[10px] text-amber-700 dark:text-amber-300">⚠ {m}</div>)}
+                  <pre className="max-h-36 overflow-auto rounded border border-tc-border bg-tc-canvas p-2 font-mono text-[9.5px] text-emerald-800 dark:text-emerald-200/90 whitespace-pre-wrap">{scenePlan.pythonScriptPreview}</pre>
                 </div>
               )}
             </section>
 
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5">
-              <div className="text-xs font-semibold text-zinc-100">Japanese Dialogue & English Subtitles (.srt)</div>
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5">
+              <div className="text-xs font-semibold text-tc-text">Japanese Dialogue & English Subtitles (.srt)</div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <select value={dlgCharId} onChange={(e) => setDlgCharId(e.target.value)} className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none">
+                <select value={dlgCharId} onChange={(e) => setDlgCharId(e.target.value)} className="rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none">
                   <option value="">Character</option>
                   {activeProject.characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                <input type="number" value={dlgStart} onChange={(e) => setDlgStart(Number(e.target.value))} placeholder="Start (s)" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono outline-none" />
-                <input type="number" value={dlgEnd} onChange={(e) => setDlgEnd(Number(e.target.value))} placeholder="End (s)" className="rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 font-mono outline-none" />
+                <input type="number" value={dlgStart} onChange={(e) => setDlgStart(Number(e.target.value))} placeholder="Start (s)" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono outline-none" />
+                <input type="number" value={dlgEnd} onChange={(e) => setDlgEnd(Number(e.target.value))} placeholder="End (s)" className="rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono outline-none" />
               </div>
-              <input type="text" value={dlgJp} onChange={(e) => setDlgJp(e.target.value)} placeholder="Japanese dialogue line (e.g. 月明かりが導く)" className="w-full rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+              <input type="text" value={dlgJp} onChange={(e) => setDlgJp(e.target.value)} placeholder="Japanese dialogue line (e.g. 月明かりが導く)" className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
               <div className="flex gap-2">
-                <input type="text" value={dlgEn} onChange={(e) => setDlgEn(e.target.value)} placeholder="English subtitle translation" className="flex-1 rounded border border-[#2f2f3d] bg-[#09090b] px-2 py-1 outline-none" />
+                <input type="text" value={dlgEn} onChange={(e) => setDlgEn(e.target.value)} placeholder="English subtitle translation" className="flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 outline-none" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1249,7 +1249,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                 </button>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className={`font-mono text-[10px] ${subtitleCheck?.valid ? 'text-emerald-300' : 'text-amber-300'}`}>
+                <span className={`font-mono text-[10px] ${subtitleCheck?.valid ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}`}>
                   {activeProject.subtitleCues.length} cues · {subtitleCheck?.valid ? 'Sync Valid' : `${subtitleCheck?.issues.length} sync issue(s)`}
                 </span>
                 <button
@@ -1265,13 +1265,13 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
-                  className="flex items-center gap-1 rounded border border-[#2f2f3d] bg-[#14151c] px-2 py-1 text-[10.5px] disabled:opacity-40"
+                  className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] disabled:opacity-40"
                 >
                   <Download className="h-3 w-3" /> Export .srt
                 </button>
               </div>
               <div className="flex gap-2">
-                <textarea rows={2} value={srtImport} onChange={(e) => setSrtImport(e.target.value)} placeholder="Paste SRT cues to import..." className="flex-1 rounded border border-[#2f2f3d] bg-[#09090b] p-1.5 font-mono text-[10px] outline-none" />
+                <textarea rows={2} value={srtImport} onChange={(e) => setSrtImport(e.target.value)} placeholder="Paste SRT cues to import..." className="flex-1 rounded border border-tc-border bg-tc-canvas p-1.5 font-mono text-[10px] outline-none" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1281,7 +1281,7 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                     setSrtImport('');
                     onToast(`Imported ${parsed.length} subtitle cue(s).`, 'success');
                   }}
-                  className="rounded border border-[#2f2f3d] bg-[#14151c] px-2.5 text-[10.5px]"
+                  className="rounded border border-tc-border bg-tc-surface px-2.5 text-[10.5px]"
                 >
                   Import
                 </button>
@@ -1293,22 +1293,22 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
         {/* TAB 7: APPROVALS & 12 PRODUCTION PIPELINES */}
         {tab === 'approvals' && (
           <div className="space-y-4 text-[11px]">
-            <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2.5">
+            <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-zinc-100">12 Anime Production Pipelines (Shared Phase 11 Engine)</span>
-                <span className="font-mono text-[10px] text-zinc-500">Zero separate execution engine</span>
+                <span className="text-xs font-semibold text-tc-text">12 Anime Production Pipelines (Shared Phase 11 Engine)</span>
+                <span className="font-mono text-[10px] text-tc-subtle">Zero separate execution engine</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
                 {animePipelineTemplates.map((tpl) => (
-                  <div key={tpl.id} className="flex flex-col justify-between gap-2 rounded border border-[#26262e] bg-[#09090b] p-2.5">
+                  <div key={tpl.id} className="flex flex-col justify-between gap-2 rounded border border-tc-border bg-tc-canvas p-2.5">
                     <div>
-                      <div className="font-medium text-zinc-100">{tpl.name}</div>
-                      <p className="mt-0.5 line-clamp-2 text-[10px] text-zinc-400">{tpl.description}</p>
+                      <div className="font-medium text-tc-text">{tpl.name}</div>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] text-tc-muted">{tpl.description}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => onLaunchPipelineTemplate(tpl.id)}
-                      className="flex items-center justify-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                      className="flex items-center justify-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                     >
                       <Play className="h-3 w-3" /> Open in Pipelines
                     </button>
@@ -1318,22 +1318,22 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
             </section>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-2">
-                <div className="text-xs font-semibold text-zinc-100">Approval Gates ({activeProject.approvals.length})</div>
+              <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-2">
+                <div className="text-xs font-semibold text-tc-text">Approval Gates ({activeProject.approvals.length})</div>
                 {activeProject.approvals.length === 0 ? (
-                  <p className="text-zinc-500">No approval requests pending.</p>
+                  <p className="text-tc-subtle">No approval requests pending.</p>
                 ) : (
                   activeProject.approvals.map((ap) => (
-                    <div key={ap.id} className="rounded border border-white/[0.06] bg-[#09090b] p-2 space-y-1">
+                    <div key={ap.id} className="rounded border border-tc-border bg-tc-canvas p-2 space-y-1">
                       <div className="flex justify-between gap-2">
-                        <span className="font-medium text-zinc-100">{ap.title}</span>
-                        <span className="font-mono text-[9.5px] uppercase text-amber-300">{ap.status}</span>
+                        <span className="font-medium text-tc-text">{ap.title}</span>
+                        <span className="font-mono text-[9.5px] uppercase text-amber-700 dark:text-amber-300">{ap.status}</span>
                       </div>
-                      <p className="text-zinc-400">{ap.summary}</p>
+                      <p className="text-tc-muted">{ap.summary}</p>
                       {ap.status === 'pending' && (
                         <div className="flex gap-1.5 pt-1">
                           <button type="button" onClick={() => updateProject(decideApprovalRequest(activeProject, ap.id, 'approved'))} className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-semibold text-zinc-950"><CheckCircle2 className="h-3 w-3" /> Approve</button>
-                          <button type="button" onClick={() => updateProject(decideApprovalRequest(activeProject, ap.id, 'rejected'))} className="inline-flex items-center gap-1 rounded border border-red-500/45 px-2 py-0.5 text-[10px] text-red-300"><XCircle className="h-3 w-3" /> Reject</button>
+                          <button type="button" onClick={() => updateProject(decideApprovalRequest(activeProject, ap.id, 'rejected'))} className="inline-flex items-center gap-1 rounded border border-red-500/45 px-2 py-0.5 text-[10px] text-red-700 dark:text-red-300"><XCircle className="h-3 w-3" /> Reject</button>
                         </div>
                       )}
                     </div>
@@ -1341,13 +1341,13 @@ export const AnimeStudioView: React.FC<AnimeStudioViewProps> = ({
                 )}
               </section>
 
-              <section className="rounded border border-[#26262e] bg-[#0c0d11] p-3 space-y-1.5">
-                <div className="text-xs font-semibold text-zinc-100">Production History</div>
+              <section className="rounded border border-tc-border bg-tc-panel p-3 space-y-1.5">
+                <div className="text-xs font-semibold text-tc-text">Production History</div>
                 <div className="max-h-60 overflow-y-auto space-y-1">
                   {activeProject.history.slice(0, 30).map((h) => (
-                    <div key={h.id} className="flex justify-between gap-2 border-b border-white/[0.04] py-1 font-mono text-[10px]">
-                      <span className="text-zinc-200"><span className="text-emerald-400">[{h.category}]</span> {h.detail}</span>
-                      <span className="shrink-0 text-zinc-500">{h.actor}</span>
+                    <div key={h.id} className="flex justify-between gap-2 border-b border-tc-border py-1 font-mono text-[10px]">
+                      <span className="text-tc-text-2"><span className="text-emerald-700 dark:text-emerald-400">[{h.category}]</span> {h.detail}</span>
+                      <span className="shrink-0 text-tc-subtle">{h.actor}</span>
                     </div>
                   ))}
                 </div>

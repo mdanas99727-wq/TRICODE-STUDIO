@@ -3136,27 +3136,27 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
   const permBadgeStyle =
     permMeta.tone === 'red'
-      ? 'border-red-500/70 bg-red-950/70 text-red-200 animate-pulse'
+      ? 'border-red-500/70 bg-red-500/70 text-red-800 dark:text-red-200 animate-pulse'
       : permMeta.tone === 'sky'
-      ? 'border-sky-500/40 bg-sky-500/12 text-sky-300'
+      ? 'border-sky-500/40 bg-sky-500/12 text-sky-700 dark:text-sky-300'
       : permMeta.tone === 'amber'
-      ? 'border-amber-500/45 bg-amber-500/12 text-amber-200'
+      ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-amber-200'
       : permMeta.tone === 'zinc'
-      ? 'border-zinc-500/45 bg-zinc-800/80 text-zinc-200'
-      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+      ? 'border-tc-border-strong/45 bg-tc-elevated/80 text-tc-text-2'
+      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
 
   return (
-    <div className="flex flex-col lg:flex-row h-full w-full min-w-0 min-h-0 overflow-hidden bg-[#09090b]">
+    <div className="flex flex-col lg:flex-row h-full w-full min-w-0 min-h-0 overflow-hidden bg-tc-canvas">
       {/* LEFT PANE: Files, Extensions, History */}
       {!fullTerminal && showLeft && (
         <aside
           className={
             showInspectorTabsBar
-              ? 'flex w-full md:w-[240px] shrink-0 min-h-0 max-h-[38%] md:max-h-none md:h-full flex-col border-b md:border-b-0 md:border-r border-white/[0.07] bg-[#0f1014]'
-              : 'hidden lg:flex w-[250px] shrink-0 h-full min-h-0 flex-col border-r border-white/[0.07] bg-[#0f1014]'
+              ? 'flex w-full md:w-[240px] shrink-0 min-h-0 max-h-[38%] md:max-h-none md:h-full flex-col border-b md:border-b-0 md:border-r border-tc-border bg-tc-panel'
+              : 'hidden lg:flex w-[250px] shrink-0 h-full min-h-0 flex-col border-r border-tc-border bg-tc-panel'
           }
         >
-          <div className="flex items-center border-b border-white/[0.07] bg-[#0b0c10]">
+          <div className="flex items-center border-b border-tc-border bg-tc-panel">
             {(
               [
                 { id: 'files', label: 'Files', tip: 'Hierarchical file explorer' },
@@ -3171,8 +3171,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 title={tip}
                 className={`flex-1 py-2 text-[10.5px] font-medium transition-colors whitespace-nowrap px-1 ${
                   activeLeftSection === id
-                    ? 'border-b-2 border-emerald-500 text-zinc-100 bg-[#16181f]'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'border-b-2 border-emerald-500 text-tc-text bg-tc-surface'
+                    : 'text-tc-muted hover:text-tc-text-2'
                 }`}
               >
                 {label}
@@ -3183,13 +3183,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
           {activeLeftSection === 'files' && (
             <div className="flex flex-1 min-h-0 flex-col">
               {/* Workspace Source Switcher */}
-              <div className="border-b border-[#1f1f27] bg-[#0b0b0e] p-2 space-y-1.5">
+              <div className="border-b border-tc-border bg-tc-panel p-2 space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide ${
                       isLocalWorkspace
-                        ? 'border border-emerald-700/60 bg-emerald-950/80 text-emerald-300'
-                        : 'border border-zinc-700/60 bg-zinc-800 text-zinc-400'
+                        ? 'border border-emerald-700/60 bg-emerald-500/80 text-emerald-700 dark:text-emerald-300'
+                        : 'border border-tc-border/60 bg-tc-elevated text-tc-muted'
                     }`}
                   >
                     {isLocalWorkspace ? 'LOCAL' : 'VIRTUAL'}
@@ -3198,7 +3198,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     <button
                       type="button"
                       onClick={() => onOpenLocalFolder('workspace')}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-700/50 bg-emerald-950/40 px-1.5 py-0.5 text-[10px] text-emerald-300 hover:bg-emerald-900/50"
+                      className="inline-flex items-center gap-1 rounded border border-emerald-700/50 bg-emerald-500/40 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/50"
                       title="Open Local Folder (Windows / Bridge)"
                     >
                       <FolderOpen className="h-3 w-3" />
@@ -3210,7 +3210,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   <select
                     value={workspace.id}
                     onChange={(e) => onSelectWorkspace(e.target.value)}
-                    className="w-full rounded border border-[#2b2b36] bg-[#121218] px-1.5 py-1 font-mono text-[10px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-surface px-1.5 py-1 font-mono text-[10px] text-tc-text-2 outline-none"
                     aria-label="Switch active workspace"
                   >
                     {workspaces.map((w) => (
@@ -3223,7 +3223,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 {isLocalWorkspace && localRoot && (
                   <div className="space-y-1">
                     <div
-                      className="truncate font-mono text-[9.5px] text-zinc-400"
+                      className="truncate font-mono text-[9.5px] text-tc-muted"
                       title={localRoot}
                     >
                       {localRoot}
@@ -3235,7 +3235,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                           navigator.clipboard?.writeText(localRoot);
                           onToast('Copied folder path', 'success');
                         }}
-                        className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[9.5px] text-zinc-300 hover:bg-zinc-800"
+                        className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:bg-tc-elevated"
                         title="Copy folder path"
                       >
                         <Copy className="h-2.5 w-2.5" />
@@ -3248,7 +3248,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                             onToast(err instanceof Error ? err.message : 'Failed to reveal', 'error')
                           )
                         }
-                        className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[9.5px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+                        className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:bg-tc-elevated disabled:opacity-40"
                         title="Reveal in File Explorer"
                       >
                         Reveal
@@ -3261,7 +3261,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                             onToast(err instanceof Error ? err.message : 'Failed to open terminal', 'error')
                           )
                         }
-                        className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[9.5px] text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+                        className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:bg-tc-elevated disabled:opacity-40"
                         title="Open in Windows Terminal"
                       >
                         <TerminalSquare className="h-2.5 w-2.5" />
@@ -3272,14 +3272,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
                 {/* Additional Directories (--add-dir) manager */}
                 {isLocalWorkspace && (
-                  <div className="pt-1 border-t border-zinc-800/70 space-y-1">
-                    <div className="flex items-center justify-between text-[9.5px] text-zinc-500">
+                  <div className="pt-1 border-t border-tc-border/70 space-y-1">
+                    <div className="flex items-center justify-between text-[9.5px] text-tc-subtle">
                       <span className="font-mono">--add-dir ({workspace.addDirs?.length || 0})</span>
                       {onOpenLocalFolder && (
                         <button
                           type="button"
                           onClick={() => onOpenLocalFolder('add-dir')}
-                          className="text-emerald-400 hover:text-emerald-300"
+                          className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-300"
                         >
                           + Add
                         </button>
@@ -3288,7 +3288,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     {(workspace.addDirs || []).map((dir) => (
                       <div
                         key={dir}
-                        className="flex items-center justify-between gap-1 rounded border border-zinc-800 bg-zinc-900/60 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300"
+                        className="flex items-center justify-between gap-1 rounded border border-tc-border bg-tc-surface/60 px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2"
                       >
                         <span className="truncate" title={dir}>{dir}</span>
                         <button
@@ -3300,7 +3300,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                               updatedAt: Date.now(),
                             })
                           }
-                          className="text-zinc-500 hover:text-red-400 shrink-0"
+                          className="text-tc-subtle hover:text-red-400 shrink-0"
                           aria-label={`Remove ${dir}`}
                         >
                           <X className="h-2.5 w-2.5" />
@@ -3311,8 +3311,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 )}
               </div>
 
-              <div className="flex items-center justify-between border-b border-[#1f1f27] px-3 py-1.5">
-                <span className="truncate font-mono text-[10.5px] font-semibold text-zinc-300">
+              <div className="flex items-center justify-between border-b border-tc-border px-3 py-1.5">
+                <span className="truncate font-mono text-[10.5px] font-semibold text-tc-text-2">
                   {isLocalWorkspace ? 'Files (Disk)' : workspace.name}
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
@@ -3321,7 +3321,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => void refreshLocalFiles()}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                         title="Refresh disk files"
                       >
                         <RefreshCw className={`h-3 w-3 ${localFilesLoading ? 'animate-spin' : ''}`} />
@@ -3329,7 +3329,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => setShowNewFolderInput((v) => !v)}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                         title="New folder"
                       >
                         <FolderPlus className="h-3.5 w-3.5" />
@@ -3339,7 +3339,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   <button
                     type="button"
                     onClick={() => setShowNewFileInput((v) => !v)}
-                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                    className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                     title="New file"
                     aria-label="Create new file"
                   >
@@ -3350,7 +3350,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => fileUploadRef.current?.click()}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                         title="Upload files or ZIP"
                         aria-label="Upload files or ZIP"
                       >
@@ -3359,7 +3359,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => setShowGithubModal(true)}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                         title="Import public GitHub repo"
                         aria-label="Import GitHub repository"
                       >
@@ -3368,7 +3368,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={handleExportZip}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
                         title="Export project as ZIP"
                         aria-label="Export project as ZIP"
                       >
@@ -3403,14 +3403,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       onToast(err instanceof Error ? err.message : 'Failed to create folder', 'error');
                     }
                   }}
-                  className="flex items-center gap-1 border-b border-[#26262e] bg-[#121218] p-2"
+                  className="flex items-center gap-1 border-b border-tc-border bg-tc-surface p-2"
                 >
                   <input
                     value={newFolderName}
                     onChange={(e) => setNewFolderName(e.target.value)}
                     placeholder="src/components"
                     autoFocus
-                    className="min-w-0 flex-1 rounded border border-[#2f2f39] bg-[#0b0b0f] px-2 py-1 font-mono text-[11px] text-zinc-100 outline-none focus:border-emerald-500"
+                    className="min-w-0 flex-1 rounded border border-tc-border bg-tc-panel px-2 py-1 font-mono text-[11px] text-tc-text outline-none focus:border-emerald-500"
                   />
                   <button
                     type="submit"
@@ -3432,14 +3432,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     setNewFileName('');
                     setShowNewFileInput(false);
                   }}
-                  className="flex items-center gap-1 border-b border-[#26262e] bg-[#121218] p-2"
+                  className="flex items-center gap-1 border-b border-tc-border bg-tc-surface p-2"
                 >
                   <input
                     value={newFileName}
                     onChange={(e) => setNewFileName(e.target.value)}
                     placeholder="src/helper.js"
                     autoFocus
-                    className="min-w-0 flex-1 rounded border border-[#2f2f39] bg-[#0b0b0f] px-2 py-1 font-mono text-[11px] text-zinc-100 outline-none focus:border-emerald-500"
+                    className="min-w-0 flex-1 rounded border border-tc-border bg-tc-panel px-2 py-1 font-mono text-[11px] text-tc-text outline-none focus:border-emerald-500"
                   />
                   <button
                     type="submit"
@@ -3451,12 +3451,12 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               )}
 
               {isLocalWorkspace && !bridge.connected && (
-                <div className="m-2 rounded border border-amber-700/60 bg-amber-950/30 p-2 text-[10.5px] text-amber-200">
+                <div className="m-2 rounded border border-amber-700/60 bg-amber-500/30 p-2 text-[10.5px] text-amber-800 dark:text-amber-200">
                   Bridge disconnected. Start <code className="font-mono">companion-bridge.mjs</code> and click Connect &amp; Verify in Settings to browse disk files.
                 </div>
               )}
               {localFileError && (
-                <div className="m-2 rounded border border-red-800/60 bg-red-950/30 p-2 text-[10.5px] text-red-300">
+                <div className="m-2 rounded border border-red-800/60 bg-red-500/30 p-2 text-[10.5px] text-red-700 dark:text-red-300">
                   {localFileError}
                 </div>
               )}
@@ -3466,13 +3466,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 <button
                   type="button"
                   onClick={() => void openFileInEditor('CLAUDE.md')}
-                  className={`flex items-center gap-2 border-b border-[#1f1f27] px-3 py-1.5 text-left font-mono text-[11px] transition-colors ${
-                    activeFile === 'CLAUDE.md' ? 'bg-emerald-500/10 text-emerald-300' : 'text-emerald-400/90 hover:bg-[#16161d]'
+                  className={`flex items-center gap-2 border-b border-tc-border px-3 py-1.5 text-left font-mono text-[11px] transition-colors ${
+                    activeFile === 'CLAUDE.md' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'text-emerald-700 dark:text-emerald-400/90 hover:bg-tc-surface'
                   }`}
                 >
                   <Shield className="h-3 w-3 shrink-0" />
                   <span className="truncate">CLAUDE.md</span>
-                  <span className="ml-auto text-[10px] text-zinc-500">memory</span>
+                  <span className="ml-auto text-[10px] text-tc-subtle">memory</span>
                 </button>
               )}
               {isLocalWorkspace &&
@@ -3483,13 +3483,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       key={sp}
                       type="button"
                       onClick={() => void openFileInEditor(sp)}
-                      className={`flex items-center gap-2 border-b border-[#1f1f27] px-3 py-1 text-left font-mono text-[10px] transition-colors ${
-                        activeFile === sp ? 'bg-amber-500/10 text-amber-200' : 'text-amber-300/80 hover:bg-[#16161d]'
+                      className={`flex items-center gap-2 border-b border-tc-border px-3 py-1 text-left font-mono text-[10px] transition-colors ${
+                        activeFile === sp ? 'bg-amber-500/10 text-amber-800 dark:text-amber-200' : 'text-amber-700 dark:text-amber-300/80 hover:bg-tc-surface'
                       }`}
                     >
                       <Shield className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate">{sp}</span>
-                      <span className="ml-auto text-[9px] text-zinc-500">ro</span>
+                      <span className="ml-auto text-[9px] text-tc-subtle">ro</span>
                     </button>
                   ))}
 
@@ -3596,14 +3596,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 <button
                   type="button"
                   onClick={() => onNewSession(`Session ${sessions.length + 1}`)}
-                  className="flex-1 rounded border border-[#2f2f39] bg-[#16161e] py-1.5 text-[11px] font-medium text-zinc-200 hover:border-emerald-500/40"
+                  className="flex-1 rounded border border-tc-border bg-tc-surface py-1.5 text-[11px] font-medium text-tc-text-2 hover:border-emerald-500/40"
                 >
                   New Session
                 </button>
                 <button
                   type="button"
                   onClick={onForkSession}
-                  className="flex items-center gap-1 rounded border border-[#2f2f39] bg-[#16161e] px-2.5 py-1.5 text-[11px] text-zinc-300 hover:border-zinc-500"
+                  className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 hover:border-tc-border-strong"
                   title="Fork current session"
                 >
                   <GitBranch className="h-3 w-3" />
@@ -3618,12 +3618,12 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     onClick={() => onSwitchSession(s.id)}
                     className={`w-full rounded-md border px-2.5 py-2 text-left text-[11px] transition-colors ${
                       s.id === session.id
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-zinc-100'
-                        : 'border-transparent bg-[#121217] text-zinc-400 hover:bg-[#191920] hover:text-zinc-200'
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-tc-text'
+                        : 'border-transparent bg-tc-surface text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
                     }`}
                   >
                     <div className="truncate font-medium">{s.label}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 tabular-nums">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-tc-subtle tabular-nums">
                       <span>{s.entries.length} items</span>
                       <span>·</span>
                       <span>{new Date(s.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -3636,8 +3636,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
           {false && activeLeftSection === 'extensions' && (
             <div className="flex flex-1 min-h-0 flex-col p-2.5 space-y-3 overflow-auto">
-              <p className="text-[11px] leading-relaxed text-zinc-400">
-                Register HTTP or SSE MCP servers to inspect tools. <span className="text-amber-400">stdio</span> MCP servers require Local Companion Bridge mode.
+              <p className="text-[11px] leading-relaxed text-tc-muted">
+                Register HTTP or SSE MCP servers to inspect tools. <span className="text-amber-700 dark:text-amber-400">stdio</span> MCP servers require Local Companion Bridge mode.
               </p>
               <form
                 onSubmit={(e) => {
@@ -3656,25 +3656,25 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   setNewMcpName('');
                   setNewMcpUrl('');
                 }}
-                className="space-y-1.5 rounded-md border border-[#26262e] bg-[#121217] p-2"
+                className="space-y-1.5 rounded-md border border-tc-border bg-tc-surface p-2"
               >
                 <input
                   value={newMcpName}
                   onChange={(e) => setNewMcpName(e.target.value)}
                   placeholder="Server name"
-                  className="w-full rounded border border-[#2f2f39] bg-[#0b0b0f] px-2 py-1 text-[11px] text-zinc-100 outline-none"
+                  className="w-full rounded border border-tc-border bg-tc-panel px-2 py-1 text-[11px] text-tc-text outline-none"
                 />
                 <input
                   value={newMcpUrl}
                   onChange={(e) => setNewMcpUrl(e.target.value)}
                   placeholder="https://mcp.example.com/rpc"
-                  className="w-full rounded border border-[#2f2f39] bg-[#0b0b0f] px-2 py-1 font-mono text-[11px] text-zinc-100 outline-none"
+                  className="w-full rounded border border-tc-border bg-tc-panel px-2 py-1 font-mono text-[11px] text-tc-text outline-none"
                 />
                 <div className="flex items-center gap-1.5">
                   <select
                     value={newMcpTransport}
                     onChange={(e) => setNewMcpTransport(e.target.value as 'http' | 'sse' | 'stdio')}
-                    className="rounded border border-[#2f2f39] bg-[#0b0b0f] px-1.5 py-1 text-[11px] text-zinc-200"
+                    className="rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[11px] text-tc-text-2"
                   >
                     <option value="http">HTTP</option>
                     <option value="sse">SSE</option>
@@ -3690,21 +3690,21 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               </form>
               <div className="space-y-2">
                 {mcpServers.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">No MCP servers saved yet.</p>
+                  <p className="text-[11px] text-tc-subtle">No MCP servers saved yet.</p>
                 ) : (
                   mcpServers.map((srv) => (
-                    <div key={srv.id} className="rounded-md border border-[#26262e] bg-[#121217] p-2 text-[11px]">
+                    <div key={srv.id} className="rounded-md border border-tc-border bg-tc-surface p-2 text-[11px]">
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-zinc-200">{srv.name}</span>
-                        <span className="font-mono text-[10px] text-zinc-500">{srv.transport}</span>
+                        <span className="font-medium text-tc-text-2">{srv.name}</span>
+                        <span className="font-mono text-[10px] text-tc-subtle">{srv.transport}</span>
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">{srv.url}</div>
-                      {srv.note && <div className="mt-1 text-[10px] text-amber-400">{srv.note}</div>}
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-tc-subtle">{srv.url}</div>
+                      {srv.note && <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-400">{srv.note}</div>}
                       <div className="mt-2 flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleInspectMcp(srv)}
-                          className="flex items-center gap-1 rounded border border-[#2f2f39] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-emerald-500/50"
+                          className="flex items-center gap-1 rounded border border-tc-border px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-emerald-500/50"
                         >
                           <Plug className="h-2.5 w-2.5" />
                           <span>Test</span>
@@ -3712,7 +3712,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                         <button
                           type="button"
                           onClick={() => onUpdateMcpServers(mcpServers.filter((x) => x.id !== srv.id))}
-                          className="ml-auto text-[10px] text-zinc-500 hover:text-red-400"
+                          className="ml-auto text-[10px] text-tc-subtle hover:text-red-400"
                         >
                           Remove
                         </button>
@@ -3727,10 +3727,10 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
       )}
 
       {/* CENTER PANE: Flagship Interactive Terminal Stream */}
-      <section className="flex flex-1 min-w-0 lg:min-w-[360px] w-full flex-col h-full min-h-0 overflow-hidden bg-[#09090b]">
+      <section className="flex flex-1 min-w-0 lg:min-w-[360px] w-full flex-col h-full min-h-0 overflow-hidden bg-tc-canvas">
         {/* Row 1 (Automatic CLI): Dedicated Horizontal Tab Bar */}
         {showInspectorTabsBar && (
-          <div className="flex flex-row items-center gap-1 shrink-0 w-full overflow-x-auto border-b border-[#222430] bg-[#0b0c10] px-2 py-1.5 font-mono text-[10px]">
+          <div className="flex flex-row items-center gap-1 shrink-0 w-full overflow-x-auto border-b border-tc-border bg-tc-panel px-2 py-1.5 font-mono text-[10px]">
             <button
               type="button"
               onClick={() => {
@@ -3739,8 +3739,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               }}
               className={`whitespace-nowrap shrink-0 rounded px-2 py-1 transition-colors ${
                 !showRight || fullTerminal
-                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
-                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 border border-transparent'
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40'
+                  : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2 border border-transparent'
               }`}
             >
               CLI Output
@@ -3764,8 +3764,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 }}
                 className={`whitespace-nowrap shrink-0 rounded px-2 py-1 transition-colors ${
                   showRight && !fullTerminal && inspectorTab === t.id
-                    ? 'bg-zinc-800 text-zinc-100 border border-zinc-600/70'
-                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 border border-transparent'
+                    ? 'bg-tc-elevated text-tc-text border border-tc-border-strong/70'
+                    : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2 border border-transparent'
                 }`}
               >
                 {t.label}
@@ -3780,8 +3780,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               }}
               className={`whitespace-nowrap shrink-0 rounded px-2 py-1 transition-colors ${
                 showLeft && !fullTerminal
-                  ? 'bg-zinc-800 text-zinc-100 border border-zinc-600/70'
-                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 border border-transparent'
+                  ? 'bg-tc-elevated text-tc-text border border-tc-border-strong/70'
+                  : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2 border border-transparent'
               }`}
             >
               Files
@@ -3790,7 +3790,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {/* Row 2: Compact Live Heartbeat / Terminal Sub-header */}
-        <div className="flex flex-row items-center justify-between gap-2 shrink-0 w-full border-b border-[#26262e] bg-[#0d0d11] px-3 py-1.5 text-[11px] min-w-0">
+        <div className="flex flex-row items-center justify-between gap-2 shrink-0 w-full border-b border-tc-border bg-tc-panel px-3 py-1.5 text-[11px] min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
@@ -3798,7 +3798,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 setFullTerminal(false);
                 setShowLeft((v) => !v);
               }}
-              className="hidden lg:inline-flex rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 shrink-0"
+              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text shrink-0"
               aria-label="Toggle file explorer sidebar"
             >
               {showLeft && !fullTerminal ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
@@ -3806,13 +3806,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             <span
               className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wide shrink-0 ${
                 isLocalWorkspace
-                  ? 'border border-emerald-700/60 bg-emerald-950 text-emerald-300'
-                  : 'border border-zinc-700/60 bg-zinc-800 text-zinc-400'
+                  ? 'border border-emerald-700/60 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                  : 'border border-tc-border/60 bg-tc-elevated text-tc-muted'
               }`}
             >
               {isLocalWorkspace ? 'LOCAL' : 'VIRTUAL'}
             </span>
-            <span className="truncate font-mono text-zinc-300" title={isLocalWorkspace ? localRoot : workspace.name}>
+            <span className="truncate font-mono text-tc-text-2" title={isLocalWorkspace ? localRoot : workspace.name}>
               {isLocalWorkspace ? localRoot : `${workspace.name}${virtualCwd !== '/' ? virtualCwd : ''}`}
             </span>
           </div>
@@ -3820,7 +3820,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
           <div className="flex items-center gap-2 shrink-0">
             {/* Dual Engine Toggle when Local Folder is active */}
             {isLocalWorkspace && (
-              <div className="hidden md:flex items-center rounded border border-[#2b2b35] bg-[#121218] p-0.5 text-[10px] font-mono">
+              <div className="hidden md:flex items-center rounded border border-tc-border bg-tc-surface p-0.5 text-[10px] font-mono">
                 <button
                   type="button"
                   onClick={() => {
@@ -3828,7 +3828,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     onUpdateSession({ ...sessionRef.current, engine: 'tricode', updatedAt: Date.now() });
                   }}
                   className={`rounded px-1.5 py-0.5 ${
-                    engine === 'tricode' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                    engine === 'tricode' ? 'bg-tc-hover text-tc-text' : 'text-tc-muted hover:text-tc-text-2'
                   }`}
                 >
                   TriCode Agent
@@ -3840,7 +3840,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     onUpdateSession({ ...sessionRef.current, engine: 'claude-cli', updatedAt: Date.now() });
                   }}
                   className={`rounded px-1.5 py-0.5 ${
-                    engine === 'claude-cli' ? 'bg-emerald-700/70 text-emerald-100' : 'text-zinc-400 hover:text-zinc-200'
+                    engine === 'claude-cli' ? 'bg-emerald-700/70 text-emerald-800 dark:text-emerald-100' : 'text-tc-muted hover:text-tc-text-2'
                   }`}
                   title={`Uses either a paid Claude account login OR a reachable ANTHROPIC_BASE_URL endpoint (such as FreeLLMAPI at 127.0.0.1:31415). Detected backend: ${getClaudeBackendDisplay(bridge).label}`}
                 >
@@ -3868,9 +3868,9 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 anchorRef={permBtnRef}
                 onClose={() => setShowPermMenu(false)}
                 placement="bottom-end"
-                className="w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-md border border-zinc-700 bg-zinc-950 p-1.5 shadow-2xl"
+                className="w-[320px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-md border border-tc-border bg-tc-canvas p-1.5 shadow-2xl"
               >
-                <div className="px-2 py-1 text-[9.5px] uppercase tracking-wider text-zinc-500 flex items-center justify-between gap-2">
+                <div className="px-2 py-1 text-[9.5px] uppercase tracking-wider text-tc-subtle flex items-center justify-between gap-2">
                   <span className="whitespace-nowrap">Permission Mode</span>
                   <button
                     type="button"
@@ -3878,7 +3878,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       setShowPermMenu(false);
                       setShowPermModal(true);
                     }}
-                    className="whitespace-nowrap text-emerald-400 hover:text-emerald-300 normal-case"
+                    className="whitespace-nowrap text-emerald-700 dark:text-emerald-400 hover:text-emerald-300 normal-case"
                   >
                     Rules (/permissions)
                   </button>
@@ -3889,23 +3889,23 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     type="button"
                     onClick={() => applyPermissionMode(m.id)}
                     title={m.note || m.description}
-                    className={`w-full rounded px-2 py-1.5 text-left text-[11px] hover:bg-zinc-900 ${
-                      permissionMode === m.id ? 'bg-zinc-900 text-zinc-100' : 'text-zinc-300'
+                    className={`w-full rounded px-2 py-1.5 text-left text-[11px] hover:bg-tc-surface ${
+                      permissionMode === m.id ? 'bg-tc-surface text-tc-text' : 'text-tc-text-2'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 font-medium">
                       <span
                         className={`whitespace-nowrap ${
-                          m.tone === 'red' ? 'text-red-300' : m.tone === 'amber' ? 'text-amber-200' : ''
+                          m.tone === 'red' ? 'text-red-700 dark:text-red-300' : m.tone === 'amber' ? 'text-amber-800 dark:text-amber-200' : ''
                         }`}
                       >
                         {m.label}
                       </span>
-                      <code className="shrink-0 whitespace-nowrap text-[9.5px] font-mono text-zinc-500">
+                      <code className="shrink-0 whitespace-nowrap text-[9.5px] font-mono text-tc-subtle">
                         {m.id}
                       </code>
                     </div>
-                    <p className="text-[10px] text-zinc-500 leading-snug mt-0.5 line-clamp-1">
+                    <p className="text-[10px] text-tc-subtle leading-snug mt-0.5 line-clamp-1">
                       {m.description}
                     </p>
                   </button>
@@ -3915,10 +3915,10 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
             {/* Context window meter */}
             <div
-              className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-zinc-400 tabular-nums"
+              className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] text-tc-muted tabular-nums"
               title={`Context used: ${contextBreakdown.totalTokens.toLocaleString()} / ${contextBreakdown.maxTokens.toLocaleString()} tokens`}
             >
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#1e1e26]">
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-tc-elevated">
                 <div
                   className={`h-full transition-all ${
                     contextBreakdown.percent > 80
@@ -3936,7 +3936,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             <button
               type="button"
               onClick={() => setShowRewindModal(true)}
-              className="flex items-center gap-1 rounded border border-[#2b2b35] px-2 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-800 whitespace-nowrap"
+              className="flex items-center gap-1 rounded border border-tc-border px-2 py-0.5 text-[10px] text-tc-text-2 hover:bg-tc-elevated whitespace-nowrap"
               title="Rewind conversation or files (Esc Esc)"
             >
               <RotateCcw className="h-3 w-3" />
@@ -3946,7 +3946,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             <button
               type="button"
               onClick={() => setFullTerminal((v) => !v)}
-              className="hidden lg:inline-flex rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
               title={fullTerminal ? 'Exit full terminal mode' : 'Full terminal mode'}
               aria-label="Toggle full terminal mode"
             >
@@ -3959,7 +3959,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 setFullTerminal(false);
                 setShowRight((v) => !v);
               }}
-              className="hidden lg:inline-flex rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="hidden lg:inline-flex rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text"
               aria-label="Toggle right inspector panel"
             >
               {showRight && !fullTerminal ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
@@ -3969,7 +3969,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* Compact Live Heartbeat Strip (when running or inside Automatic CLI) */}
         {(showInspectorTabsBar || isRunning) && (
-          <div className="flex flex-row items-center justify-between gap-2 shrink-0 w-full border-b border-[#222430] bg-[#0b0c10] px-3 py-1 text-[10.5px] min-w-0">
+          <div className="flex flex-row items-center justify-between gap-2 shrink-0 w-full border-b border-tc-border bg-tc-panel px-3 py-1 text-[10.5px] min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
@@ -3982,26 +3982,26 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     : 'bg-zinc-600'
                 }`}
               />
-              <span className="truncate font-mono font-medium text-zinc-200">
+              <span className="truncate font-mono font-medium text-tc-text-2">
                 {engine === 'claude-cli'
                   ? 'Local claude CLI'
                   : `${activeProviderId}:${activeModel}`}
               </span>
-              <span className="shrink-0 text-zinc-600">·</span>
+              <span className="shrink-0 text-tc-subtle">·</span>
               <span
                 className={`truncate font-mono ${
                   isStalled
-                    ? 'text-amber-300'
+                    ? 'text-amber-700 dark:text-amber-300'
                     : isRunning
-                    ? 'text-emerald-300'
-                    : 'text-zinc-400'
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-tc-muted'
                 }`}
               >
                 {isRunning ? phaseLabel : 'CLI Output ready'}
               </span>
             </div>
             {isRunning && (
-              <span className="shrink-0 whitespace-nowrap rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-emerald-200">
+              <span className="shrink-0 whitespace-nowrap rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-emerald-800 dark:text-emerald-200">
                 {elapsedSec}s
               </span>
             )}
@@ -4010,9 +4010,9 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* 60s Stall Watchdog Banner */}
         {isRunning && isStalled && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/45 bg-amber-500/12 px-4 py-2 text-[11px] text-amber-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/45 bg-amber-500/12 px-4 py-2 text-[11px] text-amber-800 dark:text-amber-100">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
               <span className="font-medium">
                 No response for 60s — stream has paused or the provider is slow.
               </span>
@@ -4024,7 +4024,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   lastEventAtRef.current = Date.now();
                   setIsStalled(false);
                 }}
-                className="rounded border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-500/30"
+                className="rounded border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
               >
                 Wait (+60s)
               </button>
@@ -4039,7 +4039,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     void runAgentTurn(autoDispatch.prompt);
                   }
                 }}
-                className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-500/30"
+                className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:text-sky-100 hover:bg-sky-500/30"
               >
                 Retry Step
               </button>
@@ -4060,7 +4060,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* Goal banner & failover banner */}
         {session.goal && (
-          <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/8 px-4 py-1.5 text-[11px] text-emerald-300">
+          <div className="flex items-center justify-between border-b border-emerald-500/20 bg-emerald-500/8 px-4 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-300">
             <div className="flex items-center gap-2 min-w-0">
               <Target className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-medium">Goal: {session.goal}</span>
@@ -4068,7 +4068,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             <button
               type="button"
               onClick={() => onUpdateSession({ ...session, goal: '', updatedAt: Date.now() })}
-              className="text-emerald-400/70 hover:text-emerald-200"
+              className="text-emerald-700 dark:text-emerald-400/70 hover:text-emerald-200"
               aria-label="Clear goal"
             >
               <X className="h-3 w-3" />
@@ -4076,7 +4076,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
           </div>
         )}
         {fallbackBanner && (
-          <div className="flex items-center justify-between border-b border-amber-500/25 bg-amber-500/10 px-4 py-1.5 text-[11px] text-amber-300">
+          <div className="flex items-center justify-between border-b border-amber-500/25 bg-amber-500/10 px-4 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
             <span>{fallbackBanner}</span>
             <button type="button" onClick={() => setFallbackBanner(null)} aria-label="Dismiss failover banner">
               <X className="h-3 w-3" />
@@ -4084,19 +4084,19 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
           </div>
         )}
         {cliDenials.length > 0 && (
-          <div className="border-b border-amber-500/35 bg-amber-950/35 px-4 py-2.5 text-[11px] space-y-2">
+          <div className="border-b border-amber-500/35 bg-amber-500/35 px-4 py-2.5 text-[11px] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-amber-200">
+              <span className="font-semibold text-amber-800 dark:text-amber-200">
                 claude CLI Permission Denial{cliDenials.length > 1 ? 's' : ''}
               </span>
-              <button type="button" onClick={() => setCliDenials([])} className="text-zinc-400 hover:text-zinc-100">
+              <button type="button" onClick={() => setCliDenials([])} className="text-tc-muted hover:text-tc-text">
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
             {cliDenials.map((d, i) => (
-              <div key={`${d.suggestedRule}_${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-800/50 bg-zinc-950/70 px-2.5 py-1.5">
-                <span className="font-mono text-amber-100">
-                  Denied <code className="text-amber-300">{d.suggestedRule}</code>
+              <div key={`${d.suggestedRule}_${i}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-800/50 bg-tc-canvas/70 px-2.5 py-1.5">
+                <span className="font-mono text-amber-800 dark:text-amber-100">
+                  Denied <code className="text-amber-700 dark:text-amber-300">{d.suggestedRule}</code>
                   {d.reason ? ` — ${d.reason}` : ''}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -4121,14 +4121,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       setCliDenials([]);
                       await runClaudeCliTurn(d.promptText, { extraAllowRules: [d.toolName] });
                     }}
-                    className="rounded border border-emerald-600/60 bg-emerald-950/60 px-2 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-900/60"
+                    className="rounded border border-emerald-600/60 bg-emerald-500/60 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/60"
                   >
                     Allow for session &amp; Retry
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowPermMenu(true)}
-                    className="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-800"
+                    className="rounded border border-tc-border px-2 py-0.5 text-[10px] text-tc-text-2 hover:bg-tc-elevated"
                   >
                     Switch mode
                   </button>
@@ -4140,16 +4140,16 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* Active CLI Engine Bar when claude-cli selected */}
         {isLocalWorkspace && engine === 'claude-cli' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22222e] bg-[#0e1014] px-4 py-1.5 text-[10.5px] font-mono text-zinc-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-1.5 text-[10.5px] font-mono text-tc-text-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-emerald-300">
+              <span className="text-emerald-700 dark:text-emerald-300">
                 Backend: {getClaudeBackendDisplay(bridge).label}
               </span>
               <input
                 value={claudeConfigDir}
                 onChange={(e) => setClaudeConfigDir(e.target.value)}
                 placeholder="CLAUDE_CONFIG_DIR (optional)"
-                className="w-44 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-200 outline-none focus:border-emerald-600"
+                className="w-44 rounded border border-tc-border bg-tc-canvas px-1.5 py-0.5 text-[10px] text-tc-text-2 outline-none focus:border-emerald-600"
               />
             </div>
             <button
@@ -4165,7 +4165,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   continueSession: Boolean(session.claudeSessionId),
                 }).catch((err) => onToast(err instanceof Error ? err.message : 'Launch failed', 'error'))
               }
-              className="inline-flex items-center gap-1 rounded border border-emerald-700/60 bg-emerald-950/60 px-2 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded border border-emerald-700/60 bg-emerald-500/60 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/60 disabled:opacity-40"
             >
               <TerminalSquare className="h-3 w-3" /> Launch Full Interactive claude in Windows Terminal
             </button>
@@ -4193,7 +4193,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {providerError && (
-          <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[11px] text-red-200">
+          <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[11px] text-red-800 dark:text-red-200">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 flex-1 truncate font-mono">
                 {providerError.providerId}:{providerError.model} failed — {providerError.message}
@@ -4204,7 +4204,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     type="button"
                     onClick={() => setShowErrorDetails((v) => !v)}
                     aria-expanded={showErrorDetails}
-                    className="rounded border border-red-400/30 bg-red-950/50 px-2 py-0.5 text-[10.5px] font-medium text-red-200 hover:bg-red-900/50"
+                    className="rounded border border-red-400/30 bg-red-500/50 px-2 py-0.5 text-[10.5px] font-medium text-red-800 dark:text-red-200 hover:bg-red-500/50"
                   >
                     {showErrorDetails ? 'Hide details' : 'Technical details'}
                   </button>
@@ -4217,7 +4217,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     setShowErrorDetails(false);
                     runAgentTurn(p);
                   }}
-                  className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-100 hover:bg-red-500/30"
+                  className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-800 dark:text-red-100 hover:bg-red-500/30"
                 >
                   Retry
                 </button>
@@ -4230,7 +4230,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       setShowErrorDetails(false);
                       onToast('Switched back to gemini:gemini-helium', 'info');
                     }}
-                    className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                    className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                   >
                     Switch back to Gemini
                   </button>
@@ -4243,7 +4243,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     setShowErrorDetails(false);
                     onToast('Started fresh turn context (CLAUDE.md & workspace files kept).', 'success');
                   }}
-                  className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10.5px] font-medium text-cyan-200 hover:bg-cyan-500/25"
+                  className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 text-[10.5px] font-medium text-cyan-800 dark:text-cyan-200 hover:bg-cyan-500/25"
                 >
                   Start fresh turn context
                 </button>
@@ -4254,14 +4254,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     setShowErrorDetails(false);
                   }}
                   aria-label="Dismiss provider error"
-                  className="rounded p-0.5 text-red-300/80 hover:text-red-100"
+                  className="rounded p-0.5 text-red-700 dark:text-red-300/80 hover:text-red-100"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </div>
             </div>
             {showErrorDetails && (providerError.diagnostic || providerError.code || providerError.retryAfter) && (
-              <div className="mt-2 rounded border border-red-500/25 bg-black/30 px-3 py-2 font-mono text-[10px] leading-relaxed text-red-100/90">
+              <div className="mt-2 rounded border border-red-500/25 bg-tc-inset px-3 py-2 font-mono text-[10px] leading-relaxed text-red-800 dark:text-red-100/90">
                 <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
                   {providerError.diagnostic?.httpStatus !== undefined && (
                     <div>HTTP status: {providerError.diagnostic.httpStatus}</div>
@@ -4292,7 +4292,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   )}
                 </div>
                 {providerError.diagnostic?.message && (
-                  <div className="mt-1.5 whitespace-pre-wrap break-words border-t border-red-500/20 pt-1 text-red-200/85">
+                  <div className="mt-1.5 whitespace-pre-wrap break-words border-t border-red-500/20 pt-1 text-red-800 dark:text-red-200/85">
                     {providerError.diagnostic.message}
                   </div>
                 )}
@@ -4311,10 +4311,10 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             );
             if (!switchInfo.switched) return null;
             return (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/25 bg-cyan-500/[0.06] px-4 py-1.5 text-[10.5px] text-cyan-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/25 bg-cyan-500/[0.06] px-4 py-1.5 text-[10.5px] text-cyan-800 dark:text-cyan-200">
                 <span>
-                  Switched from <code className="font-mono text-zinc-200">{switchInfo.previousLabel}</code> →{' '}
-                  <code className="font-mono text-emerald-300">{activeProviderId}:{activeModel}</code>. Foreign thought signatures are never forwarded to Gemini.
+                  Switched from <code className="font-mono text-tc-text-2">{switchInfo.previousLabel}</code> →{' '}
+                  <code className="font-mono text-emerald-700 dark:text-emerald-300">{activeProviderId}:{activeModel}</code>. Foreign thought signatures are never forwarded to Gemini.
                 </span>
                 <button
                   type="button"
@@ -4322,7 +4322,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     setFreshContextAfterIdx(session.entries.length);
                     onToast('Fresh turn context active (CLAUDE.md retained).', 'success');
                   }}
-                  className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-100 hover:bg-cyan-500/25 whitespace-nowrap"
+                  className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-800 dark:text-cyan-100 hover:bg-cyan-500/25 whitespace-nowrap"
                 >
                   Start fresh turn context
                 </button>
@@ -4332,7 +4332,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* Unconfigured provider CTA */}
         {!isProviderConfigured && (
-          <div className="border-b border-amber-500/25 bg-[#0e0e14] px-3 py-2">
+          <div className="border-b border-amber-500/25 bg-tc-panel px-3 py-2">
             {activeProvider.id === 'gemini' ? (
               <GeminiByokBanner
                 compact
@@ -4346,8 +4346,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 }}
               />
             ) : (
-              <div className="flex items-center justify-between gap-2 text-xs text-amber-200">
-                <span>{activeProvider.label} requires configuration before sending prompts.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+                <span className="min-w-0">{activeProvider.label} requires configuration before sending prompts.</span>
                 <button
                   type="button"
                   onClick={() => onOpenSettings(activeProvider.id)}
@@ -4361,16 +4361,16 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {/* Scrollback Stream */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5" data-testid="terminal-stream">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 py-4 space-y-3.5" data-testid="terminal-stream">
           {visibleEntries.length === 0 ? (
-            <div className="mx-auto max-w-2xl py-8 font-mono text-xs text-zinc-400 space-y-5">
+            <div className="mx-auto w-full max-w-2xl py-6 sm:py-8 font-mono text-xs text-tc-muted space-y-5">
               <div>
-                <h2 className="font-sans text-lg font-semibold text-zinc-100">Claude Code Terminal</h2>
-                <p className="mt-1 font-sans text-xs text-zinc-400">
-                  Real multi-turn agentic coding loop using <span className="font-mono text-emerald-400">{activeProviderId}:{activeModel}</span>.
+                <h2 className="font-sans text-lg font-semibold text-tc-text">Claude Code Terminal</h2>
+                <p className="mt-1 font-sans text-xs text-tc-muted break-words">
+                  Real multi-turn agentic coding loop using <span className="font-mono text-emerald-700 dark:text-emerald-400">{activeProviderId}:{activeModel}</span>.
                 </p>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {[
                   { label: 'Init CLAUDE.md', cmd: '/init' },
                   { label: 'Inspect Folder', cmd: 'Glob the workspace files and summarize the project structure and entrypoints.' },
@@ -4381,36 +4381,36 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     key={q.label}
                     type="button"
                     onClick={() => handleSubmit(q.cmd)}
-                    className="rounded-md border border-[#26262e] bg-[#111116] px-3 py-2.5 text-left transition-colors hover:border-emerald-500/40 hover:bg-[#15151c]"
+                    className="min-w-0 overflow-hidden rounded-md border border-tc-border bg-tc-surface px-3 py-2.5 text-left transition-colors hover:border-emerald-500/40 hover:bg-tc-hover"
                   >
-                    <div className="font-sans text-xs font-medium text-zinc-200">{q.label}</div>
-                    <div className="mt-1 truncate text-[11px] text-zinc-500">{q.cmd}</div>
+                    <div className="font-sans text-xs font-medium text-tc-text-2">{q.label}</div>
+                    <div className="mt-1 truncate text-[11px] text-tc-subtle">{q.cmd}</div>
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-zinc-500">
-                Type <kbd className="rounded border border-[#2f2f39] bg-[#16161d] px-1 py-0.5 text-zinc-300">/</kbd> for commands,{' '}
-                <kbd className="rounded border border-[#2f2f39] bg-[#16161d] px-1 py-0.5 text-zinc-300">@</kbd> to attach files,{' '}
-                <kbd className="rounded border border-[#2f2f39] bg-[#16161d] px-1 py-0.5 text-zinc-300">!</kbd> for direct shell,{' '}
-                <kbd className="rounded border border-[#2f2f39] bg-[#16161d] px-1 py-0.5 text-zinc-300">Shift+Tab</kbd> to cycle modes.
+              <p className="text-[11px] leading-relaxed text-tc-subtle">
+                Type <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">/</kbd> for commands,{' '}
+                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">@</kbd> to attach files,{' '}
+                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">!</kbd> for direct shell,{' '}
+                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">Shift+Tab</kbd> to cycle modes.
               </p>
             </div>
           ) : (
             visibleEntries.map((entry) => {
               if (entry.kind === 'user') {
                 return (
-                  <div key={entry.id} className="group flex items-start gap-2.5 rounded-md border border-[#22222b] bg-[#111116] px-3 py-2.5">
-                    <span className="mt-0.5 font-mono text-xs font-semibold text-emerald-400">❯</span>
+                  <div key={entry.id} className="group flex items-start gap-2.5 rounded-md border border-tc-border bg-tc-surface px-3 py-2.5">
+                    <span className="mt-0.5 font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-400">❯</span>
                     <div className="min-w-0 flex-1">
                       {entry.autoBadge && (
-                        <div className="mb-1 inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
+                        <div className="mb-1 inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                           {entry.autoBadge}
                         </div>
                       )}
-                      <div className="whitespace-pre-wrap font-mono text-[12.5px] text-zinc-100">{entry.content}</div>
+                      <div className="whitespace-pre-wrap font-mono text-[12.5px] text-tc-text">{entry.content}</div>
                       {(entry.attachments?.length || entry.isSideQuestion) && (
-                        <div className="mt-1 flex flex-wrap gap-2 text-[10px] font-mono text-zinc-500">
-                          {entry.isSideQuestion && <span className="text-sky-400">/btw side question</span>}
+                        <div className="mt-1 flex flex-wrap gap-2 text-[10px] font-mono text-tc-subtle">
+                          {entry.isSideQuestion && <span className="text-sky-700 dark:text-sky-400">/btw side question</span>}
                           {entry.attachments?.map((f) => (
                             <span key={f}>@{f}</span>
                           ))}
@@ -4421,7 +4421,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => setShowRewindModal(true)}
-                        className="opacity-0 transition-opacity group-hover:opacity-100 text-[10px] text-zinc-500 hover:text-emerald-400 whitespace-nowrap"
+                        className="opacity-0 transition-opacity group-hover:opacity-100 text-[10px] text-tc-subtle hover:text-emerald-400 whitespace-nowrap"
                         title="Rewind to this turn"
                       >
                         Rewind
@@ -4434,18 +4434,18 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               if (entry.kind === 'thinking') {
                 const open = Boolean(expandedThinking[entry.id]);
                 return (
-                  <div key={entry.id} className="rounded border border-[#22222b] bg-[#0e0e13]">
+                  <div key={entry.id} className="rounded border border-tc-border bg-tc-panel">
                     <button
                       type="button"
                       onClick={() => setExpandedThinking((p) => ({ ...p, [entry.id]: !p[entry.id] }))}
-                      className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-200"
+                      className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono text-tc-muted hover:text-tc-text-2"
                     >
                       {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                       <span>Thinking</span>
-                      <span className="ml-auto text-[10px] text-zinc-600">{entry.content.length} chars</span>
+                      <span className="ml-auto text-[10px] text-tc-subtle">{entry.content.length} chars</span>
                     </button>
                     {open && (
-                      <pre className="whitespace-pre-wrap border-t border-[#1e1e26] px-3 py-2 font-mono text-[11px] text-zinc-400">
+                      <pre className="whitespace-pre-wrap border-t border-tc-border px-3 py-2 font-mono text-[11px] text-tc-muted">
                         {entry.content}
                       </pre>
                     )}
@@ -4458,55 +4458,55 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 const open = Boolean(expandedTools[entry.id]) || tc.status === 'awaiting_approval' || Boolean(tc.diff);
                 const statusColor =
                   tc.status === 'completed'
-                    ? 'text-emerald-400'
+                    ? 'text-emerald-700 dark:text-emerald-400'
                     : tc.status === 'denied' || tc.status === 'error'
-                    ? 'text-red-400'
+                    ? 'text-red-700 dark:text-red-400'
                     : tc.status === 'awaiting_approval'
-                    ? 'text-amber-400'
-                    : 'text-sky-400';
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-sky-700 dark:text-sky-400';
                 const argSummary = String(
                   tc.args.path ?? tc.args.command ?? tc.args.pattern ?? tc.args.url ?? tc.args.question ?? tc.args.task ?? ''
                 ).slice(0, 72);
 
                 const diffStats = computeDiffStats(tc.diff);
                 return (
-                  <div key={entry.id} className="overflow-hidden rounded-md border border-white/[0.08] bg-[#0f1014]">
+                  <div key={entry.id} className="overflow-hidden rounded-md border border-tc-border bg-tc-panel">
                     <button
                       type="button"
                       onClick={() => setExpandedTools((p) => ({ ...p, [entry.id]: !p[entry.id] }))}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-[11px] hover:bg-[#16181f]"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-[11px] hover:bg-tc-surface"
                     >
                       {tc.status === 'running' ? (
-                        <Loader2 className="h-3 w-3 animate-spin text-cyan-400 shrink-0" />
+                        <Loader2 className="h-3 w-3 animate-spin text-cyan-700 dark:text-cyan-400 shrink-0" />
                       ) : open ? (
-                        <ChevronDown className="h-3 w-3 text-zinc-500 shrink-0" />
+                        <ChevronDown className="h-3 w-3 text-tc-subtle shrink-0" />
                       ) : (
-                        <ChevronRight className="h-3 w-3 text-zinc-500 shrink-0" />
+                        <ChevronRight className="h-3 w-3 text-tc-subtle shrink-0" />
                       )}
-                      <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-semibold text-zinc-100">{tc.name}</span>
-                      <span className="min-w-0 flex-1 truncate rounded bg-white/[0.02] px-1.5 py-0.5 text-zinc-400">{argSummary}</span>
+                      <span className="rounded bg-tc-inset px-1.5 py-0.5 font-semibold text-tc-text">{tc.name}</span>
+                      <span className="min-w-0 flex-1 truncate rounded bg-tc-inset px-1.5 py-0.5 text-tc-muted">{argSummary}</span>
                       {(diffStats.added > 0 || diffStats.removed > 0) && (
                         <span className="shrink-0 font-mono text-[10px] tabular-nums">
-                          <span className="text-emerald-400">+{diffStats.added}</span>{' '}
-                          <span className="text-red-400">-{diffStats.removed}</span>
+                          <span className="text-emerald-700 dark:text-emerald-400">+{diffStats.added}</span>{' '}
+                          <span className="text-red-700 dark:text-red-400">-{diffStats.removed}</span>
                         </span>
                       )}
                       <span className={`shrink-0 ${statusColor}`}>
                         {tc.status.replace('_', ' ')}
                       </span>
                       {tc.durationMs !== undefined && (
-                        <span className="text-[10px] text-zinc-500 tabular-nums">{tc.durationMs}ms</span>
+                        <span className="text-[10px] text-tc-subtle tabular-nums">{tc.durationMs}ms</span>
                       )}
                     </button>
 
                     {/* Inline unified diff preview */}
                     {open && tc.diff && (
-                      <pre className="max-h-60 overflow-auto border-t border-[#1e1e26] bg-[#09090d] p-2 font-mono text-[11px] leading-snug">
+                      <pre className="max-h-60 overflow-auto border-t border-tc-border bg-tc-canvas p-2 font-mono text-[11px] leading-snug">
                         {tc.diff.split('\n').map((line, i) => {
-                          let cls = 'text-zinc-400';
-                          if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-300';
-                          else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-300';
-                          else if (line.startsWith('@@')) cls = 'text-sky-400';
+                          let cls = 'text-tc-muted';
+                          if (line.startsWith('+') && !line.startsWith('+++')) cls = 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+                          else if (line.startsWith('-') && !line.startsWith('---')) cls = 'bg-red-500/12 text-red-700 dark:text-red-300';
+                          else if (line.startsWith('@@')) cls = 'text-sky-700 dark:text-sky-400';
                           return (
                             <div key={i} className={`px-1.5 ${cls}`}>
                               {line || ' '}
@@ -4520,9 +4520,9 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     {tc.status === 'awaiting_approval' && pendingApproval?.entryId === entry.id && (
                       <div className="border-t border-amber-500/25 bg-amber-500/8 p-3 space-y-2">
                         {tc.name === 'Bash' && (
-                          <div className="font-mono text-[11px] text-amber-200">
+                          <div className="font-mono text-[11px] text-amber-800 dark:text-amber-200">
                             {isDestructiveCommand(String(tc.args.command || '')) && (
-                              <span className="mr-2 font-semibold text-red-400">DESTRUCTIVE:</span>
+                              <span className="mr-2 font-semibold text-red-700 dark:text-red-400">DESTRUCTIVE:</span>
                             )}
                             $ {String(tc.args.command || '')}
                           </div>
@@ -4538,14 +4538,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                           <button
                             type="button"
                             onClick={() => pendingApproval.resolve({ action: 'allow_session' })}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                            className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                           >
                             [s] Allow for session
                           </button>
                           <button
                             type="button"
                             onClick={() => pendingApproval.resolve({ action: 'save_local_rule' })}
-                            className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20"
+                            className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
                             title={`Save ${pendingApproval.suggestedRule} to .claude/settings.local.json`}
                           >
                             [p] Save rule ({pendingApproval.suggestedRule})
@@ -4554,12 +4554,12 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                             value={denyFeedback}
                             onChange={(e) => setDenyFeedback(e.target.value)}
                             placeholder="Optional feedback on deny…"
-                            className="min-w-[140px] flex-1 rounded border border-[#2f2f39] bg-[#0b0b0f] px-2 py-1 text-[11px] text-zinc-100 outline-none"
+                            className="min-w-[140px] flex-1 rounded border border-tc-border bg-tc-panel px-2 py-1 text-[11px] text-tc-text outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => pendingApproval.resolve({ action: 'deny', feedback: denyFeedback })}
-                            className="rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20"
+                            className="rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-[11px] font-medium text-red-700 dark:text-red-300 hover:bg-red-500/20"
                           >
                             [n] Deny
                           </button>
@@ -4570,14 +4570,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     {/* AskUserQuestion interactive options */}
                     {tc.status === 'awaiting_approval' && pendingQuestion?.entryId === entry.id && (
                       <div className="border-t border-sky-500/25 bg-sky-500/8 p-3 space-y-2">
-                        <p className="text-xs font-medium text-zinc-100">{tc.questionPrompt}</p>
+                        <p className="text-xs font-medium text-tc-text">{tc.questionPrompt}</p>
                         <div className="flex flex-wrap gap-2">
                           {(tc.questionOptions || []).map((opt) => (
                             <button
                               key={opt}
                               type="button"
                               onClick={() => pendingQuestion.resolve(opt)}
-                              className="rounded border border-[#3a3a4a] bg-[#161620] px-3 py-1.5 text-xs text-zinc-100 hover:border-emerald-500"
+                              className="rounded border border-tc-border-strong bg-tc-surface px-3 py-1.5 text-xs text-tc-text hover:border-emerald-500"
                             >
                               {opt}
                             </button>
@@ -4588,7 +4588,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
                     {/* Tool output */}
                     {open && tc.output && tc.status !== 'awaiting_approval' && (
-                      <pre className="max-h-56 overflow-auto border-t border-[#1e1e26] bg-[#0a0a0e] p-2.5 font-mono text-[11px] leading-relaxed text-zinc-300 whitespace-pre-wrap">
+                      <pre className="max-h-56 overflow-auto border-t border-tc-border bg-tc-canvas p-2.5 font-mono text-[11px] leading-relaxed text-tc-text-2 whitespace-pre-wrap">
                         {tc.output}
                       </pre>
                     )}
@@ -4598,14 +4598,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
               if (entry.kind === 'shell') {
                 return (
-                  <div key={entry.id} className="overflow-hidden rounded-md border border-[#26262e] bg-[#0b0b0f] font-mono text-[11px]">
-                    <div className="flex items-center justify-between border-b border-[#1d1d24] bg-[#121218] px-3 py-1 text-emerald-400">
+                  <div key={entry.id} className="overflow-hidden rounded-md border border-tc-border bg-tc-panel font-mono text-[11px]">
+                    <div className="flex items-center justify-between border-b border-tc-border bg-tc-surface px-3 py-1 text-emerald-700 dark:text-emerald-400">
                       <span>! {entry.command}</span>
-                      <span className={entry.exitCode === 0 ? 'text-zinc-500' : 'text-red-400'}>
+                      <span className={entry.exitCode === 0 ? 'text-tc-subtle' : 'text-red-700 dark:text-red-400'}>
                         exit {entry.exitCode}
                       </span>
                     </div>
-                    <pre className="max-h-56 overflow-auto p-3 text-zinc-300 whitespace-pre-wrap">
+                    <pre className="max-h-56 overflow-auto p-3 text-tc-text-2 whitespace-pre-wrap">
                       {entry.content}
                     </pre>
                   </div>
@@ -4616,7 +4616,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 return (
                   <pre
                     key={entry.id}
-                    className="whitespace-pre-wrap rounded-md border border-[#23232c] bg-[#0f0f14] px-3 py-2.5 font-mono text-[11px] leading-relaxed text-zinc-300"
+                    className="whitespace-pre-wrap rounded-md border border-tc-border bg-tc-panel px-3 py-2.5 font-mono text-[11px] leading-relaxed text-tc-text-2"
                   >
                     {entry.content}
                   </pre>
@@ -4627,7 +4627,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 return (
                   <div
                     key={entry.id}
-                    className="rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2.5 font-mono text-[11.5px] text-red-200 whitespace-pre-wrap"
+                    className="rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2.5 font-mono text-[11.5px] text-red-800 dark:text-red-200 whitespace-pre-wrap"
                   >
                     {entry.content}
                   </div>
@@ -4636,12 +4636,12 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
               return (
                 <div key={entry.id} className="px-1">
-                  <div className="mb-1 flex items-center gap-2 font-mono text-[10px] text-zinc-500">
-                    <span className="rounded border border-[#2a2a36] bg-[#14141b] px-1.5 py-0.5 text-zinc-200 font-medium">
+                  <div className="mb-1 flex items-center gap-2 font-mono text-[10px] text-tc-subtle">
+                    <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-tc-text-2 font-medium">
                       {entry.provider || activeProviderId}:{entry.model || activeModel}
                     </span>
-                    {entry.kind === 'plan' && <span className="text-sky-400">plan artifact</span>}
-                    {entry.isSideQuestion && <span className="text-sky-400">side answer</span>}
+                    {entry.kind === 'plan' && <span className="text-sky-700 dark:text-sky-400">plan artifact</span>}
+                    {entry.isSideQuestion && <span className="text-sky-700 dark:text-sky-400">side answer</span>}
                   </div>
                   <MarkdownRenderer
                     content={entry.content}
@@ -4660,7 +4660,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         {/* Autocomplete Menus */}
         {(slashSuggestions.length > 0 || fileSuggestions.length > 0) && (
-          <div className="mx-3 mb-1 max-h-52 overflow-auto rounded-md border border-[#2e2e3a] bg-[#121218] shadow-xl">
+          <div className="mx-3 mb-1 max-h-52 overflow-auto rounded-md border border-tc-border bg-tc-surface shadow-xl">
             {slashSuggestions.map((item) => (
               <button
                 key={item.command}
@@ -4669,13 +4669,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   setInput(`${item.command}${item.argsHint ? ' ' : ''}`);
                   inputRef.current?.focus();
                 }}
-                className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-[11px] hover:bg-[#1d1d27]"
+                className="flex w-full items-center gap-3 px-3 py-1.5 text-left text-[11px] hover:bg-tc-elevated"
               >
-                <span className="font-mono font-semibold text-emerald-400 whitespace-nowrap">
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                   {item.command} {item.argsHint || ''}
                 </span>
-                <span className="truncate text-zinc-400">{item.description}</span>
-                <span className="ml-auto text-[10px] text-zinc-600">{item.group}</span>
+                <span className="truncate text-tc-muted">{item.description}</span>
+                <span className="ml-auto text-[10px] text-tc-subtle">{item.group}</span>
               </button>
             ))}
             {fileSuggestions.map((f) => (
@@ -4686,9 +4686,9 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   setInput((prev) => prev.replace(/@([^\s]*)$/, `@${f} `));
                   inputRef.current?.focus();
                 }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono text-[11px] text-zinc-200 hover:bg-[#1d1d27]"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left font-mono text-[11px] text-tc-text-2 hover:bg-tc-elevated"
               >
-                <FileCode2 className="h-3.5 w-3.5 text-zinc-500" />
+                <FileCode2 className="h-3.5 w-3.5 text-tc-subtle" />
                 <span>@{f}</span>
               </button>
             ))}
@@ -4696,7 +4696,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         )}
 
         {/* Composer */}
-        <div ref={composerRef} className="shrink-0 w-full relative border-t border-[#26262e] bg-[#0d0d11] p-2.5">
+        <div ref={composerRef} className="shrink-0 w-full relative border-t border-tc-border bg-tc-panel p-2.5">
           <PortalPopover
             open={showModelPicker}
             anchorRef={composerRef}
@@ -4721,8 +4721,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               onClose={() => setShowModelPicker(false)}
             />
           </PortalPopover>
-          <div className="flex items-end gap-2 rounded-md border border-[#2c2c37] bg-[#09090b] px-3 py-2 focus-within:border-emerald-500/70">
-            <span className="mb-1 font-mono text-sm font-semibold text-emerald-400 select-none">❯</span>
+          <div className="flex items-end gap-2 rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2.5 tc-shadow-sm transition-colors focus-within:border-tc-accent/65">
+            <span className="mb-1 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-400 select-none">❯</span>
             <textarea
               ref={inputRef}
               rows={Math.min(6, Math.max(1, input.split('\n').length))}
@@ -4731,7 +4731,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               onKeyDown={handleKeyDown}
               placeholder="Build or refactor… /model · /help · @file · !ls"
               aria-label="Claude Code terminal prompt input"
-              className="flex-1 resize-none bg-transparent font-mono text-[12.5px] leading-relaxed text-zinc-100 placeholder:text-zinc-600 outline-none"
+              className="flex-1 resize-none bg-transparent font-mono text-[12.5px] leading-relaxed text-tc-text placeholder:text-tc-subtle outline-none"
             />
             {isRunning ? (
               <button
@@ -4748,7 +4748,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 type="button"
                 onClick={() => handleSubmit()}
                 disabled={!input.trim()}
-                className="flex items-center gap-1 rounded bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-40 whitespace-nowrap"
+                className="tc-accent-gradient flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[11px] font-semibold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-40 whitespace-nowrap"
                 aria-label="Send prompt"
               >
                 <Send className="h-3 w-3" />
@@ -4756,7 +4756,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               </button>
             )}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-zinc-500">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-mono text-tc-subtle">
             <div className="flex flex-wrap items-center gap-2">
               <ModelSwitcher
                 providers={providers}
@@ -4782,18 +4782,18 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               <button
                 type="button"
                 onClick={cycleEffortLevel}
-                className="rounded border border-[#2b2b36] bg-[#121217] px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-zinc-100 whitespace-nowrap"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-text-2 transition-colors hover:border-emerald-500/50 hover:text-tc-text whitespace-nowrap"
                 title="Click to cycle reasoning effort (minimal / low / medium / high / max)"
                 aria-label="Cycle reasoning effort"
               >
-                effort: <span className="text-emerald-300">{effort}</span>
+                effort: <span className="text-emerald-700 dark:text-emerald-300">{effort}</span>
               </button>
               <span
                 data-testid="terminal-brain-style-badge"
-                className="rounded border border-[#2b2b36] bg-[#121217] px-2 py-0.5 font-mono text-[10px] text-zinc-400 whitespace-nowrap"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-muted whitespace-nowrap"
                 title="Active Brain thinking style (configured in Auto CLI → Brain)"
               >
-                style: <span className="text-sky-300">{activeBrainStyleLabel}</span>
+                style: <span className="text-sky-700 dark:text-sky-300">{activeBrainStyleLabel}</span>
               </span>
               <span className="hidden sm:inline">Shift+Tab mode · Esc Esc rewind · Ctrl+L clear</span>
             </div>
@@ -4811,8 +4811,8 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         <div
           className={
             showInspectorTabsBar
-              ? 'flex w-full lg:w-[46%] lg:max-w-[640px] lg:min-w-[300px] shrink-0 min-h-[260px] lg:min-h-0 lg:h-full flex-col border-t lg:border-t-0 lg:border-l border-[#26262e]'
-              : 'hidden lg:flex w-[42%] max-w-[680px] min-w-[320px] shrink-0 h-full min-h-0 flex-col border-l border-[#26262e]'
+              ? 'flex w-full lg:w-[46%] lg:max-w-[640px] lg:min-w-[300px] shrink-0 min-h-[260px] lg:min-h-0 lg:h-full flex-col border-t lg:border-t-0 lg:border-l border-tc-border'
+              : 'hidden lg:flex w-[42%] max-w-[680px] min-w-[320px] shrink-0 h-full min-h-0 flex-col border-l border-tc-border'
           }
         >
           <TerminalInspector
@@ -4857,24 +4857,24 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
       {/* Rewind Checkpoint Modal */}
       {showRewindModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-lg border border-[#2e2e3a] bg-[#121218] p-5">
+          <div className="w-full max-w-lg rounded-lg border border-tc-border bg-tc-surface p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-emerald-400" />
-                <h2 className="text-sm font-semibold text-zinc-100">Rewind Checkpoint</h2>
+                <History className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                <h2 className="text-sm font-semibold text-tc-text">Rewind Checkpoint</h2>
               </div>
-              <button type="button" onClick={() => setShowRewindModal(false)} className="text-zinc-400 hover:text-zinc-100">
+              <button type="button" onClick={() => setShowRewindModal(false)} className="text-tc-muted hover:text-tc-text">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="mt-4 max-h-72 space-y-2 overflow-auto">
               {session.checkpoints.length === 0 ? (
-                <p className="text-xs text-zinc-500">No turn checkpoints saved yet in this session.</p>
+                <p className="text-xs text-tc-subtle">No turn checkpoints saved yet in this session.</p>
               ) : (
                 [...session.checkpoints].reverse().map((cp) => (
-                  <div key={cp.id} className="rounded-md border border-[#26262e] bg-[#0c0c10] p-3">
-                    <div className="truncate font-mono text-xs text-zinc-200">{cp.label}</div>
-                    <div className="mt-1 text-[10px] font-mono text-zinc-500">
+                  <div key={cp.id} className="rounded-md border border-tc-border bg-tc-panel p-3">
+                    <div className="truncate font-mono text-xs text-tc-text-2">{cp.label}</div>
+                    <div className="mt-1 text-[10px] font-mono text-tc-subtle">
                       {new Date(cp.timestamp).toLocaleTimeString()} · {Object.keys(cp.filesSnapshot).length} files
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -4888,14 +4888,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                       <button
                         type="button"
                         onClick={() => restoreCheckpoint(cp, true, false)}
-                        className="rounded border border-[#2f2f39] px-2.5 py-1 text-[10px] text-zinc-200 hover:bg-zinc-800"
+                        className="rounded border border-tc-border px-2.5 py-1 text-[10px] text-tc-text-2 hover:bg-tc-elevated"
                       >
                         Files Only
                       </button>
                       <button
                         type="button"
                         onClick={() => restoreCheckpoint(cp, false, true)}
-                        className="rounded border border-[#2f2f39] px-2.5 py-1 text-[10px] text-zinc-200 hover:bg-zinc-800"
+                        className="rounded border border-tc-border px-2.5 py-1 text-[10px] text-tc-text-2 hover:bg-tc-elevated"
                       >
                         Conversation Only
                       </button>
@@ -4911,27 +4911,27 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
       {/* GitHub Public Repo Import Modal */}
       {showGithubModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-lg border border-[#2e2e3a] bg-[#121218] p-5">
+          <div className="w-full max-w-md rounded-lg border border-tc-border bg-tc-surface p-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-zinc-100">Import Public GitHub Repo</h2>
-              <button type="button" onClick={() => setShowGithubModal(false)} className="text-zinc-400 hover:text-zinc-100">
+              <h2 className="text-sm font-semibold text-tc-text">Import Public GitHub Repo</h2>
+              <button type="button" onClick={() => setShowGithubModal(false)} className="text-tc-muted hover:text-tc-text">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1.5 text-xs text-zinc-400">
+            <p className="mt-1.5 text-xs text-tc-muted">
               Imports up to 30 text/source files directly into your virtual workspace.
             </p>
             <input
               value={githubUrl}
               onChange={(e) => setGithubUrl(e.target.value)}
               placeholder="https://github.com/owner/repo"
-              className="mt-3 w-full rounded border border-[#2f2f39] bg-[#09090b] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+              className="mt-3 w-full rounded border border-tc-border bg-tc-canvas px-3 py-2 font-mono text-xs text-tc-text outline-none focus:border-emerald-500"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowGithubModal(false)}
-                className="rounded border border-[#2f2f39] px-3 py-1.5 text-xs text-zinc-300"
+                className="rounded border border-tc-border px-3 py-1.5 text-xs text-tc-text-2"
               >
                 Cancel
               </button>

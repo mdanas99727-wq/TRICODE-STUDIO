@@ -297,7 +297,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
   const renderStatusPill = (entry: GeminiKeyEntry) => {
     if (!entry.enabled) {
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-zinc-800/60 px-2 py-0.5 text-[10px] font-medium text-zinc-500">
+        <span className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-elevated/60 px-2 py-0.5 text-[10px] font-medium text-tc-subtle">
           <Power className="h-2.5 w-2.5" />
           Disabled
         </span>
@@ -306,42 +306,42 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
     switch (entry.health) {
       case 'healthy':
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="h-2.5 w-2.5" />
             Healthy
           </span>
         );
       case 'cooldown':
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-amber-300">
+          <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-amber-700 dark:text-amber-300">
             <Clock className="h-2.5 w-2.5" />
             Cooldown · {formatCooldownRemaining(entry.cooldownUntil, nowMs)}
           </span>
         );
       case 'daily_exhausted':
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-orange-300">
+          <span className="inline-flex items-center gap-1 rounded border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-orange-700 dark:text-orange-300">
             <Clock className="h-2.5 w-2.5" />
             Daily Limit · {formatCooldownRemaining(entry.cooldownUntil, nowMs)}
           </span>
         );
       case 'invalid':
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-300">
+          <span className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-300">
             <AlertCircle className="h-2.5 w-2.5" />
             Invalid 401
           </span>
         );
       case 'needs_verification':
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[10px] font-medium text-yellow-300">
+          <span className="inline-flex items-center gap-1 rounded border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 text-[10px] font-medium text-yellow-700 dark:text-yellow-300">
             <AlertTriangle className="h-2.5 w-2.5" />
             Verify 403
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 rounded border border-white/[0.1] bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+          <span className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] font-medium text-tc-muted">
             Untested
           </span>
         );
@@ -349,24 +349,24 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-emerald-500/25 bg-[#0f1014] p-5">
+    <div className="rounded-xl border border-emerald-500/25 bg-tc-panel p-5">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
               <Sparkles className="h-3.5 w-3.5" />
             </span>
-            <h3 className="text-sm font-semibold text-zinc-100">Gemini Key Pool</h3>
-            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+            <h3 className="text-sm font-semibold text-tc-text">Gemini Key Pool</h3>
+            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
               Free · Own Key Pool
             </span>
-            <span className="rounded border border-white/[0.08] bg-[#16181f] px-2 py-0.5 font-mono text-[10px] tabular-nums text-zinc-300">
+            <span className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] tabular-nums text-tc-text-2">
               {summary.badgeText}
             </span>
           </div>
-          <p className="mt-1.5 text-xs text-zinc-400">
-            Add one or more personal Gemini API keys from different Google Cloud projects for automatic failover on rate limits (429), daily quota exhaustion, or auth errors. Keys are AES-GCM encrypted and sent strictly one-per-request via <code className="rounded bg-white/[0.06] px-1 font-mono text-[10px] text-zinc-300">x-gemini-api-key</code>.
+          <p className="mt-1.5 text-xs text-tc-muted">
+            Add one or more personal Gemini API keys from different Google Cloud projects for automatic failover on rate limits (429), daily quota exhaustion, or auth errors. Keys are AES-GCM encrypted and sent strictly one-per-request via <code className="rounded bg-tc-inset px-1 font-mono text-[10px] text-tc-text-2">x-gemini-api-key</code>.
           </p>
         </div>
 
@@ -374,7 +374,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
           href="https://aistudio.google.com/apikey"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-500/20"
         >
           <ExternalLink className="h-3.5 w-3.5" />
           Get Free Key in AI Studio
@@ -382,10 +382,10 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
       </div>
 
       {/* Honest Quota Info Callout */}
-      <div className="mt-3.5 flex items-start gap-2 rounded-lg border border-white/[0.08] bg-[#16181f] px-3 py-2 text-[11px] leading-relaxed text-zinc-400">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+      <div className="mt-3.5 flex items-start gap-2 rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[11px] leading-relaxed text-tc-muted">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
         <div>
-          <strong className="font-medium text-zinc-200">Per-project quota tip:</strong> Google enforces RPM/TPM/RPD limits per Google Cloud <span className="text-zinc-300">project</span> (not per key). Multiple keys from the same project share the same limit. Daily quotas reset at <span className="text-zinc-300">midnight Pacific Time</span>. Newly created keys in AI Studio may take ~1 minute to activate.
+          <strong className="font-medium text-tc-text-2">Per-project quota tip:</strong> Google enforces RPM/TPM/RPD limits per Google Cloud <span className="text-tc-text-2">project</span> (not per key). Multiple keys from the same project share the same limit. Daily quotas reset at <span className="text-tc-text-2">midnight Pacific Time</span>. Newly created keys in AI Studio may take ~1 minute to activate.
         </div>
       </div>
 
@@ -407,7 +407,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
       )}
 
       {/* Controls Bar */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06] pb-3.5">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-tc-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -426,7 +426,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
               setShowBulkImport((v) => !v);
               setShowAddForm(false);
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#16181f] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/[0.2] hover:text-zinc-100"
+            className="inline-flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong hover:text-tc-text"
           >
             <Upload className="h-3.5 w-3.5" />
             Bulk Import
@@ -437,10 +437,10 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 type="button"
                 onClick={handleTestAll}
                 disabled={testingAll || testingKeyId !== null}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#16181f] px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/[0.2] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong disabled:opacity-50"
               >
                 {testingAll ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700 dark:text-emerald-400" />
                 ) : (
                   <RefreshCw className="h-3.5 w-3.5" />
                 )}
@@ -452,7 +452,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                   onChangePool(resetAllKeyCooldowns(pool));
                   onToast?.('All Gemini key cooldowns reset.', 'info');
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-transparent px-2.5 py-1.5 text-xs font-medium text-zinc-400 transition hover:border-white/[0.16] hover:text-zinc-200"
+                className="inline-flex items-center gap-1.5 rounded-md border border-tc-border bg-transparent px-2.5 py-1.5 text-xs font-medium text-tc-muted transition hover:border-tc-border-strong hover:text-tc-text-2"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Cooldowns
@@ -463,8 +463,8 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
 
         {/* Strategy Selector */}
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-zinc-500">Rotation:</span>
-          <div className="inline-flex rounded-md border border-white/[0.08] bg-[#09090b] p-0.5">
+          <span className="text-[11px] text-tc-subtle">Rotation:</span>
+          <div className="inline-flex rounded-md border border-tc-border bg-tc-canvas p-0.5">
             {(
               [
                 { id: 'failover', label: 'Failover Order' },
@@ -477,8 +477,8 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 onClick={() => onChangePool({ ...pool, strategy: opt.id })}
                 className={`rounded px-2.5 py-1 text-[11px] font-medium transition ${
                   pool.strategy === opt.id
-                    ? 'bg-[#1f232e] text-zinc-100'
-                    : 'text-zinc-500 hover:text-zinc-300'
+                    ? 'bg-tc-elevated text-tc-text'
+                    : 'text-tc-subtle hover:text-tc-text-2'
                 }`}
               >
                 {opt.label}
@@ -492,11 +492,11 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
       {showAddForm && (
         <form
           onSubmit={handleAddKey}
-          className="mt-3.5 rounded-lg border border-emerald-500/20 bg-[#09090b] p-3.5 space-y-3"
+          className="mt-3.5 rounded-lg border border-emerald-500/20 bg-tc-canvas p-3.5 space-y-3"
         >
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+              <label className="mb-1 block text-[11px] font-medium text-tc-muted">
                 Label (optional)
               </label>
               <input
@@ -504,11 +504,11 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 value={newKeyLabel}
                 onChange={(e) => setNewKeyLabel(e.target.value)}
                 placeholder={`Key #${pool.keys.length + 1} (e.g. Personal Free)`}
-                className="w-full rounded-md border border-white/[0.1] bg-[#16181f] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-md border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs text-tc-text placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+              <label className="mb-1 block text-[11px] font-medium text-tc-muted">
                 Project Tag (optional)
               </label>
               <input
@@ -516,13 +516,13 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 value={newKeyProject}
                 onChange={(e) => setNewKeyProject(e.target.value)}
                 placeholder="e.g. project-alpha"
-                className="w-full rounded-md border border-white/[0.1] bg-[#16181f] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
+                className="w-full rounded-md border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs text-tc-text placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+            <label className="mb-1 block text-[11px] font-medium text-tc-muted">
               Gemini API Key
             </label>
             <div className="flex items-center gap-2">
@@ -534,12 +534,12 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                   placeholder="Paste your Gemini API key"
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full rounded-md border border-white/[0.1] bg-[#16181f] py-1.5 pl-2.5 pr-9 font-mono text-xs text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
+                  className="w-full rounded-md border border-tc-border bg-tc-surface py-1.5 pl-2.5 pr-9 font-mono text-xs text-tc-text placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewKeySecret((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-tc-subtle hover:text-tc-text-2"
                   aria-label={showNewKeySecret ? 'Hide key' : 'Show key'}
                 >
                   {showNewKeySecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -552,7 +552,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 Save Key
               </button>
             </div>
-            <p className="mt-1 text-[10px] text-zinc-500">
+            <p className="mt-1 text-[10px] text-tc-subtle">
               Accepts any valid Google AI Studio key format (no strict prefix restriction).
             </p>
           </div>
@@ -561,23 +561,23 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
 
       {/* Bulk Import Drawer */}
       {showBulkImport && (
-        <div className="mt-3.5 rounded-lg border border-white/[0.1] bg-[#09090b] p-3.5 space-y-2.5">
+        <div className="mt-3.5 rounded-lg border border-tc-border bg-tc-canvas p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-200">Bulk Import Keys</span>
-            <span className="text-[10px] text-zinc-500">One key per line · duplicates auto-skipped</span>
+            <span className="text-xs font-medium text-tc-text-2">Bulk Import Keys</span>
+            <span className="text-[10px] text-tc-subtle">One key per line · duplicates auto-skipped</span>
           </div>
           <textarea
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
             rows={4}
             placeholder="Paste your Gemini API keys, one per line..."
-            className="w-full rounded-md border border-white/[0.1] bg-[#16181f] p-2.5 font-mono text-xs text-zinc-100 placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
+            className="w-full rounded-md border border-tc-border bg-tc-surface p-2.5 font-mono text-xs text-tc-text placeholder-zinc-600 focus:border-emerald-500/50 focus:outline-none"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowBulkImport(false)}
-              className="rounded-md border border-white/[0.08] px-3 py-1 text-xs text-zinc-400 hover:text-zinc-200"
+              className="rounded-md border border-tc-border px-3 py-1 text-xs text-tc-muted hover:text-tc-text-2"
             >
               Cancel
             </button>
@@ -595,16 +595,16 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
       {/* Key Pool List */}
       <div className="mt-4 space-y-2">
         {orderedKeys.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-white/[0.1] bg-[#09090b]/60 px-4 py-8 text-center">
-            <KeyRound className="h-6 w-6 text-zinc-600" />
-            <p className="mt-2 text-xs font-medium text-zinc-300">No Gemini API keys added yet</p>
-            <p className="mt-1 max-w-sm text-[11px] text-zinc-500">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-tc-border bg-tc-canvas/60 px-4 py-8 text-center">
+            <KeyRound className="h-6 w-6 text-tc-subtle" />
+            <p className="mt-2 text-xs font-medium text-tc-text-2">No Gemini API keys added yet</p>
+            <p className="mt-1 max-w-sm text-[11px] text-tc-subtle">
               Add your own free key from Google AI Studio to unlock Gemini across Claude Code, Automatic CLI, Multi-AI Chat, Compare Arena, and Prompt Library.
             </p>
             <button
               type="button"
               onClick={() => setShowAddForm(true)}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Your First Key
@@ -625,9 +625,9 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                 className={`rounded-lg border p-3 transition ${
                   entry.enabled
                     ? isActive
-                      ? 'border-emerald-500/30 bg-[#14171d]'
-                      : 'border-white/[0.08] bg-[#16181f]/70'
-                    : 'border-white/[0.05] bg-[#0c0d11] opacity-65'
+                      ? 'border-emerald-500/30 bg-tc-surface'
+                      : 'border-tc-border bg-tc-surface/70'
+                    : 'border-tc-border bg-tc-panel opacity-65'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -638,7 +638,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                         type="button"
                         onClick={() => moveKey(entry.id, -1)}
                         disabled={idx === 0}
-                        className="rounded p-0.5 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-25"
+                        className="rounded p-0.5 text-tc-subtle hover:bg-tc-inset hover:text-tc-text-2 disabled:opacity-25"
                         title="Move higher priority"
                         aria-label="Move key up"
                       >
@@ -648,7 +648,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                         type="button"
                         onClick={() => moveKey(entry.id, 1)}
                         disabled={idx === orderedKeys.length - 1}
-                        className="rounded p-0.5 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200 disabled:opacity-25"
+                        className="rounded p-0.5 text-tc-subtle hover:bg-tc-inset hover:text-tc-text-2 disabled:opacity-25"
                         title="Move lower priority"
                         aria-label="Move key down"
                       >
@@ -656,7 +656,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                       </button>
                     </div>
 
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-white/[0.08] bg-[#09090b] font-mono text-[11px] font-semibold tabular-nums text-zinc-300">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-tc-border bg-tc-canvas font-mono text-[11px] font-semibold tabular-nums text-tc-text-2">
                       #{idx + 1}
                     </span>
 
@@ -666,14 +666,14 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                           type="text"
                           value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)}
-                          className="w-36 rounded border border-white/[0.15] bg-[#09090b] px-2 py-0.5 text-xs text-zinc-100 focus:outline-none"
+                          className="w-36 rounded border border-tc-border-strong bg-tc-canvas px-2 py-0.5 text-xs text-tc-text focus:outline-none"
                           placeholder="Label"
                         />
                         <input
                           type="text"
                           value={editProject}
                           onChange={(e) => setEditProject(e.target.value)}
-                          className="w-28 rounded border border-white/[0.15] bg-[#09090b] px-2 py-0.5 text-xs text-zinc-100 focus:outline-none"
+                          className="w-28 rounded border border-tc-border-strong bg-tc-canvas px-2 py-0.5 text-xs text-tc-text focus:outline-none"
                           placeholder="Project tag"
                         />
                         <button
@@ -686,7 +686,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="text-[10px] text-zinc-500 hover:text-zinc-300"
+                          className="text-[10px] text-tc-subtle hover:text-tc-text-2"
                         >
                           Cancel
                         </button>
@@ -698,15 +698,15 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                         className="group flex items-center gap-1.5 text-left"
                         title="Click to edit label or project tag"
                       >
-                        <span className="text-xs font-semibold text-zinc-100 group-hover:text-emerald-300">
+                        <span className="text-xs font-semibold text-tc-text group-hover:text-emerald-300">
                           {entry.label}
                         </span>
                         {entry.projectTag && (
                           <span
                             className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] ${
                               isDupProject
-                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
-                                : 'border-white/[0.08] bg-[#09090b] text-zinc-400'
+                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                : 'border-tc-border bg-tc-canvas text-tc-muted'
                             }`}
                           >
                             <Layers className="h-2.5 w-2.5" />
@@ -716,19 +716,19 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                       </button>
                     )}
 
-                    <code className="rounded bg-[#09090b] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                    <code className="rounded bg-tc-canvas px-1.5 py-0.5 font-mono text-[10px] text-tc-muted">
                       {maskGeminiKey(entry.apiKey)}
                     </code>
 
                     {renderStatusPill(entry)}
 
                     {isActive && entry.enabled && (
-                      <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                      <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                         Active
                       </span>
                     )}
 
-                    <span className="font-mono text-[10px] tabular-nums text-zinc-500">
+                    <span className="font-mono text-[10px] tabular-nums text-tc-subtle">
                       {reqCount} req today
                     </span>
                   </div>
@@ -739,7 +739,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                       type="button"
                       onClick={() => handleTestOne(entry)}
                       disabled={isTesting || testingAll}
-                      className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#09090b] px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/[0.2] hover:text-zinc-100 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 text-[11px] text-tc-text-2 transition hover:border-tc-border-strong hover:text-tc-text disabled:opacity-40"
                     >
                       {isTesting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3" />}
                       Test
@@ -747,17 +747,17 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleEnabled(entry.id)}
-                      className="rounded border border-white/[0.08] bg-[#09090b] p-1 text-zinc-400 transition hover:border-white/[0.2] hover:text-zinc-100"
+                      className="rounded border border-tc-border bg-tc-canvas p-1 text-tc-muted transition hover:border-tc-border-strong hover:text-tc-text"
                       title={entry.enabled ? 'Disable key' : 'Enable key'}
                       aria-label={entry.enabled ? 'Disable key' : 'Enable key'}
                     >
-                      <Power className={`h-3.5 w-3.5 ${entry.enabled ? 'text-emerald-400' : 'text-zinc-600'}`} />
+                      <Power className={`h-3.5 w-3.5 ${entry.enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-subtle'}`} />
                     </button>
                     {(entry.health !== 'healthy' && entry.health !== 'untested') && (
                       <button
                         type="button"
                         onClick={() => resetSingleKey(entry.id)}
-                        className="rounded border border-white/[0.08] bg-[#09090b] p-1 text-zinc-400 transition hover:border-white/[0.2] hover:text-zinc-100"
+                        className="rounded border border-tc-border bg-tc-canvas p-1 text-tc-muted transition hover:border-tc-border-strong hover:text-tc-text"
                         title="Reset status & cooldown"
                         aria-label="Reset key status"
                       >
@@ -767,7 +767,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
                     <button
                       type="button"
                       onClick={() => removeKey(entry.id)}
-                      className="rounded border border-white/[0.08] bg-[#09090b] p-1 text-zinc-500 transition hover:border-red-500/40 hover:text-red-400"
+                      className="rounded border border-tc-border bg-tc-canvas p-1 text-tc-subtle transition hover:border-red-500/40 hover:text-red-400"
                       title="Remove key"
                       aria-label="Remove key"
                     >
@@ -778,7 +778,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
 
                 {/* Duplicate project tag warning */}
                 {isDupProject && (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-[10px] text-amber-300/90">
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[10px] text-amber-700 dark:text-amber-300/90">
                     <AlertTriangle className="h-3 w-3 shrink-0" />
                     Shares project tag &ldquo;{entry.projectTag}&rdquo; with another key — Google Cloud applies quotas per project, so both may hit 429 together.
                   </p>
@@ -786,7 +786,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
 
                 {/* Last error note */}
                 {entry.lastError && entry.health !== 'healthy' && (
-                  <p className="mt-1.5 rounded border border-red-500/15 bg-red-500/[0.06] px-2 py-1 font-mono text-[10px] text-red-300 break-words">
+                  <p className="mt-1.5 rounded border border-red-500/15 bg-red-500/[0.06] px-2 py-1 font-mono text-[10px] text-red-700 dark:text-red-300 break-words">
                     {entry.lastError}
                     {entry.health === 'needs_verification' && (
                       <>
@@ -810,12 +810,12 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
       </div>
 
       {/* Opt-in FreeLLMAPI Fallback Toggle (Default OFF) */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#09090b] px-3.5 py-2.5">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-tc-border bg-tc-canvas px-3.5 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-zinc-200">
+          <div className="text-xs font-medium text-tc-text-2">
             Auto-fallback to FreeLLMAPI if all Gemini keys are exhausted
           </div>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-tc-subtle">
             Off by default so models never switch silently. When enabled, exhausted pools gracefully hand off to your connected FreeLLMAPI provider with a clear badge.
           </p>
         </div>
@@ -829,7 +829,7 @@ export const GeminiKeyPoolCard: React.FC<GeminiKeyPoolCardProps> = ({
           className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition ${
             pool.autoFallbackToFreeLlm
               ? 'border-emerald-500/60 bg-emerald-500'
-              : 'border-white/[0.15] bg-zinc-800'
+              : 'border-tc-border-strong bg-tc-elevated'
           }`}
         >
           <span

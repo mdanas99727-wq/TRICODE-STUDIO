@@ -248,12 +248,12 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-[#09090b]">
+    <div className="flex h-full min-h-0 bg-tc-canvas">
       {/* List Sidebar */}
-      <aside className="w-72 shrink-0 border-r border-[#26262e] bg-[#0e0e11] flex flex-col">
-        <div className="border-b border-[#26262e] p-3 space-y-2">
+      <aside className="w-72 shrink-0 border-r border-tc-border bg-tc-panel flex flex-col">
+        <div className="border-b border-tc-border p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-zinc-100">Prompt Library</h2>
+            <h2 className="text-xs font-semibold text-tc-text">Prompt Library</h2>
             <button
               type="button"
               onClick={handleCreate}
@@ -264,13 +264,13 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
             </button>
           </div>
           <div className="relative">
-            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-tc-subtle" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search templates…"
               aria-label="Search prompt library"
-              className="w-full rounded border border-[#2f2f39] bg-[#09090b] py-1.5 pl-8 pr-2.5 text-xs text-zinc-100 outline-none focus:border-emerald-500"
+              className="w-full rounded border border-tc-border bg-tc-canvas py-1.5 pl-8 pr-2.5 text-xs text-tc-text outline-none focus:border-emerald-500"
             />
           </div>
           <div className="flex flex-wrap gap-1">
@@ -281,8 +281,8 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 onClick={() => setCategory(cat)}
                 className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${
                   category === cat
-                    ? 'bg-emerald-500/15 text-emerald-300'
-                    : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
                 }`}
               >
                 {cat}
@@ -302,12 +302,12 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
               }}
               className={`w-full rounded-md border px-3 py-2.5 text-left transition-colors ${
                 active?.id === p.id
-                  ? 'border-emerald-500/40 bg-[#16161f] text-zinc-100'
-                  : 'border-transparent text-zinc-400 hover:bg-[#14141a] hover:text-zinc-200'
+                  ? 'border-emerald-500/40 bg-tc-surface text-tc-text'
+                  : 'border-transparent text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
               }`}
             >
               <div className="truncate text-xs font-medium">{p.title}</div>
-              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-zinc-500">
+              <div className="mt-1 flex items-center gap-1.5 text-[10px] text-tc-subtle">
                 <span>{p.category}</span>
                 <span>·</span>
                 <span className="font-mono">v{p.version}</span>
@@ -321,16 +321,16 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
       <div className="flex-1 min-w-0 overflow-auto p-6">
         <div className="mx-auto max-w-3xl space-y-5">
           {/* Free Prompt Generator Bar */}
-          <div className="rounded-md border border-[#26262e] bg-[#101016] p-3.5 space-y-2.5">
+          <div className="rounded-md border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-tc-text-2">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Free Prompt Generator &amp; Enhancer</span>
                 <span
                   className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${
                     activeGen.provider.id === 'gemini' && !geminiHasKey
-                      ? 'border-amber-500/35 bg-amber-500/12 text-amber-200'
-                      : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                      ? 'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-200'
+                      : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   }`}
                 >
                   {getFreeProviderBadge(
@@ -383,7 +383,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 }}
                 placeholder="Describe a task to draft a reusable {{variable}} prompt template…"
                 aria-label="Prompt generator goal"
-                className="min-w-0 flex-1 rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500"
+                className="min-w-0 flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500"
               />
               <button
                 type="button"
@@ -398,7 +398,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 type="button"
                 onClick={() => handleGeneratePrompt('enhance')}
                 disabled={generating || !active}
-                className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap"
+                className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40 whitespace-nowrap"
               >
                 {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                 <span>Enhance Active</span>
@@ -407,7 +407,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
           </div>
 
           {!active ? (
-            <div className="flex h-48 items-center justify-center text-xs text-zinc-500">
+            <div className="flex h-48 items-center justify-center text-xs text-tc-subtle">
               Select or create a prompt template.
             </div>
           ) : (
@@ -418,13 +418,13 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                     value={active.title}
                     onChange={(e) => patchActive({ title: e.target.value })}
                     aria-label="Template title"
-                    className="flex-1 rounded border border-[#2f2f39] bg-[#111116] px-3 py-1.5 text-sm font-semibold text-zinc-100 outline-none focus:border-emerald-500"
+                    className="flex-1 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-sm font-semibold text-tc-text outline-none focus:border-emerald-500"
                   />
                   <input
                     value={active.category}
                     onChange={(e) => patchActive({ category: e.target.value })}
                     aria-label="Template category"
-                    className="w-32 rounded border border-[#2f2f39] bg-[#111116] px-2.5 py-1.5 text-xs text-zinc-300 outline-none"
+                    className="w-32 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-xs text-tc-text-2 outline-none"
                   />
                 </div>
                 <button
@@ -434,7 +434,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                     onUpdatePrompts(rest);
                     setActiveId(rest[0]?.id || '');
                   }}
-                  className="flex items-center gap-1 rounded border border-red-500/30 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                  className="flex items-center gap-1 rounded border border-red-500/30 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 hover:bg-red-500/10"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Delete</span>
@@ -442,35 +442,35 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
               </div>
 
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-400">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] text-tc-muted">
                   <span>
-                    Template Body (use <code className="text-emerald-400">{'{{variable}}'}</code> placeholders)
+                    Template Body (use <code className="text-emerald-700 dark:text-emerald-400">{'{{variable}}'}</code> placeholders)
                   </span>
-                  <span className="font-mono text-zinc-500">v{active.version}</span>
+                  <span className="font-mono text-tc-subtle">v{active.version}</span>
                 </div>
                 <textarea
                   rows={9}
                   value={active.body}
                   onChange={(e) => patchActive({ body: e.target.value })}
                   aria-label="Template body"
-                  className="w-full rounded-md border border-[#2f2f39] bg-[#0d0d12] p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none focus:border-emerald-500"
+                  className="w-full rounded-md border border-tc-border bg-tc-panel p-3 font-mono text-xs leading-relaxed text-tc-text outline-none focus:border-emerald-500"
                 />
               </div>
 
               {variables.length > 0 && (
-                <div className="rounded-md border border-[#26262e] bg-[#111116] p-4 space-y-3">
-                  <h3 className="text-xs font-semibold text-zinc-200">Fill Template Variables</h3>
+                <div className="rounded-md border border-tc-border bg-tc-surface p-4 space-y-3">
+                  <h3 className="text-xs font-semibold text-tc-text-2">Fill Template Variables</h3>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {variables.map((v) => (
                       <label key={v} className="block text-[11px]">
-                        <span className="mb-1 block font-mono text-emerald-400">{`{{${v}}}`}</span>
+                        <span className="mb-1 block font-mono text-emerald-700 dark:text-emerald-400">{`{{${v}}}`}</span>
                         <input
                           value={varValues[v] || ''}
                           onChange={(e) =>
                             setVarValues((prev) => ({ ...prev, [v]: e.target.value }))
                           }
                           placeholder={`Value for ${v}`}
-                          className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                          className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none focus:border-emerald-500"
                         />
                       </label>
                     ))}
@@ -478,7 +478,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 border-t border-[#26262e] pt-4">
+              <div className="flex flex-wrap items-center gap-2 border-t border-tc-border pt-4">
                 <button
                   type="button"
                   onClick={() => onRunInArena(compiled)}
@@ -490,7 +490,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenInFreeWeb('ChatGPT')}
-                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Open in ChatGPT (Free)</span>
@@ -498,7 +498,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenInFreeWeb('Claude')}
-                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+                  className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>Open in Claude (Free)</span>
@@ -506,7 +506,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 <button
                   type="button"
                   onClick={() => onRunInChat(compiled)}
-                  className="flex items-center gap-1.5 rounded-md border border-[#2f2f39] bg-[#16161d] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-500"
+                  className="flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-2 text-xs font-medium text-tc-text-2 hover:border-tc-border-strong"
                 >
                   <MessageSquareCode className="h-3.5 w-3.5" />
                   <span>Run in Chat</span>
@@ -514,7 +514,7 @@ export const PromptLibrary: React.FC<PromptLibraryProps> = ({
                 <button
                   type="button"
                   onClick={() => onRunInTerminal(compiled)}
-                  className="flex items-center gap-1.5 rounded-md border border-[#2f2f39] bg-[#16161d] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-500"
+                  className="flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-2 text-xs font-medium text-tc-text-2 hover:border-tc-border-strong"
                 >
                   <Terminal className="h-3.5 w-3.5" />
                   <span>Run in Claude Code</span>

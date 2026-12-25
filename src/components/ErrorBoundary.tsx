@@ -72,27 +72,27 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, State> {
   render() {
     if (this.state.hasError) {
       const containerClass = this.props.inline
-        ? 'flex h-full min-h-[360px] w-full items-center justify-center bg-[#09090b] p-6 text-zinc-100'
-        : 'flex min-h-screen items-center justify-center bg-[#09090b] p-6 text-zinc-100';
+        ? 'flex h-full min-h-[360px] w-full items-center justify-center bg-tc-canvas p-6 text-tc-text'
+        : 'flex min-h-screen items-center justify-center bg-tc-canvas p-6 text-tc-text';
 
       return (
         <div className={containerClass}>
-          <div className="w-full max-w-lg rounded-xl border border-red-500/25 bg-[#0f1014] p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-xl border border-red-500/25 bg-tc-panel p-6 shadow-2xl">
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400">
                 <AlertTriangle className="h-4.5 w-4.5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h1 className="text-sm font-semibold text-zinc-100">
+                <h1 className="text-sm font-semibold text-tc-text">
                   {this.props.scope ? `${this.props.scope} encountered an error` : 'Something went wrong'}
                 </h1>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-tc-muted">
                   The rest of TriCode Studio is still intact. You can reload this tab or copy sanitized diagnostics (all API keys and tokens are automatically scrubbed).
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 max-h-36 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#09090b] p-3 font-mono text-[11px] leading-relaxed text-red-300 break-words">
+            <div className="mt-4 max-h-36 overflow-y-auto rounded-lg border border-tc-border bg-tc-canvas p-3 font-mono text-[11px] leading-relaxed text-red-700 dark:text-red-300 break-words">
               {this.state.message}
             </div>
 
@@ -108,11 +108,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, State> {
               <button
                 type="button"
                 onClick={this.handleCopy}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#16181f] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/[0.22] hover:bg-[#1c1f28]"
+                className="inline-flex items-center gap-1.5 rounded-md border border-tc-border-strong bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong hover:bg-tc-elevated"
               >
                 {this.state.copied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     Copied Diagnostics
                   </>
                 ) : (
@@ -126,7 +126,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, State> {
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="ml-auto text-xs text-zinc-400 transition hover:text-zinc-200"
+                  className="ml-auto text-xs text-tc-muted transition hover:text-tc-text-2"
                 >
                   Reload full app
                 </button>

@@ -182,24 +182,24 @@ export const FileTree: React.FC<FileTreeProps> = ({
               type="button"
               onClick={() => toggleDir(node.path)}
               style={{ paddingLeft: `${8 + depth * 12}px` }}
-              className={`flex w-full items-center gap-1 rounded px-1.5 py-1 text-left text-[11px] hover:bg-white/[0.05] ${
-                heavy ? 'text-zinc-500 opacity-65' : 'text-zinc-300'
+              className={`flex w-full items-center gap-1 rounded px-1.5 py-1 text-left text-[11px] hover:bg-tc-inset ${
+                heavy ? 'text-tc-subtle opacity-65' : 'text-tc-text-2'
               }`}
               title={heavy ? `${node.path} (collapsed generated/deps folder)` : node.path}
             >
               {isOpen ? (
-                <ChevronDown className="h-3 w-3 shrink-0 text-zinc-500" />
+                <ChevronDown className="h-3 w-3 shrink-0 text-tc-subtle" />
               ) : (
-                <ChevronRight className="h-3 w-3 shrink-0 text-zinc-500" />
+                <ChevronRight className="h-3 w-3 shrink-0 text-tc-subtle" />
               )}
               {isOpen ? (
-                <FolderOpen className={`h-3 w-3 shrink-0 ${heavy ? 'text-zinc-600' : 'text-amber-400/80'}`} />
+                <FolderOpen className={`h-3 w-3 shrink-0 ${heavy ? 'text-tc-subtle' : 'text-amber-700 dark:text-amber-400/80'}`} />
               ) : (
-                <Folder className={`h-3 w-3 shrink-0 ${heavy ? 'text-zinc-600' : 'text-amber-400/70'}`} />
+                <Folder className={`h-3 w-3 shrink-0 ${heavy ? 'text-tc-subtle' : 'text-amber-700 dark:text-amber-400/70'}`} />
               )}
               <span className="truncate font-mono">{node.name}</span>
               {heavy && !showHiddenAndDeps && (
-                <span className="ml-auto font-mono text-[9px] text-zinc-600">deps</span>
+                <span className="ml-auto font-mono text-[9px] text-tc-subtle">deps</span>
               )}
             </button>
             {isOpen && node.children && node.children.length > 0 && renderNodes(node.children, depth + 1)}
@@ -213,8 +213,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
           style={{ paddingLeft: `${18 + depth * 12}px` }}
           className={`group flex items-center gap-1.5 rounded px-1.5 py-1 text-[11px] transition-colors ${
             isActive
-              ? 'bg-emerald-500/12 text-emerald-200'
-              : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+              ? 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+              : 'text-tc-muted hover:bg-tc-inset hover:text-tc-text'
           }`}
         >
           <button
@@ -223,14 +223,14 @@ export const FileTree: React.FC<FileTreeProps> = ({
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
             title={node.path}
           >
-            <FileCode2 className="h-3 w-3 shrink-0 text-zinc-500" />
+            <FileCode2 className="h-3 w-3 shrink-0 text-tc-subtle" />
             <span className="truncate font-mono">{node.name}</span>
           </button>
           {onDeleteFile && (
             <button
               type="button"
               onClick={() => onDeleteFile(node.path)}
-              className="hidden shrink-0 rounded p-0.5 text-zinc-600 hover:text-red-400 group-hover:block"
+              className="hidden shrink-0 rounded p-0.5 text-tc-subtle hover:text-red-400 group-hover:block"
               aria-label={`Delete ${node.name}`}
             >
               <Trash2 className="h-2.5 w-2.5" />
@@ -244,14 +244,14 @@ export const FileTree: React.FC<FileTreeProps> = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-1.5">
       <div className="flex items-center gap-1">
-        <div className="flex flex-1 items-center gap-1 rounded border border-white/[0.08] bg-[#09090b] px-2 py-1">
-          <Search className="h-3 w-3 shrink-0 text-zinc-500" />
+        <div className="flex flex-1 items-center gap-1 rounded border border-tc-border bg-tc-canvas px-2 py-1">
+          <Search className="h-3 w-3 shrink-0 text-tc-subtle" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter files…"
             aria-label="Filter workspace files"
-            className="w-full bg-transparent font-mono text-[10.5px] text-zinc-200 placeholder:text-zinc-600 outline-none"
+            className="w-full bg-transparent font-mono text-[10.5px] text-tc-text-2 placeholder:text-tc-subtle outline-none"
           />
         </div>
         <button
@@ -259,8 +259,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
           onClick={() => onToggleHiddenAndDeps(!showHiddenAndDeps)}
           className={`rounded border p-1 transition-colors ${
             showHiddenAndDeps
-              ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-              : 'border-white/[0.08] bg-[#09090b] text-zinc-500 hover:text-zinc-200'
+              ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+              : 'border-tc-border bg-tc-canvas text-tc-subtle hover:text-tc-text-2'
           }`}
           title={showHiddenAndDeps ? 'Hide hidden/deps folders' : 'Show hidden/deps folders (node_modules, .venv, Lib)'}
           aria-label="Toggle hidden and dependency folders"
@@ -271,7 +271,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
       <div className="min-h-0 flex-1 overflow-y-auto space-y-0.5 pr-0.5">
         {visibleTree.length === 0 ? (
-          <p className="px-2 py-3 text-[10.5px] text-zinc-500">No matching files.</p>
+          <p className="px-2 py-3 text-[10.5px] text-tc-subtle">No matching files.</p>
         ) : (
           renderNodes(visibleTree)
         )}

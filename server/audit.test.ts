@@ -1311,8 +1311,8 @@ test('App top bar renders all 8 tabs with min-w-0, shrink-0, truncate, and works
   assert.match(appSrc, /label:\s*'Prompts'/);
   assert.match(appSrc, /label:\s*'Settings'/);
   assert.match(appSrc, /max-w-\[145px\]\s+shrink-0/);
-  assert.match(appSrc, /min-w-0\s+flex-1\s+truncate\s+bg-transparent\s+font-mono\s+text-\[10px\]\s+text-zinc-200\s+outline-none\s+max-w-\[68px\]\s+xl:max-w-\[78px\]/);
-  assert.match(appSrc, /flex\s+min-w-0\s+flex-1\s+items-center\s+justify-center\s+gap-0\.5\s+overflow-x-auto/);
+  assert.match(appSrc, /min-w-0\s+flex-1\s+truncate\s+bg-transparent\s+font-mono\s+text-\[10(?:\.5)?px\]\s+text-tc-text\s+outline-none\s+max-w-\[70px\]\s+xl:max-w-\[82px\]/);
+  assert.match(appSrc, /flex\s+min-w-0\s+flex-1\s+items-center\s+(?:justify-start\s+md:)?justify-center\s+gap-0\.5\s+overflow-x-auto/);
   assert.match(appSrc, /<span className="hidden lg:inline">\{label\}<\/span>/);
 });
 

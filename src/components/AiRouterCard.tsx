@@ -85,17 +85,17 @@ interface AiRouterCardProps {
 }
 
 const PROVIDER_BADGE_CLASS: Record<RouterProviderId, string> = {
-  gemini: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
-  nvidia: 'border-lime-500/40 bg-lime-500/10 text-lime-200',
-  kilo: 'border-violet-500/40 bg-violet-500/10 text-violet-200',
-  openrouter: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-200',
-  groq: 'border-orange-500/40 bg-orange-500/10 text-orange-200',
-  cohere: 'border-teal-500/40 bg-teal-500/10 text-teal-200',
-  cloudflare: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
-  zai: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-200',
-  mistral: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
-  siliconflow: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-200',
-  custom: 'border-zinc-500/40 bg-zinc-500/10 text-zinc-200',
+  gemini: 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-200',
+  nvidia: 'border-lime-500/40 bg-lime-500/10 text-lime-800 dark:text-lime-200',
+  kilo: 'border-violet-500/40 bg-violet-500/10 text-violet-800 dark:text-violet-200',
+  openrouter: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200',
+  groq: 'border-orange-500/40 bg-orange-500/10 text-orange-800 dark:text-orange-200',
+  cohere: 'border-teal-500/40 bg-teal-500/10 text-teal-800 dark:text-teal-200',
+  cloudflare: 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200',
+  zai: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:text-cyan-200',
+  mistral: 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200',
+  siliconflow: 'border-fuchsia-500/40 bg-fuchsia-500/10 text-fuchsia-800 dark:text-fuchsia-200',
+  custom: 'border-tc-border-strong/40 bg-zinc-500/10 text-tc-text-2',
 };
 
 const COMPACT_BAR = (used: number, limit?: number, label?: string) => {
@@ -104,13 +104,13 @@ const COMPACT_BAR = (used: number, limit?: number, label?: string) => {
   const barColor = pct >= 90 ? 'bg-red-400' : pct >= 70 ? 'bg-amber-400' : 'bg-emerald-400';
   return (
     <div className="min-w-[88px] flex-1 space-y-0.5">
-      <div className="flex items-center justify-between text-[9.5px] font-mono text-zinc-400 tabular-nums">
+      <div className="flex items-center justify-between text-[9.5px] font-mono text-tc-muted tabular-nums">
         <span>{label}</span>
         <span>
           {used}/{limit}
         </span>
       </div>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+      <div className="h-1 w-full overflow-hidden rounded-full bg-tc-elevated">
         <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -754,13 +754,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
   };
 
   return (
-    <div className="space-y-3 rounded-lg border border-sky-500/25 bg-[#0e1016] p-3.5">
+    <div className="space-y-3 rounded-lg border border-sky-500/25 bg-tc-panel p-3.5">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <Shield className="h-4 w-4 text-sky-400" />
-            <h3 className="text-sm font-semibold text-zinc-100">AI Router</h3>
+            <Shield className="h-4 w-4 text-sky-700 dark:text-sky-400" />
+            <h3 className="text-sm font-semibold text-tc-text">AI Router</h3>
           </div>
           <button
             type="button"
@@ -776,8 +776,8 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             aria-label="Toggle Free-Only Lock"
             className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
               freeOnlyLock
-                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                : 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25'
+                : 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-200 hover:bg-amber-500/25'
             }`}
           >
             {freeOnlyLock ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
@@ -786,18 +786,18 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           <span
             className={`rounded border px-2 py-0.5 font-mono text-[10.5px] tabular-nums ${
               summary.enabledCount === 0
-                ? 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                ? 'border-tc-border bg-tc-surface text-tc-muted'
                 : summary.readyCount === 0
-                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                ? 'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-200'
                 : summary.readyCount < summary.enabledCount
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {summary.summaryPill}
           </span>
           {latestCatalogSyncTs > 0 && (
-            <span className="font-mono text-[9.5px] text-zinc-500 tabular-nums">
+            <span className="font-mono text-[9.5px] text-tc-subtle tabular-nums">
               Catalog synced {Math.max(1, Math.round((nowMs - latestCatalogSyncTs) / 60_000))}m ago
             </span>
           )}
@@ -819,7 +819,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 autoRoutingProfile: profile,
               });
             }}
-            className="rounded border border-[#2c2f3e] bg-[#141720] px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-sky-500"
+            className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none focus:border-sky-500"
           >
             <option value="balanced">Balanced Free</option>
             <option value="fastest">Fastest Free</option>
@@ -833,7 +833,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             type="button"
             onClick={handleSyncAllCatalogs}
             disabled={syncingCatalogs}
-            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 disabled:opacity-40"
           >
             {syncingCatalogs ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
             Sync Now
@@ -842,7 +842,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           <button
             type="button"
             onClick={() => openAddModal('nvidia')}
-            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Provider / Key
@@ -851,7 +851,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           <button
             type="button"
             onClick={() => setBulkOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2f3e] bg-[#141720] px-2 py-1 text-[11px] text-zinc-300 hover:border-sky-500/40"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 hover:border-sky-500/40"
           >
             <Upload className="h-3 w-3" />
             Bulk Import
@@ -861,7 +861,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             type="button"
             onClick={handleTestAll}
             disabled={testingAll || orderedEntries.length === 0}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2f3e] bg-[#141720] px-2 py-1 text-[11px] text-zinc-300 hover:border-sky-500/40 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 hover:border-sky-500/40 disabled:opacity-40"
           >
             {testingAll ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
             Test All
@@ -874,7 +874,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
               onToast('Cleared all AI Router cooldown timers.', 'info');
             }}
             disabled={orderedEntries.length === 0}
-            className="inline-flex items-center gap-1 rounded border border-[#2c2f3e] bg-[#141720] px-2 py-1 text-[11px] text-zinc-300 hover:border-amber-500/40 disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 hover:border-amber-500/40 disabled:opacity-40"
           >
             <RotateCcw className="h-3 w-3" />
             Reset Cooldowns
@@ -884,16 +884,16 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
       {/* Auto-Heal Summary Banner */}
       {router.autoHealNotice && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/30 bg-emerald-500/[0.08] px-2.5 py-1.5 text-[11px] text-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/30 bg-emerald-500/[0.08] px-2.5 py-1.5 text-[11px] text-emerald-800 dark:text-emerald-200">
           <span className="inline-flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-300" />
             {router.autoHealNotice}
           </span>
           <button
             type="button"
             onClick={() => onChangeRouter({ ...router, autoHealNotice: undefined })}
             aria-label="Dismiss auto-heal notice"
-            className="rounded p-0.5 text-emerald-300 hover:bg-emerald-500/20"
+            className="rounded p-0.5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -902,16 +902,16 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
       {/* Gentle Dismissible Gemini Free Tier Info Badge */}
       {hasGeminiRoutes && !router.geminiFreeTierNoticeDismissed && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-sky-500/25 bg-sky-500/[0.06] px-2.5 py-1.5 text-[10.5px] text-sky-200/90">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-sky-500/25 bg-sky-500/[0.06] px-2.5 py-1.5 text-[10.5px] text-sky-800 dark:text-sky-200/90">
           <span className="inline-flex items-center gap-1.5">
-            <Info className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+            <Info className="h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-300" />
             Gemini Free Tier quota is enforced per Google Cloud project — multiple keys in the same project share quota.
           </span>
           <button
             type="button"
             onClick={() => onChangeRouter({ ...router, geminiFreeTierNoticeDismissed: true })}
             aria-label="Dismiss Gemini Free Tier info"
-            className="rounded p-0.5 text-sky-300 hover:bg-sky-500/20"
+            className="rounded p-0.5 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20"
           >
             <X className="h-3 w-3" />
           </button>
@@ -924,13 +924,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           <button
             type="button"
             onClick={() => setQuarantineOpen((v) => !v)}
-            className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[10.5px] text-amber-200"
+            className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[10.5px] text-amber-800 dark:text-amber-200"
           >
             <span className="inline-flex items-center gap-1.5 font-medium">
               {quarantineOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
               Auto-Quarantined Models ({quarantinedModels.length})
             </span>
-            <span className="font-mono text-[9.5px] text-amber-300/75">
+            <span className="font-mono text-[9.5px] text-amber-700 dark:text-amber-300/75">
               402 paid · 410 retired · 404 missing
             </span>
           </button>
@@ -939,13 +939,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
               {quarantinedModels.map((rec) => (
                 <div
                   key={`${rec.providerId}:${rec.modelId}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#2a2520] bg-[#141210] px-2 py-1 text-[10px]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px]"
                 >
                   <div className="min-w-0 flex items-center gap-1.5">
-                    <span className="font-mono text-zinc-200 truncate">
+                    <span className="font-mono text-tc-text-2 truncate">
                       {rec.providerId}:{rec.modelId}
                     </span>
-                    <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.2 font-mono text-[8.5px] text-amber-200">
+                    <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1 py-0.2 font-mono text-[8.5px] text-amber-800 dark:text-amber-200">
                       {rec.reason === 'paid_402'
                         ? '402 Paid-blocked'
                         : rec.reason === 'retired_410'
@@ -968,7 +968,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                       });
                       onToast(`Un-quarantined ${rec.providerId}:${rec.modelId}.`, 'info');
                     }}
-                    className="rounded border border-zinc-600 bg-zinc-800 px-1.5 py-0.5 text-[9.5px] text-zinc-200 hover:border-sky-500/50"
+                    className="rounded border border-tc-border-strong bg-tc-elevated px-1.5 py-0.5 text-[9.5px] text-tc-text-2 hover:border-sky-500/50"
                   >
                     Un-quarantine
                   </button>
@@ -981,11 +981,11 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
       {/* Bulk Import Panel */}
       {bulkOpen && (
-        <div className="space-y-2 rounded border border-[#292d3b] bg-[#12151e] p-2.5">
+        <div className="space-y-2 rounded border border-tc-border bg-tc-surface p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-300">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-tc-text-2">
               <span>Bulk paste API keys (one per line):</span>
-              <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-emerald-300">
+              <label className="inline-flex cursor-pointer items-center gap-1 text-[10.5px] text-emerald-700 dark:text-emerald-300">
                 <input
                   type="checkbox"
                   checked={bulkAutoDetect}
@@ -994,12 +994,12 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 />
                 Auto-detect from key prefix
               </label>
-              <span className="text-zinc-500">fallback:</span>
+              <span className="text-tc-subtle">fallback:</span>
               <select
                 aria-label="Bulk import fallback provider"
                 value={bulkProvider}
                 onChange={(e) => setBulkProvider(e.target.value as RouterProviderId)}
-                className="rounded border border-[#2e3242] bg-[#0b0d13] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-100"
+                className="rounded border border-tc-border bg-tc-panel px-1.5 py-0.5 font-mono text-[10.5px] text-tc-text"
               >
                 {ROUTER_PROVIDER_PRESETS.filter((p) => p.id !== 'custom').map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1008,7 +1008,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 ))}
               </select>
             </div>
-            <button type="button" onClick={() => setBulkOpen(false)} className="text-zinc-500 hover:text-zinc-200">
+            <button type="button" onClick={() => setBulkOpen(false)} className="text-tc-subtle hover:text-tc-text-2">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1017,7 +1017,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             onChange={(e) => setBulkText(e.target.value)}
             rows={3}
             placeholder="Paste keys (nvapi-, sk-or-, gsk_, AIza, or unprefixed) — one per line…"
-            className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 focus:border-sky-500 focus:outline-none"
+            className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-[11px] text-tc-text focus:border-sky-500 focus:outline-none"
           />
           <div className="flex justify-end gap-2">
             <button
@@ -1033,15 +1033,15 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
       {/* Provider Filter Chips & Search */}
       {orderedEntries.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#1f2330] bg-[#11131b] p-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface p-2">
           <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setProviderFilter('all')}
               className={`rounded border px-2 py-0.5 text-[10.5px] font-medium transition-colors tabular-nums ${
                 providerFilter === 'all'
-                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                  : 'border-[#272b3a] bg-[#141720] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                  : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
               }`}
             >
               All ({summary.readyCount}/{summary.enabledCount})
@@ -1057,8 +1057,8 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                   onClick={() => setProviderFilter(active ? 'all' : pid)}
                   className={`rounded border px-2 py-0.5 text-[10.5px] font-medium transition-colors tabular-nums ${
                     active
-                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                      : 'border-[#272b3a] bg-[#141720] text-zinc-400 hover:text-zinc-200'
+                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                      : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
                   }`}
                 >
                   {pPreset.shortName} ({pSum.readyCount}/{pSum.enabledCount})
@@ -1067,14 +1067,14 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             })}
           </div>
           <div className="relative min-w-[170px] flex-1 sm:flex-initial">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-tc-subtle" />
             <input
               type="text"
               value={routeSearch}
               onChange={(e) => setRouteSearch(e.target.value)}
               placeholder="Search routes, models, tags…"
               aria-label="Filter AI Router routes"
-              className="w-full rounded border border-[#2a2e3d] bg-[#090a0f] py-1 pl-6 pr-2 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
+              className="w-full rounded border border-tc-border bg-tc-canvas py-1 pl-6 pr-2 text-[11px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500 focus:outline-none"
             />
           </div>
         </div>
@@ -1082,21 +1082,21 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
       {/* Route Cards (Collapsible Provider Groups) */}
       {orderedEntries.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded border border-dashed border-[#2b2e3d] bg-[#11131a] py-6 text-center">
-          <p className="text-xs text-zinc-400">
+        <div className="flex flex-col items-center justify-center gap-2 rounded border border-dashed border-tc-border bg-tc-surface py-6 text-center">
+          <p className="text-xs text-tc-muted">
             No routes configured yet. Add Gemini, NVIDIA NIM, Kilo, OpenRouter, Groq, Cohere, Cloudflare AI, Z.AI, Mistral, SiliconFlow, or a Custom OpenAI-compatible key.
           </p>
           <button
             type="button"
             onClick={() => openAddModal('gemini')}
-            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
           >
             <Plus className="h-3.5 w-3.5" />
             Add First Route
           </button>
         </div>
       ) : filteredGroups.length === 0 ? (
-        <div className="rounded border border-dashed border-[#2b2e3d] bg-[#11131a] py-5 text-center text-xs text-zinc-400">
+        <div className="rounded border border-dashed border-tc-border bg-tc-surface py-5 text-center text-xs text-tc-muted">
           No routes match your current filter.
         </div>
       ) : (
@@ -1148,10 +1148,10 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             return (
               <div
                 key={providerId}
-                className="overflow-hidden rounded-md border border-[#232736] bg-[#10131b]"
+                className="overflow-hidden rounded-md border border-tc-border bg-tc-surface"
                 data-router-group={providerId}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1c202d] bg-[#131722] px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-surface px-2.5 py-1.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -1160,25 +1160,25 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                     className="flex min-w-0 items-center gap-1.5 text-left"
                   >
                     {isCollapsed ? (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-tc-muted" />
                     ) : (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-tc-muted" />
                     )}
                     <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${PROVIDER_BADGE_CLASS[providerId]}`}>
                       {groupPreset.shortName}
                     </span>
                     {groupPreset.name !== groupPreset.shortName && (
-                      <span className="text-[11px] font-medium text-zinc-200 truncate">
+                      <span className="text-[11px] font-medium text-tc-text-2 truncate">
                         {groupPreset.name}
                       </span>
                     )}
                     <span
                       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                         groupSummary.readyCount === 0
-                          ? 'border-red-500/35 bg-red-500/10 text-red-300'
+                          ? 'border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300'
                           : groupSummary.readyCount < groupSummary.enabledCount
-                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                          : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
                       {groupSummary.readyCount}/{groupSummary.enabledCount} ready
@@ -1204,14 +1204,14 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                           }}
                           placeholder="model-id"
                           aria-label={`Custom model ID for ${groupPreset.shortName} group`}
-                          className="w-40 rounded border border-sky-500/60 bg-[#090a0f] px-1.5 py-0.5 font-mono text-[10px] text-zinc-100 focus:outline-none"
+                          className="w-40 rounded border border-sky-500/60 bg-tc-canvas px-1.5 py-0.5 font-mono text-[10px] text-tc-text focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() =>
                             handleSetModelForGroup(providerId, groupModelDrafts[providerId] || '')
                           }
-                          className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 hover:bg-sky-500/25"
+                          className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                         >
                           Apply
                         </button>
@@ -1219,7 +1219,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                           type="button"
                           onClick={() => setGroupModelCustomId(null)}
                           aria-label="Cancel custom group model"
-                          className="rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+                          className="rounded p-0.5 text-tc-subtle hover:text-tc-text-2"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -1236,7 +1236,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                             }
                             setGroupModelDrafts((prev) => ({ ...prev, [providerId]: e.target.value }));
                           }}
-                          className="max-w-[260px] rounded border border-[#2c3142] bg-[#0b0d13] px-1.5 py-0.5 font-mono text-[10px] text-zinc-200 hover:border-sky-500/50 focus:border-sky-500 focus:outline-none"
+                          className="max-w-[260px] rounded border border-tc-border bg-tc-panel px-1.5 py-0.5 font-mono text-[10px] text-tc-text-2 hover:border-sky-500/50 focus:border-sky-500 focus:outline-none"
                         >
                           {groupModels.map((m) => (
                             <option key={m} value={m}>
@@ -1248,7 +1248,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                         <button
                           type="button"
                           onClick={() => handleSetModelForGroup(providerId, selectedGroupModel)}
-                          className="rounded border border-[#2c3142] bg-[#161a26] px-2 py-0.5 text-[10px] font-medium text-zinc-200 hover:border-sky-500/50"
+                          className="rounded border border-tc-border bg-tc-elevated px-2 py-0.5 text-[10px] font-medium text-tc-text-2 hover:border-sky-500/50"
                         >
                           Set Model for Group
                         </button>
@@ -1256,7 +1256,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                     )}
 
                     {paidHiddenInGroup > 0 && (
-                      <span className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-amber-200/90">
+                      <span className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-amber-800 dark:text-amber-200/90">
                         {paidHiddenInGroup} paid hidden by Free-Only Lock
                       </span>
                     )}
@@ -1267,7 +1267,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                         onClick={handleVerifyNvidiaModelsPaced}
                         disabled={verifyingNvidia || testingAll || groupSummary.enabledCount === 0}
                         title="Test 1 model candidate at a time with backoff and share the working model across all NVIDIA keys"
-                        className="inline-flex items-center gap-1 rounded border border-lime-500/40 bg-lime-500/10 px-2 py-0.5 text-[10px] text-lime-200 hover:bg-lime-500/20 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded border border-lime-500/40 bg-lime-500/10 px-2 py-0.5 text-[10px] text-lime-800 dark:text-lime-200 hover:bg-lime-500/20 disabled:opacity-40"
                       >
                         {verifyingNvidia ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : 'Verify NVIDIA Models'}
                       </button>
@@ -1278,7 +1278,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                       onClick={() => handleFetchGroupModels(providerId)}
                       disabled={isGroupFetching || testingAll || groupSummary.enabledCount === 0}
                       title={`Fetch active models from ${groupPreset.shortName}`}
-                      className="inline-flex items-center gap-1 rounded border border-[#2c3142] bg-[#161a26] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-sky-500/50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-elevated px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-sky-500/50 disabled:opacity-40"
                     >
                       {isGroupFetching ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : 'Fetch Models'}
                     </button>
@@ -1287,7 +1287,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                       type="button"
                       onClick={() => handleTestGroup(providerId)}
                       disabled={isGroupTesting || testingAll || groupSummary.enabledCount === 0}
-                      className="inline-flex items-center gap-1 rounded border border-[#2c3142] bg-[#161a26] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-sky-500/50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-elevated px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-sky-500/50 disabled:opacity-40"
                     >
                       {isGroupTesting ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <RefreshCw className="h-2.5 w-2.5" />}
                       Test Group
@@ -1296,9 +1296,9 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 </div>
 
                 {!isCollapsed && retiredNvidiaCount > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[11px] text-amber-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/25 bg-amber-500/[0.08] px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
                     <span className="inline-flex items-center gap-1.5">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
                       {retiredNvidiaCount} NVIDIA route{retiredNvidiaCount === 1 ? ' uses' : 's use'} a retired model (410 EOL).
                     </span>
                     <button
@@ -1306,7 +1306,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                       onClick={() =>
                         handleSetModelForGroup('nvidia', 'nvidia/nemotron-3.5-super-vl-120b-a12b')
                       }
-                      className="rounded border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-500/30"
+                      className="rounded border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
                     >
                       Migrate to nvidia/nemotron-3.5-super-vl-120b-a12b
                     </button>
@@ -1346,18 +1346,18 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
 
                       const pillCls =
                         pill.tone === 'green'
-                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                           : pill.tone === 'amber'
-                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
                           : pill.tone === 'red'
-                          ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                          : 'border-zinc-700 bg-zinc-800/70 text-zinc-400';
+                          ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                          : 'border-tc-border bg-tc-elevated/70 text-tc-muted';
 
                       return (
                         <div
                           key={entry.id}
                           className={`rounded-md border p-2.5 transition-colors ${
-                            entry.enabled ? 'border-[#252836] bg-[#12151e]' : 'border-[#1d202b] bg-[#0e1017] opacity-65'
+                            entry.enabled ? 'border-tc-border bg-tc-surface' : 'border-tc-border bg-tc-panel opacity-65'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1368,7 +1368,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                   onClick={() => moveEntry(globalIndex, -1)}
                                   disabled={globalIndex === 0}
                                   aria-label="Move route up"
-                                  className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25"
+                                  className="rounded p-0.5 text-tc-subtle hover:bg-tc-elevated hover:text-tc-text-2 disabled:opacity-25"
                                 >
                                   <ArrowUp className="h-3 w-3" />
                                 </button>
@@ -1377,13 +1377,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                   onClick={() => moveEntry(globalIndex, 1)}
                                   disabled={globalIndex === orderedEntries.length - 1}
                                   aria-label="Move route down"
-                                  className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25"
+                                  className="rounded p-0.5 text-tc-subtle hover:bg-tc-elevated hover:text-tc-text-2 disabled:opacity-25"
                                 >
                                   <ArrowDown className="h-3 w-3" />
                                 </button>
                               </div>
 
-                              <span className="font-mono text-[10px] text-zinc-500 tabular-nums">#{globalIndex + 1}</span>
+                              <span className="font-mono text-[10px] text-tc-subtle tabular-nums">#{globalIndex + 1}</span>
                               <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${PROVIDER_BADGE_CLASS[entry.providerId]}`}>
                                 {preset.shortName}
                               </span>
@@ -1393,7 +1393,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 value={entry.label}
                                 onChange={(e) => updateEntry(entry.id, { label: e.target.value })}
                                 aria-label="Route label"
-                                className="w-28 sm:w-36 rounded border border-transparent bg-transparent px-1 py-0.5 text-[11.5px] font-medium text-zinc-100 hover:border-[#2e3242] focus:border-sky-500 focus:bg-[#090a0f] focus:outline-none"
+                                className="w-28 sm:w-36 rounded border border-transparent bg-transparent px-1 py-0.5 text-[11.5px] font-medium text-tc-text hover:border-tc-border focus:border-sky-500 focus:bg-tc-canvas focus:outline-none"
                               />
 
                               {editingModelId === entry.id ? (
@@ -1418,7 +1418,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                     }
                                   }}
                                   aria-label="Custom route model ID"
-                                  className="w-48 rounded border border-sky-500/60 bg-[#090a0f] px-1.5 py-0.5 font-mono text-[10.5px] text-zinc-100 focus:outline-none"
+                                  className="w-48 rounded border border-sky-500/60 bg-tc-canvas px-1.5 py-0.5 font-mono text-[10.5px] text-tc-text focus:outline-none"
                                 />
                               ) : (
                                 <select
@@ -1432,7 +1432,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                     }
                                     updateEntry(entry.id, { defaultModel: e.target.value });
                                   }}
-                                  className="max-w-[210px] rounded border border-[#2a2e3d] bg-[#0b0d13] px-1.5 py-0.5 font-mono text-[10px] text-zinc-200 hover:border-sky-500/50 focus:border-sky-500 focus:outline-none"
+                                  className="max-w-[210px] rounded border border-tc-border bg-tc-panel px-1.5 py-0.5 font-mono text-[10px] text-tc-text-2 hover:border-sky-500/50 focus:border-sky-500 focus:outline-none"
                                 >
                                   {modelChoices.map((m) => (
                                     <option key={m} value={m}>
@@ -1445,13 +1445,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 </select>
                               )}
 
-                              <span className="inline-flex items-center gap-1 rounded border border-[#242836] bg-[#0b0d13] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                              <span className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-panel px-1.5 py-0.5 font-mono text-[10px] text-tc-muted">
                                 {revealed ? entry.apiKey || '(none)' : entry.maskedKey}
                                 {entry.apiKey && (
                                   <button
                                     type="button"
                                     onClick={() => setRevealedIds((p) => ({ ...p, [entry.id]: !p[entry.id] }))}
-                                    className="text-zinc-500 hover:text-zinc-200"
+                                    className="text-tc-subtle hover:text-tc-text-2"
                                     aria-label={revealed ? 'Mask key' : 'Reveal key'}
                                   >
                                     {revealed ? <EyeOff className="h-2.5 w-2.5" /> : <Eye className="h-2.5 w-2.5" />}
@@ -1471,15 +1471,15 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 title="Prefer this route when tool calling is active"
                                 className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] ${
                                   entry.supportsTools !== false
-                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                                    : 'border-zinc-700 bg-zinc-900 text-zinc-500'
+                                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-tc-border bg-tc-surface text-tc-subtle'
                                 }`}
                               >
                                 <Wrench className="h-2.5 w-2.5" />
                                 Tools OK
                               </button>
 
-                              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2a2e3d] bg-[#161923] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[10px] text-tc-text-2">
                                 <input
                                   type="checkbox"
                                   checked={entry.enabled}
@@ -1495,8 +1495,8 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 aria-label={`Edit ${entry.label}`}
                                 className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] ${
                                   isEditingThis
-                                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
-                                    : 'border-[#2a2e3d] bg-[#161923] text-zinc-200 hover:border-sky-500/50'
+                                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                                    : 'border-tc-border bg-tc-elevated text-tc-text-2 hover:border-sky-500/50'
                                 }`}
                               >
                                 <Pencil className="h-2.5 w-2.5" />
@@ -1507,7 +1507,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 type="button"
                                 onClick={() => handleTestSingle(entry)}
                                 disabled={testingId === entry.id || testingAll || isGroupTesting}
-                                className="inline-flex items-center gap-1 rounded border border-[#2a2e3d] bg-[#161923] px-2 py-0.5 text-[10px] text-zinc-200 hover:border-sky-500/50 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-elevated px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-sky-500/50 disabled:opacity-50"
                               >
                                 {testingId === entry.id ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : 'Test'}
                               </button>
@@ -1516,7 +1516,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 type="button"
                                 onClick={() => deleteEntry(entry.id)}
                                 aria-label={`Remove ${entry.label}`}
-                                className="rounded p-1 text-zinc-500 hover:bg-red-500/10 hover:text-red-300"
+                                className="rounded p-1 text-tc-subtle hover:bg-red-500/10 hover:text-red-300"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1535,32 +1535,32 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                               {COMPACT_BAR(entry.requestsThisMinute, entry.rpmLimit, 'Min')}
                               {COMPACT_BAR(entry.requestsThisMonth, entry.monthlyLimit, 'Month')}
                               {!entry.rpdLimit && !entry.monthlyLimit && (
-                                <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                                <span className="font-mono text-[10px] text-tc-subtle tabular-nums">
                                   Today: {entry.requestsToday} req
                                 </span>
                               )}
                               {entry.rateHeaders?.freeModelDailyLimit !== undefined && (
-                                <span className="rounded border border-indigo-500/35 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-indigo-200 tabular-nums">
+                                <span className="rounded border border-indigo-500/35 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-indigo-800 dark:text-indigo-200 tabular-nums">
                                   Free daily: {entry.rateHeaders.freeModelDailyUsed ?? 0}/{entry.rateHeaders.freeModelDailyLimit}
                                 </span>
                               )}
                               {entry.rateHeaders?.remainingRequests !== undefined && (
-                                <span className="rounded border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-orange-200 tabular-nums">
+                                <span className="rounded border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-orange-800 dark:text-orange-200 tabular-nums">
                                   Remaining: {entry.rateHeaders.remainingRequests}
                                   {entry.rateHeaders.limitRequests ? `/${entry.rateHeaders.limitRequests}` : ''} req
                                   {entry.rateHeaders.remainingTokens !== undefined ? ` · ${entry.rateHeaders.remainingTokens} tok` : ''}
                                 </span>
                               )}
                               {entry.routedVia && (
-                                <span className="font-mono text-[9.5px] text-zinc-500">via {entry.routedVia}</span>
+                                <span className="font-mono text-[9.5px] text-tc-subtle">via {entry.routedVia}</span>
                               )}
                             </div>
                           )}
 
                           {isEditingThis && (
-                            <div className="mt-2 space-y-2 rounded border border-sky-500/30 bg-[#0d1018] p-2.5">
+                            <div className="mt-2 space-y-2 rounded border border-sky-500/30 bg-tc-panel p-2.5">
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <label className="block space-y-1 text-[10.5px] text-zinc-300">
+                                <label className="block space-y-1 text-[10.5px] text-tc-text-2">
                                   <span>
                                     API Key {preset.keyPrefixHint ? `(${preset.keyPrefixHint})` : ''}
                                   </span>
@@ -1571,13 +1571,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                       onChange={(e) => setEditKeyDraft(e.target.value)}
                                       placeholder={preset.keyPrefixHint || 'Paste API key…'}
                                       aria-label={`API Key for ${entry.label}`}
-                                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-[11px] text-zinc-100 focus:border-sky-500 focus:outline-none"
+                                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] text-tc-text focus:border-sky-500 focus:outline-none"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => setEditKeyReveal((v) => !v)}
                                       aria-label={editKeyReveal ? 'Hide key' : 'Show key'}
-                                      className="rounded border border-[#2b2e3d] bg-[#141720] p-1 text-zinc-400 hover:text-zinc-200"
+                                      className="rounded border border-tc-border bg-tc-surface p-1 text-tc-muted hover:text-tc-text-2"
                                     >
                                       {editKeyReveal ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                                     </button>
@@ -1585,7 +1585,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 </label>
 
                                 {entry.providerId === 'cloudflare' && (
-                                  <label className="block space-y-1 text-[10.5px] text-zinc-300">
+                                  <label className="block space-y-1 text-[10.5px] text-tc-text-2">
                                     <span>Cloudflare Account ID (32-char hex)</span>
                                     <input
                                       type="text"
@@ -1593,13 +1593,13 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                       onChange={(e) => setEditAccountIdDraft(e.target.value)}
                                       placeholder="0123456789abcdef0123456789abcdef"
                                       aria-label={`Cloudflare Account ID for ${entry.label}`}
-                                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-[11px] text-zinc-100 focus:border-sky-500 focus:outline-none"
+                                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] text-tc-text focus:border-sky-500 focus:outline-none"
                                     />
                                   </label>
                                 )}
 
                                 {entry.providerId === 'custom' && (
-                                  <label className="block space-y-1 text-[10.5px] text-zinc-300">
+                                  <label className="block space-y-1 text-[10.5px] text-tc-text-2">
                                     <span>Base URL</span>
                                     <input
                                       type="text"
@@ -1607,7 +1607,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                       onChange={(e) => setEditBaseUrlDraft(e.target.value)}
                                       placeholder="https://api.example.com/v1"
                                       aria-label={`Base URL for ${entry.label}`}
-                                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-[11px] text-zinc-100 focus:border-sky-500 focus:outline-none"
+                                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] text-tc-text focus:border-sky-500 focus:outline-none"
                                     />
                                   </label>
                                 )}
@@ -1616,7 +1616,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setEditingEntryId(null)}
-                                  className="rounded border border-[#2c2f3e] px-2 py-0.5 text-[10.5px] text-zinc-300 hover:bg-zinc-800"
+                                  className="rounded border border-tc-border px-2 py-0.5 text-[10.5px] text-tc-text-2 hover:bg-tc-elevated"
                                 >
                                   Cancel
                                 </button>
@@ -1632,9 +1632,9 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                           )}
 
                           {isOpenRouterPaid && (
-                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/25 bg-amber-500/[0.06] px-2 py-1 text-[10px] text-amber-200">
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/25 bg-amber-500/[0.06] px-2 py-1 text-[10px] text-amber-800 dark:text-amber-200">
                               <span className="inline-flex items-center gap-1">
-                                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-300" />
+                                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-700 dark:text-amber-300" />
                                 Paid OpenRouter model slug (<span className="font-mono">{entry.defaultModel}</span>) — may fail without credits.
                               </span>
                               <div className="flex items-center gap-1">
@@ -1643,14 +1643,14 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                                   onClick={() =>
                                     updateEntry(entry.id, { defaultModel: `${entry.defaultModel}:free` })
                                   }
-                                  className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-amber-100 hover:bg-amber-500/25"
+                                  className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-amber-800 dark:text-amber-100 hover:bg-amber-500/25"
                                 >
                                   Switch to :free
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => updateEntry(entry.id, { defaultModel: 'openrouter/free' })}
-                                  className="rounded border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-indigo-100 hover:bg-indigo-500/25"
+                                  className="rounded border border-indigo-400/40 bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-indigo-800 dark:text-indigo-100 hover:bg-indigo-500/25"
                                 >
                                   openrouter/free
                                 </button>
@@ -1659,20 +1659,20 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                           )}
 
                           {hasDupTag && (
-                            <div className="mt-1.5 flex items-center gap-1 text-[10px] text-amber-300">
+                            <div className="mt-1.5 flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-300">
                               <AlertTriangle className="h-3 w-3 shrink-0" />
                               Duplicate org/project tag "{entry.orgOrProjectTag}" — keys in the same org/project may share quota.
                             </div>
                           )}
 
                           {entry.lastError && (
-                            <div className="mt-1.5 rounded border border-red-500/20 bg-red-500/[0.06] px-2 py-1 font-mono text-[10px] text-red-200/90 break-words">
+                            <div className="mt-1.5 rounded border border-red-500/20 bg-red-500/[0.06] px-2 py-1 font-mono text-[10px] text-red-800 dark:text-red-200/90 break-words">
                               {entry.lastError}
                               {entry.lastStatus === 403 && preset.forbiddenHint403 && (
-                                <div className="mt-0.5 font-sans text-amber-200/90">{preset.forbiddenHint403}</div>
+                                <div className="mt-0.5 font-sans text-amber-800 dark:text-amber-200/90">{preset.forbiddenHint403}</div>
                               )}
                               {showCf10000Hint && (
-                                <div className="mt-0.5 font-sans text-amber-200/90">{CLOUDFLARE_10000_HINT}</div>
+                                <div className="mt-0.5 font-sans text-amber-800 dark:text-amber-200/90">{CLOUDFLARE_10000_HINT}</div>
                               )}
                             </div>
                           )}
@@ -1688,8 +1688,8 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
       )}
 
       {/* Optional Local Final Fallback Toggles + Privacy Notice */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1e2230] pt-2.5">
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-tc-border pt-2.5">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-tc-text-2">
           <label className="inline-flex cursor-pointer items-center gap-1.5">
             <input
               type="checkbox"
@@ -1709,7 +1709,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             <span>Fallback to Ollama Local (11434)</span>
           </label>
         </div>
-        <span className="text-[10.5px] text-zinc-500">
+        <span className="text-[10.5px] text-tc-subtle">
           Keys stay AES-GCM encrypted locally; only the single active key is sent per request. Free/trial tiers may log prompts — avoid pasting secrets.
         </span>
       </div>
@@ -1717,28 +1717,28 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
       {/* Add Provider / Key Modal */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label="Add Provider to AI Router">
-          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#2f3344] bg-[#0e1017] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#222634] px-4 py-3">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-tc-border-strong bg-tc-panel shadow-2xl">
+            <div className="flex items-center justify-between border-b border-tc-border px-4 py-3">
               <div>
-                <h4 className="text-sm font-semibold text-zinc-100">Add Provider / Key to AI Router</h4>
-                <p className="text-[11px] text-zinc-400">Choose a verified free-tier preset or add a custom OpenAI-compatible endpoint.</p>
+                <h4 className="text-sm font-semibold text-tc-text">Add Provider / Key to AI Router</h4>
+                <p className="text-[11px] text-tc-muted">Choose a verified free-tier preset or add a custom OpenAI-compatible endpoint.</p>
               </div>
-              <button type="button" onClick={() => setAddModalOpen(false)} className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100">
+              <button type="button" onClick={() => setAddModalOpen(false)} className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-12 overflow-y-auto">
               {/* Left: Preset Picker */}
-              <div className="border-b md:border-b-0 md:border-r border-[#222634] p-3 md:col-span-5 space-y-2">
+              <div className="border-b md:border-b-0 md:border-r border-tc-border p-3 md:col-span-5 space-y-2">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-tc-subtle" />
                   <input
                     type="text"
                     value={presetSearch}
                     onChange={(e) => setPresetSearch(e.target.value)}
                     placeholder="Search providers…"
-                    className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] py-1.5 pl-8 pr-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-canvas py-1.5 pl-8 pr-2 text-xs text-tc-text placeholder:text-tc-subtle focus:border-sky-500 focus:outline-none"
                   />
                 </div>
                 <div className="max-h-72 md:max-h-[380px] space-y-1 overflow-y-auto pr-0.5">
@@ -1751,17 +1751,17 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                         onClick={() => selectPreset(p.id)}
                         className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
                           active
-                            ? 'border-sky-500/50 bg-sky-500/12 text-zinc-50'
-                            : 'border-[#1f2330] bg-[#12151e] text-zinc-300 hover:border-[#32374a]'
+                            ? 'border-sky-500/50 bg-sky-500/12 text-tc-text'
+                            : 'border-tc-border bg-tc-surface text-tc-text-2 hover:border-tc-border-strong'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <span className="text-xs font-medium">{p.name}</span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-400" />}
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-400" />}
                         </div>
-                        <div className="mt-0.5 text-[10px] text-zinc-400">{p.limitBadge}</div>
+                        <div className="mt-0.5 text-[10px] text-tc-muted">{p.limitBadge}</div>
                         {p.privacyBadge && (
-                          <div className="mt-1 inline-block rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] text-amber-200">
+                          <div className="mt-1 inline-block rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9.5px] text-amber-800 dark:text-amber-200">
                             {p.privacyBadge}
                           </div>
                         )}
@@ -1775,15 +1775,15 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
               <div className="p-4 md:col-span-7 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-semibold text-zinc-100">{selectedPreset.name}</div>
-                    <div className="text-[11px] text-zinc-400">{selectedPreset.limitBadge}</div>
+                    <div className="text-sm font-semibold text-tc-text">{selectedPreset.name}</div>
+                    <div className="text-[11px] text-tc-muted">{selectedPreset.limitBadge}</div>
                   </div>
                   {selectedPreset.signupUrl && isSafeExternalUrl(selectedPreset.signupUrl) && (
                     <a
                       href={selectedPreset.signupUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/20"
+                      className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
                     >
                       Get Free Key
                       <ExternalLink className="h-3 w-3" />
@@ -1792,60 +1792,60 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 </div>
 
                 {selectedPreset.note && (
-                  <p className="rounded border border-[#242836] bg-[#131620] px-2.5 py-1.5 text-[11px] text-zinc-300">
+                  <p className="rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2">
                     {selectedPreset.note}
                   </p>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <label className="space-y-1 text-[11px] text-zinc-300">
+                  <label className="space-y-1 text-[11px] text-tc-text-2">
                     <span>Label</span>
                     <input
                       type="text"
                       value={draftLabel}
                       onChange={(e) => setDraftLabel(e.target.value)}
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                     />
                   </label>
-                  <label className="space-y-1 text-[11px] text-zinc-300">
+                  <label className="space-y-1 text-[11px] text-tc-text-2">
                     <span>Org / Project Tag (optional)</span>
                     <input
                       type="text"
                       value={draftOrgTag}
                       onChange={(e) => setDraftOrgTag(e.target.value)}
                       placeholder="e.g. personal-org"
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                     />
                   </label>
                 </div>
 
                 {selectedPreset.requiresBaseUrl && (
-                  <label className="block space-y-1 text-[11px] text-zinc-300">
+                  <label className="block space-y-1 text-[11px] text-tc-text-2">
                     <span>Base URL (HTTPS direct or loopback via Companion Bridge)</span>
                     <input
                       type="text"
                       value={draftBaseUrl}
                       onChange={(e) => setDraftBaseUrl(e.target.value)}
                       placeholder="https://api.example.com/v1 or http://127.0.0.1:8080/v1"
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                     />
                   </label>
                 )}
 
                 {selectedPreset.requiresAccountId && (
-                  <label className="block space-y-1 text-[11px] text-zinc-300">
+                  <label className="block space-y-1 text-[11px] text-tc-text-2">
                     <span>Cloudflare Account ID (32-char lowercase hex)</span>
                     <input
                       type="text"
                       value={draftAccountId}
                       onChange={(e) => setDraftAccountId(e.target.value)}
                       placeholder="e.g. 0123456789abcdef0123456789abcdef"
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                     />
                   </label>
                 )}
 
-                <label className="block space-y-1 text-[11px] text-zinc-300">
+                <label className="block space-y-1 text-[11px] text-tc-text-2">
                   <span>API Key {selectedPreset.keyPrefixHint ? `(${selectedPreset.keyPrefixHint})` : ''}</span>
                   <input
                     type="password"
@@ -1860,12 +1860,12 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                       }
                     }}
                     placeholder={selectedPreset.keyPrefixHint || 'Paste API key (auto-detects nvapi-, sk-or-, gsk_, AIza)…'}
-                    className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                   />
                 </label>
 
                 {selectedPresetId === 'custom' && (
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-emerald-200">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-emerald-800 dark:text-emerald-200">
                     <input
                       type="checkbox"
                       checked={draftIsFreeLocal}
@@ -1876,14 +1876,14 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                   </label>
                 )}
 
-                <div className="space-y-1.5 text-[11px] text-zinc-300">
+                <div className="space-y-1.5 text-[11px] text-tc-text-2">
                   <div className="flex items-center justify-between">
                     <span>Model Mode</span>
                     <button
                       type="button"
                       onClick={handleFetchDraftModels}
                       disabled={fetchingDraftModels}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-medium text-sky-300 hover:underline disabled:opacity-50"
+                      className="inline-flex items-center gap-1 text-[10.5px] font-medium text-sky-700 dark:text-sky-300 hover:underline disabled:opacity-50"
                     >
                       {fetchingDraftModels ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
                       Fetch Models
@@ -1893,7 +1893,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                     aria-label="New route model mode"
                     value={draftModelMode}
                     onChange={(e) => setDraftModelMode(e.target.value as 'auto' | 'pinned')}
-                    className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                   >
                     <option value="auto">Auto (Best Verified Free Model)</option>
                     <option value="pinned">Pin specific model ID</option>
@@ -1906,7 +1906,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                         onChange={(e) => setDraftModel(e.target.value)}
                         list="ai-router-model-suggestions"
                         placeholder={selectedPreset.defaultModel || 'Enter model ID'}
-                        className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none"
+                        className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text focus:border-sky-500 focus:outline-none"
                       />
                       <datalist id="ai-router-model-suggestions">
                         {draftModelsList.map((m) => (
@@ -1918,39 +1918,39 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="space-y-1 text-[10.5px] text-zinc-400">
+                  <label className="space-y-1 text-[10.5px] text-tc-muted">
                     <span>RPM Limit</span>
                     <input
                       type="number"
                       min={0}
                       value={draftRpm}
                       onChange={(e) => setDraftRpm(e.target.value)}
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-xs text-zinc-100"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-xs text-tc-text"
                     />
                   </label>
-                  <label className="space-y-1 text-[10.5px] text-zinc-400">
+                  <label className="space-y-1 text-[10.5px] text-tc-muted">
                     <span>RPD Limit</span>
                     <input
                       type="number"
                       min={0}
                       value={draftRpd}
                       onChange={(e) => setDraftRpd(e.target.value)}
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-xs text-zinc-100"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-xs text-tc-text"
                     />
                   </label>
-                  <label className="space-y-1 text-[10.5px] text-zinc-400">
+                  <label className="space-y-1 text-[10.5px] text-tc-muted">
                     <span>Monthly Cap</span>
                     <input
                       type="number"
                       min={0}
                       value={draftMonthly}
                       onChange={(e) => setDraftMonthly(e.target.value)}
-                      className="w-full rounded border border-[#2b2e3d] bg-[#090a0f] px-2 py-1 font-mono text-xs text-zinc-100"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-xs text-tc-text"
                     />
                   </label>
                 </div>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-tc-text-2">
                   <input
                     type="checkbox"
                     checked={draftSupportsTools}
@@ -1962,11 +1962,11 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-[#222634] px-4 py-2.5">
+            <div className="flex items-center justify-end gap-2 border-t border-tc-border px-4 py-2.5">
               <button
                 type="button"
                 onClick={() => setAddModalOpen(false)}
-                className="rounded border border-[#2c2f3e] px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                className="rounded border border-tc-border px-3 py-1.5 text-xs text-tc-text-2 hover:bg-tc-elevated"
               >
                 Cancel
               </button>
@@ -1990,12 +1990,12 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           aria-modal="true"
           aria-label="Disable Free-Only Lock confirmation"
         >
-          <div className="w-full max-w-md rounded-xl border border-amber-500/40 bg-[#11131a] p-4 shadow-2xl space-y-3">
+          <div className="w-full max-w-md rounded-xl border border-amber-500/40 bg-tc-surface p-4 shadow-2xl space-y-3">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" />
               <div className="space-y-1">
-                <h4 className="text-sm font-semibold text-zinc-100">Turn Free-Only Lock OFF?</h4>
-                <p className="text-xs text-zinc-300 leading-relaxed">
+                <h4 className="text-sm font-semibold text-tc-text">Turn Free-Only Lock OFF?</h4>
+                <p className="text-xs text-tc-text-2 leading-relaxed">
                   Disabling Free-Only Lock allows paid and unverified-price models in AI Router. Providers with billing enabled may charge your account.
                 </p>
               </div>
@@ -2004,7 +2004,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
               <button
                 type="button"
                 onClick={() => setFreeLockModalOpen(false)}
-                className="rounded border border-[#2c2f3e] px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
+                className="rounded border border-tc-border px-3 py-1.5 text-xs text-tc-text-2 hover:bg-tc-elevated"
               >
                 Keep Free-Only ON
               </button>
@@ -2015,7 +2015,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
                   onChangeRouter({ ...router, freeOnlyLock: false });
                   onToast('Free-Only Lock turned OFF. Paid models are now unlocked.', 'info');
                 }}
-                className="rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                className="rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
               >
                 Yes, Turn OFF
               </button>

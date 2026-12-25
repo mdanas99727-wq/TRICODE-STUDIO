@@ -651,14 +651,14 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
   if (!activeThread) return null;
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden bg-[#09090b]">
+    <div className="flex h-full min-h-0 overflow-hidden bg-tc-canvas">
       {/* Thread Sidebar */}
-      <aside className="hidden md:flex w-60 flex-col border-r border-[#26262e] bg-[#0e0e11]">
-        <div className="border-b border-[#26262e] p-2.5">
+      <aside className="hidden md:flex w-60 flex-col border-r border-tc-border bg-tc-panel">
+        <div className="border-b border-tc-border p-2.5">
           <button
             type="button"
             onClick={handleCreateThread}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[#2f2f39] bg-[#16161d] py-1.5 text-xs font-medium text-zinc-100 hover:border-emerald-500/50"
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-tc-border bg-tc-surface py-1.5 text-xs font-medium text-tc-text hover:border-emerald-500/50"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>New Chat</span>
@@ -670,8 +670,8 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
               key={t.id}
               className={`group flex items-center gap-1 rounded-md px-2.5 py-2 text-xs transition-colors ${
                 t.id === activeThread.id
-                  ? 'bg-[#191922] text-zinc-100'
-                  : 'text-zinc-400 hover:bg-[#14141a] hover:text-zinc-200'
+                  ? 'bg-tc-elevated text-tc-text'
+                  : 'text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
               }`}
             >
               <button
@@ -680,7 +680,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 className="min-w-0 flex-1 text-left"
               >
                 <div className="truncate font-medium">{t.title}</div>
-                <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
+                <div className="mt-0.5 truncate font-mono text-[10px] text-tc-subtle">
                   {t.provider}:{t.model}
                 </div>
               </button>
@@ -696,7 +696,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                       return remaining.length > 0 ? remaining : prev;
                     });
                   }}
-                  className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-red-400"
+                  className="opacity-0 group-hover:opacity-100 text-tc-subtle hover:text-red-400"
                   aria-label={`Delete chat ${t.title}`}
                 >
                   <Trash2 className="h-3 w-3" />
@@ -709,7 +709,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
 
       {/* Main Chat Area */}
       <div className="flex flex-1 min-w-0 min-h-0 flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] bg-[#0d0d11] px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <ModelSwitcher
               providers={providers}
@@ -727,8 +727,8 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
             <span
               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap ${
                 isFreeWeb
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                  : 'border-[#2f2f39] bg-[#16161d] text-zinc-300'
+                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                  : 'border-tc-border bg-tc-surface text-tc-text-2'
               }`}
             >
               {authBadge}
@@ -746,16 +746,16 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
           <button
             type="button"
             onClick={() => setShowParams((v) => !v)}
-            className="rounded border border-[#2f2f39] px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-[#181820]"
+            className="rounded border border-tc-border px-2.5 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated"
           >
             {showParams ? 'Hide Controls' : 'System & Params'}
           </button>
         </div>
 
         {showParams && (
-          <div className="grid gap-3 border-b border-[#26262e] bg-[#111116] px-4 py-3 md:grid-cols-[1fr_200px_160px]">
+          <div className="grid gap-3 border-b border-tc-border bg-tc-surface px-4 py-3 md:grid-cols-[1fr_200px_160px]">
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
+              <div className="mb-1 flex items-center justify-between text-[11px] text-tc-muted">
                 <span>System Prompt</span>
                 <div className="flex gap-1.5">
                   {SYSTEM_PRESETS.map((p) => (
@@ -763,7 +763,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                       key={p.label}
                       type="button"
                       onClick={() => patchThread(activeThread.id, (t) => ({ ...t, systemPrompt: p.value }))}
-                      className="text-[10px] text-emerald-400 hover:underline"
+                      className="text-[10px] text-emerald-700 dark:text-emerald-400 hover:underline"
                     >
                       {p.label}
                     </button>
@@ -774,10 +774,10 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 rows={2}
                 value={activeThread.systemPrompt}
                 onChange={(e) => patchThread(activeThread.id, (t) => ({ ...t, systemPrompt: e.target.value }))}
-                className="w-full rounded border border-[#2f2f39] bg-[#09090b] p-2 font-mono text-[11px] text-zinc-200 outline-none"
+                className="w-full rounded border border-tc-border bg-tc-canvas p-2 font-mono text-[11px] text-tc-text-2 outline-none"
               />
             </div>
-            <label className="text-[11px] text-zinc-400">
+            <label className="text-[11px] text-tc-muted">
               <span>Temperature: {temperature.toFixed(1)}</span>
               <input
                 type="range"
@@ -789,7 +789,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 className="mt-2 w-full accent-emerald-500"
               />
             </label>
-            <label className="text-[11px] text-zinc-400">
+            <label className="text-[11px] text-tc-muted">
               <span>Max Tokens</span>
               <input
                 type="number"
@@ -798,7 +798,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 step={256}
                 value={maxTokens}
                 onChange={(e) => setMaxTokens(Number(e.target.value))}
-                className="mt-1.5 w-full rounded border border-[#2f2f39] bg-[#09090b] px-2 py-1 font-mono text-xs text-zinc-100 outline-none"
+                className="mt-1.5 w-full rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-xs text-tc-text outline-none"
               />
             </label>
           </div>
@@ -814,8 +814,8 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
             {activeThread.messages.length === 0 ? (
               <div className="mx-auto max-w-xl py-12 text-center space-y-5">
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-100">Multi-AI Chat</h2>
-                  <p className="mt-1.5 text-xs text-zinc-400">
+                  <h2 className="text-base font-semibold text-tc-text">Multi-AI Chat</h2>
+                  <p className="mt-1.5 text-xs text-tc-muted">
                     Fast streaming chat with your own Gemini Free Tier key, FreeLLMAPI, Ollama, or paid Claude / OpenAI. Any code block can be sent straight to the Claude Code Terminal.
                   </p>
                 </div>
@@ -843,17 +843,17 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                   key={m.id}
                   className={`rounded-md border px-4 py-3 ${
                     m.role === 'user'
-                      ? 'border-[#2b2b36] bg-[#131318]'
-                      : 'border-[#22222a] bg-[#0c0c10]'
+                      ? 'border-tc-border bg-tc-surface'
+                      : 'border-tc-border bg-tc-panel'
                   }`}
                 >
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-500">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-tc-subtle">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono font-medium text-zinc-300">
+                      <span className="font-mono font-medium text-tc-text-2">
                         {m.role === 'user' ? 'You' : `${m.provider || activeThread.provider}:${m.model || activeThread.model}`}
                       </span>
                       {m.role === 'assistant' && m.authBadge && (
-                        <span className="rounded border border-[#2f2f39] bg-[#16161d] px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                        <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9px] text-tc-muted">
                           {m.authBadge}
                         </span>
                       )}
@@ -868,7 +868,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                             setEditingMsgId(m.id);
                             setEditingText(m.content);
                           }}
-                          className="text-zinc-500 hover:text-zinc-200"
+                          className="text-tc-subtle hover:text-tc-text-2"
                         >
                           Edit & Fork
                         </button>
@@ -882,7 +882,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                               sendMessage(prevUser.content, activeThread.messages.slice(0, idx - 1));
                             }
                           }}
-                          className="flex items-center gap-1 text-zinc-400 hover:text-emerald-400"
+                          className="flex items-center gap-1 text-tc-muted hover:text-emerald-400"
                         >
                           <RefreshCw className="h-3 w-3" />
                           <span>Regenerate</span>
@@ -903,7 +903,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                             onSelectThread(forked.id);
                             onToast('Forked chat thread.', 'success');
                           }}
-                          className="flex items-center gap-1 text-zinc-400 hover:text-zinc-200"
+                          className="flex items-center gap-1 text-tc-muted hover:text-tc-text-2"
                         >
                           <GitFork className="h-3 w-3" />
                           <span>Fork</span>
@@ -918,7 +918,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                         rows={3}
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
-                        className="w-full rounded border border-[#2f2f39] bg-[#09090b] p-2 font-mono text-xs text-zinc-100"
+                        className="w-full rounded border border-tc-border bg-tc-canvas p-2 font-mono text-xs text-tc-text"
                       />
                       <div className="flex gap-2">
                         <button
@@ -934,7 +934,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditingMsgId(null)}
-                          className="rounded border border-[#2f2f39] px-2.5 py-1 text-[11px] text-zinc-300"
+                          className="rounded border border-tc-border px-2.5 py-1 text-[11px] text-tc-text-2"
                         >
                           Cancel
                         </button>
@@ -942,7 +942,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                     </div>
                   ) : m.error ? (
                     <div className="space-y-2 rounded border border-red-500/30 bg-red-500/10 p-2.5">
-                      <pre className="whitespace-pre-wrap font-mono text-xs text-red-200">{m.error}</pre>
+                      <pre className="whitespace-pre-wrap font-mono text-xs text-red-800 dark:text-red-200">{m.error}</pre>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
@@ -952,7 +952,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                               sendMessage(prevUser.content, activeThread.messages.slice(0, idx - 1));
                             }
                           }}
-                          className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-100 hover:bg-red-500/30"
+                          className="rounded border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10.5px] font-medium text-red-800 dark:text-red-100 hover:bg-red-500/30"
                         >
                           Retry
                         </button>
@@ -969,7 +969,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                                 }));
                                 onToast('Switched chat to router:auto', 'info');
                               }}
-                              className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-200 hover:bg-amber-500/25"
+                              className="rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                             >
                               Use router:auto
                             </button>
@@ -985,7 +985,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                               }));
                               onToast('Switched chat to freellmapi:auto', 'info');
                             }}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                           >
                             Switch to FreeLLMAPI
                           </button>
@@ -1002,7 +1002,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                                 }));
                                 onToast('Switched chat to gemini:gemini-helium', 'info');
                               }}
-                              className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                              className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                             >
                               Switch to Own Gemini
                             </button>
@@ -1011,13 +1011,13 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                     </div>
                   ) : m.role === 'assistant' && !m.content.trim() && m.authBadge === 'Free Web' ? (
                     <div className="space-y-2 rounded border border-dashed border-amber-500/35 bg-amber-500/[0.04] p-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-200/90">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200/90">
                         <span>Waiting for pasted reply from {getFreeWebDefaultLabel(m.provider || activeProvider.id)}…</span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleWebLaunch(activeThread.messages[idx - 1]?.content)}
-                            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                            className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                           >
                             <ExternalLink className="h-3 w-3" />
                             <span>Copy &amp; Open {getFreeWebBrand(m.provider || activeProvider.id) || 'Web'}</span>
@@ -1025,7 +1025,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePasteReplyFromClipboard(m.id)}
-                            className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                            className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                           >
                             <ClipboardPaste className="h-3 w-3" />
                             <span>Paste from Clipboard</span>
@@ -1044,12 +1044,12 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                           }
                         }}
                         placeholder="Or click here and press Ctrl+V to paste directly…"
-                        className="w-full rounded border border-[#2f2f39] bg-[#09090b] p-2 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500"
+                        className="w-full rounded border border-tc-border bg-tc-canvas p-2 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500"
                       />
                     </div>
                   ) : m.role === 'assistant' && !m.content && isStreaming && waitInfo?.messageId === m.id ? (
-                    <div className="flex items-center gap-2 py-0.5 text-xs text-zinc-400">
-                      <span className="inline-block h-2 w-2 rounded-full bg-emerald-400/90 animate-pulse" />
+                    <div className="flex items-center gap-2.5 py-1 text-xs text-tc-muted">
+                      <span className="inline-block h-2 w-2 rounded-full bg-tc-accent animate-pulse" />
                       <span className="font-mono text-[11px] tabular-nums">
                         {waitInfo.isRetrying
                           ? `Retrying via ${waitInfo.routeLabel}… ${waitInfo.elapsedSec}s`
@@ -1063,7 +1063,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                   {m.attachments && m.attachments.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {m.attachments.map((att, i) => (
-                        <span key={i} className="rounded bg-[#1b1b24] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                        <span key={i} className="rounded bg-tc-elevated px-2 py-0.5 font-mono text-[10px] text-tc-text-2">
                           {att.name}
                         </span>
                       ))}
@@ -1085,19 +1085,19 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 jumpToBottomInstant();
               }}
               aria-label="Jump to latest messages"
-              className="absolute bottom-3 right-5 z-10 flex items-center gap-1.5 rounded-full border border-[#3a3a48] bg-[#16161e]/95 px-3 py-1.5 text-[11px] font-medium text-zinc-100 shadow-lg backdrop-blur hover:border-emerald-500/60 hover:bg-[#1d1d27]"
+              className="absolute bottom-3 right-5 z-10 flex items-center gap-1.5 rounded-full border border-tc-border-strong bg-tc-surface/95 px-3.5 py-1.5 text-[11px] font-medium text-tc-text tc-shadow-md backdrop-blur transition-all hover:border-tc-accent/60 hover:bg-tc-elevated"
             >
               {isStreaming && (
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-tc-accent animate-pulse" />
               )}
               <span>Jump to latest</span>
-              <ArrowDown className="h-3.5 w-3.5" />
+              <ArrowDown className="h-3.5 w-3.5 text-tc-accent-text" />
             </button>
           )}
         </div>
 
         {/* Composer */}
-        <div className="border-t border-[#26262e] bg-[#0d0d11] p-3">
+        <div className="border-t border-tc-border bg-tc-panel p-3">
           {!isConfigured && activeProvider.id === 'gemini' && activeThread.messages.length > 0 && (
             <div className="mx-auto mb-2 max-w-3xl">
               <GeminiByokBanner
@@ -1120,11 +1120,11 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
           {isFreeWeb && freeWebBrand && (
             <div className="mx-auto mb-2 max-w-3xl rounded-md border border-amber-500/30 bg-amber-500/[0.06] p-2.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="text-amber-200">
+                <span className="text-amber-800 dark:text-amber-200">
                   <strong>{freeWebBrand} Free Web Mode</strong> — zero API keys. Launch your prompt, then paste the reply back here to format &amp; save it.
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-1 text-[10.5px] text-zinc-300 cursor-pointer">
+                  <label className="flex items-center gap-1 text-[10.5px] text-tc-text-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={sidePopupMode}
@@ -1144,7 +1144,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                   <button
                     type="button"
                     onClick={() => handlePasteReplyFromClipboard()}
-                    className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                    className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                   >
                     <ClipboardPaste className="h-3 w-3" />
                     <span>Paste Reply</span>
@@ -1165,14 +1165,14 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 }}
                 placeholder={`Paste ${freeWebBrand} reply here (Ctrl+V auto-formats & saves)…`}
                 aria-label={`Paste ${freeWebBrand} reply`}
-                className="w-full resize-none rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-[11px] text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-sky-500"
+                className="w-full resize-none rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11px] text-tc-text placeholder:text-tc-subtle outline-none focus:border-sky-500"
               />
             </div>
           )}
           {attachments.length > 0 && (
             <div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-1.5">
               {attachments.map((a, i) => (
-                <span key={i} className="flex items-center gap-1 rounded border border-[#2f2f39] bg-[#16161d] px-2 py-0.5 font-mono text-[10px] text-zinc-200">
+                <span key={i} className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-text-2">
                   {a.name}
                   <button
                     type="button"
@@ -1184,12 +1184,12 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
               ))}
             </div>
           )}
-          <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-md border border-[#2c2c37] bg-[#09090b] px-3 py-2 focus-within:border-emerald-500/70">
+          <div className="mx-auto flex max-w-3xl items-end gap-2.5 rounded-2xl border border-tc-border bg-tc-surface px-3.5 py-2.5 tc-shadow-sm transition-colors focus-within:border-tc-accent/65">
             <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleFileAttach} className="hidden" />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="mb-1 rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              className="mb-0.5 rounded-lg p-1.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-accent-text"
               aria-label="Attach image"
             >
               <Paperclip className="h-4 w-4" />
@@ -1206,13 +1206,13 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
               }}
               placeholder={composerPlaceholder}
               aria-label="Chat message input"
-              className="flex-1 resize-none bg-transparent text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 outline-none"
+              className="flex-1 resize-none bg-transparent py-1 text-[13px] leading-relaxed text-tc-text placeholder:text-tc-subtle outline-none"
             />
             {isStreaming ? (
               <button
                 type="button"
                 onClick={() => abortRef.current?.abort()}
-                className="flex items-center gap-1 rounded bg-red-500 px-3 py-1.5 text-[11px] font-semibold text-white"
+                className="flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-500"
               >
                 <Square className="h-3 w-3 fill-current" />
                 <span>Stop</span>
@@ -1222,9 +1222,9 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 type="button"
                 onClick={() => sendMessage()}
                 disabled={!input.trim() && attachments.length === 0}
-                className="flex items-center gap-1 rounded bg-emerald-500 px-3 py-1.5 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+                className="tc-accent-gradient flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
               >
-                <Send className="h-3 w-3" />
+                <Send className="h-3.5 w-3.5" />
                 <span>Send</span>
               </button>
             )}

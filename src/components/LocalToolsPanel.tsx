@@ -53,13 +53,13 @@ interface LocalToolsPanelProps {
 }
 
 const STATUS_TEXT_CLASS: Record<LocalToolStatus, string> = {
-  installed_verified: 'text-emerald-400',
-  installed_unverified: 'text-amber-300',
-  not_installed: 'text-zinc-500',
-  unavailable: 'text-zinc-500',
-  permission_denied: 'text-red-400',
-  version_incompatible: 'text-amber-400',
-  bridge_disconnected: 'text-zinc-500',
+  installed_verified: 'text-emerald-700 dark:text-emerald-400',
+  installed_unverified: 'text-amber-700 dark:text-amber-300',
+  not_installed: 'text-tc-subtle',
+  unavailable: 'text-tc-subtle',
+  permission_denied: 'text-red-700 dark:text-red-400',
+  version_incompatible: 'text-amber-700 dark:text-amber-400',
+  bridge_disconnected: 'text-tc-subtle',
 };
 
 const PROFILE_OPTIONS: Array<{ id: LocalPermissionProfile; label: string; desc: string }> = [
@@ -292,21 +292,21 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
   ];
 
   return (
-    <section className="rounded-lg border border-[#26262e] bg-[#0f0f14] p-5 space-y-4">
+    <section className="rounded-lg border border-tc-border bg-tc-panel p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Wrench className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <Wrench className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-tc-text">
               Local Execution &amp; Toolchain Engine
             </h2>
-            <span className={`font-mono text-[10.5px] ${isConnected ? 'text-emerald-400' : 'text-zinc-500'}`}>
+            <span className={`font-mono text-[10.5px] ${isConnected ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-subtle'}`}>
               {isConnected
                 ? `Bridge v${snap.localDevice.bridgeVersion || '?'} · ${snap.localDevice.deviceName || deviceIdentity.name}`
                 : 'Bridge disconnected — device-local tools offline'}
             </span>
           </div>
-          <p className="mt-1 text-[11px] text-zinc-400">
+          <p className="mt-1 text-[11px] text-tc-muted">
             Shared runtime used identically by Claude Code Terminal and Automatic CLI. Device paths, venvs, and tokens never sync to the cloud.
           </p>
         </div>
@@ -316,7 +316,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
             type="button"
             onClick={handleRefreshHeartbeat}
             disabled={checkingHeartbeat}
-            className="inline-flex items-center gap-1.5 rounded border border-[#2f2f39] bg-[#16161d] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/40 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-50"
           >
             {checkingHeartbeat ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             <span>Heartbeat</span>
@@ -334,7 +334,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
       </div>
 
       {/* Tab Navigation */}
-      <div role="tablist" aria-label="Local toolchain sections" className="flex flex-wrap gap-1 border-b border-white/[0.08] pb-2">
+      <div role="tablist" aria-label="Local toolchain sections" className="flex flex-wrap gap-1 border-b border-tc-border pb-2">
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -346,8 +346,8 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 active
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                  : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
               }`}
             >
               {t.icon}
@@ -360,43 +360,43 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
       {/* TAB 1: Device & Bridge */}
       {tab === 'device' && (
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 border-b border-white/[0.06] pb-3 font-mono tabular-nums">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 border-b border-tc-border pb-3 font-mono tabular-nums">
             <div>
-              <div className="text-[10px] uppercase tracking-wide text-zinc-500">Device ID</div>
-              <div className="mt-0.5 truncate text-zinc-200">{deviceIdentity.id}</div>
+              <div className="text-[10px] uppercase tracking-wide text-tc-subtle">Device ID</div>
+              <div className="mt-0.5 truncate text-tc-text-2">{deviceIdentity.id}</div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wide text-zinc-500">Host / OS</div>
-              <div className="mt-0.5 text-zinc-200">
+              <div className="text-[10px] uppercase tracking-wide text-tc-subtle">Host / OS</div>
+              <div className="mt-0.5 text-tc-text-2">
                 {isConnected ? `${snap.localDevice.os || bridge.os || '?'} (${snap.localDevice.arch || '—'})` : 'Offline'}
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wide text-zinc-500">Uptime</div>
-              <div className="mt-0.5 text-zinc-200">{isConnected ? formatUptime(snap.localDevice.uptimeSec) : '—'}</div>
+              <div className="text-[10px] uppercase tracking-wide text-tc-subtle">Uptime</div>
+              <div className="mt-0.5 text-tc-text-2">{isConnected ? formatUptime(snap.localDevice.uptimeSec) : '—'}</div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wide text-zinc-500">Tools Ready</div>
-              <div className="mt-0.5 text-zinc-200">
+              <div className="text-[10px] uppercase tracking-wide text-tc-subtle">Tools Ready</div>
+              <div className="mt-0.5 text-tc-text-2">
                 {isConnected ? `${verifiedCount} verified · ${missingCount} missing` : 'Unchecked (offline)'}
               </div>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[11px] font-medium text-zinc-300">Approved Bridge Roots (Device-Local)</div>
+            <div className="text-[11px] font-medium text-tc-text-2">Approved Bridge Roots (Device-Local)</div>
             {approvedRoots.length === 0 ? (
-              <p className="text-[11px] text-zinc-500">
-                No approved roots reported yet. Start <code className="font-mono text-zinc-400">companion-bridge.mjs</code> on your computer and run Heartbeat.
+              <p className="text-[11px] text-tc-subtle">
+                No approved roots reported yet. Start <code className="font-mono text-tc-muted">companion-bridge.mjs</code> on your computer and run Heartbeat.
               </p>
             ) : (
-              <ul className="divide-y divide-white/[0.05] rounded border border-white/[0.08] bg-[#09090b] font-mono text-[11px] text-zinc-300">
+              <ul className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas font-mono text-[11px] text-tc-text-2">
                 {approvedRoots.map((root) => {
                   const isTrusted = snap.deviceToolConfig.trustedWorkspaces.some((w) => w.toLowerCase() === root.toLowerCase());
                   return (
                     <li key={root} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                       <span className="truncate">{root}</span>
-                      <span className={isTrusted ? 'text-emerald-400 text-[10px]' : 'text-zinc-500 text-[10px]'}>
+                      <span className={isTrusted ? 'text-emerald-700 dark:text-emerald-400 text-[10px]' : 'text-tc-subtle text-[10px]'}>
                         {isTrusted ? 'Trusted workspace' : 'Approved root (prompt required)'}
                       </span>
                     </li>
@@ -407,15 +407,15 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
           </div>
 
           {snap.localDevice.lastError && (
-            <div className="rounded border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-200">
+            <div className="rounded border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
               {snap.localDevice.lastError}
             </div>
           )}
 
-          <div className="rounded border border-white/[0.08] bg-[#09090b] px-3 py-2.5 text-[11px] text-zinc-400 space-y-1">
-            <div className="font-medium text-zinc-300">Pending Phase 9 User Verification (Preserved)</div>
+          <div className="rounded border border-tc-border bg-tc-canvas px-3 py-2.5 text-[11px] text-tc-muted space-y-1">
+            <div className="font-medium text-tc-text-2">Pending Phase 9 User Verification (Preserved)</div>
             <p>
-              Server <code className="font-mono text-zinc-300">VAULT_MASTER_KEY</code> is configured, but these two checks still require your signed-in session and a second device:
+              Server <code className="font-mono text-tc-text-2">VAULT_MASTER_KEY</code> is configured, but these two checks still require your signed-in session and a second device:
               (1) Authenticated live fake-credential encrypt/decrypt round-trip, and (2) real two-device vault unlock verification.
             </p>
           </div>
@@ -425,7 +425,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
       {/* TAB 2: Discovered Tools */}
       {tab === 'tools' && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-tc-muted">
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -435,14 +435,14 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
               />
               <span>Probe Blender render devices on discovery (safe CPU fallback, never assumes CUDA)</span>
             </label>
-            <span className="font-mono text-[10.5px] text-zinc-500">
+            <span className="font-mono text-[10.5px] text-tc-subtle">
               {snap.localDevice.lastDiscoveryAt
                 ? `Last scan: ${new Date(snap.localDevice.lastDiscoveryAt).toLocaleTimeString()}`
                 : 'Not scanned in this session'}
             </span>
           </div>
 
-          <div className="divide-y divide-white/[0.06] rounded border border-white/[0.08] bg-[#09090b]">
+          <div className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas">
             {snap.localTools.map((tool) => {
               const adapter = getToolAdapter(tool.id);
               const canQuickTest = Boolean(isConnected && tool.installed && adapter?.spec.supportsQuickTest);
@@ -450,20 +450,20 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                 <div key={tool.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-xs">
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-zinc-100">{tool.name}</span>
+                      <span className="font-medium text-tc-text">{tool.name}</span>
                       <span className={`font-mono text-[10.5px] ${STATUS_TEXT_CLASS[tool.status]}`}>
                         {getLocalToolStatusLabel(tool.status)}
                       </span>
                       {tool.version && (
-                        <span className="font-mono tabular-nums text-[10.5px] text-zinc-300">
+                        <span className="font-mono tabular-nums text-[10.5px] text-tc-text-2">
                           v{tool.version}
                         </span>
                       )}
                       {tool.source !== 'missing' && (
-                        <span className="font-mono text-[10px] text-zinc-500">[{tool.source}]</span>
+                        <span className="font-mono text-[10px] text-tc-subtle">[{tool.source}]</span>
                       )}
                     </div>
-                    <div className="truncate font-mono text-[10.5px] text-zinc-500">
+                    <div className="truncate font-mono text-[10.5px] text-tc-subtle">
                       {tool.executablePath || tool.error || tool.description}
                     </div>
                   </div>
@@ -473,7 +473,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                       onClick={() => handleDiscoverTools([tool.id])}
                       disabled={discovering}
                       aria-label={`Recheck ${tool.name}`}
-                      className="rounded border border-[#2f2f39] bg-[#16161d] px-2 py-1 text-[10.5px] text-zinc-300 hover:border-emerald-500/40 disabled:opacity-40"
+                      className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-40"
                     >
                       Check
                     </button>
@@ -483,7 +483,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                         onClick={() => handleQuickTest(tool)}
                         disabled={testingToolId === tool.id}
                         aria-label={`Run safe quick test for ${tool.name}`}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10.5px] text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10.5px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
                       >
                         {testingToolId === tool.id && <Loader2 className="h-3 w-3 animate-spin" />}
                         <span>Test</span>
@@ -497,12 +497,12 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
 
           {snap.localPythonVenvs.length > 0 && (
             <div className="space-y-1.5 text-[11px]">
-              <div className="font-medium text-zinc-300">Detected Python Virtual Environments</div>
-              <ul className="divide-y divide-white/[0.05] rounded border border-white/[0.08] bg-[#09090b] font-mono text-zinc-300">
+              <div className="font-medium text-tc-text-2">Detected Python Virtual Environments</div>
+              <ul className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas font-mono text-tc-text-2">
                 {snap.localPythonVenvs.map((v) => (
                   <li key={v.path} className="flex items-center justify-between gap-2 px-3 py-1.5">
                     <span>{v.name}</span>
-                    <span className="truncate text-zinc-500">{v.executablePath}</span>
+                    <span className="truncate text-tc-subtle">{v.executablePath}</span>
                   </li>
                 ))}
               </ul>
@@ -516,30 +516,30 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
         <div className="space-y-4 text-xs">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-zinc-200">Active Local Processes</span>
-              <span className="font-mono tabular-nums text-[10.5px] text-zinc-500">
+              <span className="font-medium text-tc-text-2">Active Local Processes</span>
+              <span className="font-mono tabular-nums text-[10.5px] text-tc-subtle">
                 {snap.localProcesses.length} running
               </span>
             </div>
             {snap.localProcesses.length === 0 ? (
-              <div className="rounded border border-white/[0.08] bg-[#09090b] px-3 py-3 text-[11px] text-zinc-500">
+              <div className="rounded border border-tc-border bg-tc-canvas px-3 py-3 text-[11px] text-tc-subtle">
                 No active local tool processes running right now.
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] rounded border border-white/[0.08] bg-[#09090b]">
+              <div className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas">
                 {snap.localProcesses.map((proc) => (
                   <div key={proc.processId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <div className="font-mono text-[11px] text-zinc-100">
+                      <div className="font-mono text-[11px] text-tc-text">
                         {proc.toolId} · PID {proc.pid}
                       </div>
-                      <div className="truncate font-mono text-[10.5px] text-zinc-500">{proc.command}</div>
+                      <div className="truncate font-mono text-[10.5px] text-tc-subtle">{proc.command}</div>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCancelProcess(proc.processId)}
                       disabled={cancellingProcId === proc.processId}
-                      className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10.5px] text-red-300 hover:bg-red-500/20 disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10.5px] text-red-700 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-40"
                     >
                       <Square className="h-3 w-3" />
                       <span>Cancel</span>
@@ -551,37 +551,37 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
           </div>
 
           <div className="space-y-1.5">
-            <div className="font-medium text-zinc-200">Local Execution History (Terminal + Automatic CLI)</div>
+            <div className="font-medium text-tc-text-2">Local Execution History (Terminal + Automatic CLI)</div>
             {snap.localExecutions.length === 0 ? (
-              <div className="rounded border border-white/[0.08] bg-[#09090b] px-3 py-3 text-[11px] text-zinc-500">
+              <div className="rounded border border-tc-border bg-tc-canvas px-3 py-3 text-[11px] text-tc-subtle">
                 No local tool executions recorded yet.
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.06] rounded border border-white/[0.08] bg-[#09090b]">
+              <div className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas">
                 {snap.localExecutions.slice(0, 20).map((ex) => (
                   <div key={ex.id} className="px-3 py-2 space-y-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                        <span className="text-zinc-100">{ex.toolId}:{ex.action}</span>
-                        <span className="text-zinc-500">[{ex.origin}]</span>
+                        <span className="text-tc-text">{ex.toolId}:{ex.action}</span>
+                        <span className="text-tc-subtle">[{ex.origin}]</span>
                         <span
                           className={
                             ex.status === 'ok'
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-700 dark:text-emerald-400'
                               : ex.status === 'blocked' || ex.status === 'needs_confirmation'
-                              ? 'text-amber-300'
-                              : 'text-red-400'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-red-700 dark:text-red-400'
                           }
                         >
                           {ex.status}
                         </span>
                       </div>
-                      <span className="font-mono tabular-nums text-[10px] text-zinc-500">
+                      <span className="font-mono tabular-nums text-[10px] text-tc-subtle">
                         {typeof ex.exitCode === 'number' ? `exit ${ex.exitCode} · ` : ''}
                         {ex.durationMs ?? 0}ms
                       </span>
                     </div>
-                    <div className="truncate font-mono text-[10.5px] text-zinc-500">
+                    <div className="truncate font-mono text-[10.5px] text-tc-subtle">
                       {ex.error || ex.stdoutPreview || ex.commandPreview}
                     </div>
                   </div>
@@ -596,7 +596,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
       {tab === 'config' && (
         <div className="space-y-4 text-xs">
           <div className="space-y-2">
-            <div className="font-medium text-zinc-200">Local Execution Permission Profile</div>
+            <div className="font-medium text-tc-text-2">Local Execution Permission Profile</div>
             <div className="grid gap-2 sm:grid-cols-3">
               {PROFILE_OPTIONS.map((opt) => {
                 const active = snap.deviceToolConfig.permissionProfile === opt.id;
@@ -611,12 +611,12 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                     }}
                     className={`rounded border p-2.5 text-left transition-colors ${
                       active
-                        ? 'border-emerald-500/50 bg-emerald-500/10 text-zinc-100'
-                        : 'border-white/[0.08] bg-[#09090b] text-zinc-400 hover:border-white/20'
+                        ? 'border-emerald-500/50 bg-emerald-500/10 text-tc-text'
+                        : 'border-tc-border bg-tc-canvas text-tc-muted hover:border-tc-border-strong'
                     }`}
                   >
                     <div className="font-medium">{opt.label}</div>
-                    <p className="mt-1 text-[10.5px] leading-snug text-zinc-400">{opt.desc}</p>
+                    <p className="mt-1 text-[10.5px] leading-snug text-tc-muted">{opt.desc}</p>
                   </button>
                 );
               })}
@@ -624,8 +624,8 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5 font-medium text-zinc-200">
-              <FolderCheck className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="flex items-center gap-1.5 font-medium text-tc-text-2">
+              <FolderCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
               <span>Trusted Workspaces (This Device Only)</span>
             </div>
             <div className="flex gap-2">
@@ -634,23 +634,23 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                 onChange={(e) => setNewTrustedPath(e.target.value)}
                 placeholder="C:\Users\you\Projects\my-app"
                 aria-label="Trusted workspace folder path"
-                className="flex-1 rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100"
+                className="flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-[11px] text-tc-text"
               />
               <button
                 type="button"
                 onClick={() => handleAddTrustedWorkspace(newTrustedPath)}
-                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Add</span>
               </button>
             </div>
             {snap.deviceToolConfig.trustedWorkspaces.length === 0 ? (
-              <p className="text-[11px] text-zinc-500">
+              <p className="text-[11px] text-tc-subtle">
                 No trusted workspaces configured. Mutating local actions will prompt for confirmation.
               </p>
             ) : (
-              <ul className="divide-y divide-white/[0.05] rounded border border-white/[0.08] bg-[#09090b] font-mono text-[11px] text-zinc-300">
+              <ul className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas font-mono text-[11px] text-tc-text-2">
                 {snap.deviceToolConfig.trustedWorkspaces.map((ws) => (
                   <li key={ws} className="flex items-center justify-between gap-2 px-3 py-1.5">
                     <span className="truncate">{ws}</span>
@@ -658,7 +658,7 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                       type="button"
                       onClick={() => handleRemoveTrustedWorkspace(ws)}
                       aria-label={`Remove trusted workspace ${ws}`}
-                      className="text-zinc-500 hover:text-red-400"
+                      className="text-tc-subtle hover:text-red-400"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -669,11 +669,11 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
           </div>
 
           <div className="space-y-2">
-            <div className="font-medium text-zinc-200">Executable Path Overrides (Device-Local)</div>
+            <div className="font-medium text-tc-text-2">Executable Path Overrides (Device-Local)</div>
             <div className="grid gap-2 sm:grid-cols-2">
               {(['blender', 'ffmpeg', 'ffprobe', 'python', 'node', 'git'] as const).map((toolId) => (
                 <div key={toolId} className="flex items-center gap-1.5">
-                  <label htmlFor={`override-${toolId}`} className="w-16 font-mono text-[11px] text-zinc-400 capitalize">
+                  <label htmlFor={`override-${toolId}`} className="w-16 font-mono text-[11px] text-tc-muted capitalize">
                     {toolId}
                   </label>
                   <input
@@ -681,12 +681,12 @@ export const LocalToolsPanel: React.FC<LocalToolsPanelProps> = ({ bridge, onToas
                     value={overrideDrafts[toolId] ?? snap.deviceToolConfig.overrides[toolId] ?? ''}
                     onChange={(e) => setOverrideDrafts((prev) => ({ ...prev, [toolId]: e.target.value }))}
                     placeholder="Auto-discover"
-                    className="flex-1 rounded border border-[#2f2f39] bg-[#09090b] px-2 py-1 font-mono text-[11px] text-zinc-100"
+                    className="flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[11px] text-tc-text"
                   />
                   <button
                     type="button"
                     onClick={() => handleSaveOverride(toolId)}
-                    className="rounded border border-[#2f2f39] bg-[#16161d] px-2 py-1 text-[10.5px] text-zinc-300 hover:border-emerald-500/40"
+                    className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-text-2 hover:border-emerald-500/40"
                   >
                     Save
                   </button>

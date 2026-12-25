@@ -183,33 +183,33 @@ export const GeminiModelOverloadBanner: React.FC<GeminiModelOverloadBannerProps>
   return (
     <div
       role="status"
-      className={`border border-amber-500/35 bg-amber-500/10 text-amber-100 ${
+      className={`border border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-100 ${
         compact ? 'rounded-md px-3 py-2 text-[11px]' : 'rounded-lg px-3.5 py-2.5 text-xs'
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span className="font-semibold text-amber-200">{displayName}</span>
-            <span className="rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <span className="font-semibold text-amber-800 dark:text-amber-200">{displayName}</span>
+            <span className="rounded border border-amber-400/30 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-200">
               {entry.modelId}
             </span>
-            <span className="rounded border border-amber-400/30 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+            <span className="rounded border border-amber-400/30 bg-tc-inset px-1.5 py-0.5 font-mono text-[10px] text-amber-700 dark:text-amber-300">
               HTTP {entry.status || 503}
             </span>
             {isCooling && (
-              <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-black/25 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-200">
+              <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-tc-inset px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-amber-800 dark:text-amber-200">
                 <Clock className="h-2.5 w-2.5" />
                 {formatCooldownRemaining(entry.cooldownUntil, nowMs)}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-2.5 w-2.5" />
               Keys remain healthy
             </span>
           </div>
-          <p className="leading-relaxed text-amber-100/90">{bannerMessage}</p>
+          <p className="leading-relaxed text-amber-800 dark:text-amber-100/90">{bannerMessage}</p>
         </div>
 
         <button
@@ -217,7 +217,7 @@ export const GeminiModelOverloadBanner: React.FC<GeminiModelOverloadBannerProps>
           onClick={handleAction}
           disabled={actionMeta.disabled}
           title={actionMeta.title}
-          className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-medium text-amber-100 transition hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-400/40 bg-amber-500/20 px-2.5 py-1 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 transition hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {actionMeta.mode === 'retry' ? <RotateCcw className="h-3 w-3" /> : <X className="h-3 w-3" />}
           {actionMeta.label}

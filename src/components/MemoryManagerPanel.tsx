@@ -372,9 +372,9 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
   const budgetPct = Math.min(100, Math.round((trace.memoryUsedTokens / Math.max(1, trace.memoryBudgetTokens)) * 100));
 
   return (
-    <div className="space-y-2.5 text-[10px] text-zinc-300">
+    <div className="space-y-2.5 text-[10px] text-tc-text-2">
       {/* Compact 3+2 sub-tab bar tailored for ~240px sidebar (zero label truncation) */}
-      <div className="space-y-1 rounded border border-[#23232e] bg-[#101016] p-1">
+      <div className="space-y-1 rounded border border-tc-border bg-tc-panel p-1">
         <div className="grid grid-cols-3 gap-1">
           {(
             [
@@ -389,8 +389,8 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               onClick={() => setTab(id)}
               className={`rounded px-1.5 py-1 text-[9.5px] font-medium whitespace-nowrap transition ${
                 tab === id
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40'
-                  : 'text-zinc-400 hover:bg-[#191923] hover:text-zinc-200'
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-500/40'
+                  : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
               }`}
             >
               {label}
@@ -410,8 +410,8 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               onClick={() => setTab(id)}
               className={`rounded px-1.5 py-1 text-[9.5px] font-medium whitespace-nowrap transition ${
                 tab === id
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40'
-                  : 'text-zinc-400 hover:bg-[#191923] hover:text-zinc-200'
+                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 ring-1 ring-emerald-500/40'
+                  : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
               }`}
             >
               {label}
@@ -424,36 +424,36 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
       {tab === 'overview' && (
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-1.5">
-            <div className="rounded border border-[#23232e] bg-[#14141c] p-2">
-              <div className="text-[9px] uppercase tracking-wider text-zinc-500">Memories</div>
-              <div className="mt-0.5 text-sm font-semibold text-zinc-100">{stats.total}</div>
-              <div className="text-[9px] text-emerald-300">{stats.pinned} pinned</div>
+            <div className="rounded border border-tc-border bg-tc-surface p-2">
+              <div className="text-[9px] uppercase tracking-wider text-tc-subtle">Memories</div>
+              <div className="mt-0.5 text-sm font-semibold text-tc-text">{stats.total}</div>
+              <div className="text-[9px] text-emerald-700 dark:text-emerald-300">{stats.pinned} pinned</div>
             </div>
-            <div className="rounded border border-[#23232e] bg-[#14141c] p-2">
-              <div className="text-[9px] uppercase tracking-wider text-zinc-500">Pending</div>
-              <div className="mt-0.5 text-sm font-semibold text-amber-200">{stats.candidates}</div>
-              <div className="text-[9px] text-zinc-500">{stats.conflicts} conflict(s)</div>
+            <div className="rounded border border-tc-border bg-tc-surface p-2">
+              <div className="text-[9px] uppercase tracking-wider text-tc-subtle">Pending</div>
+              <div className="mt-0.5 text-sm font-semibold text-amber-800 dark:text-amber-200">{stats.candidates}</div>
+              <div className="text-[9px] text-tc-subtle">{stats.conflicts} conflict(s)</div>
             </div>
-            <div className="rounded border border-[#23232e] bg-[#14141c] p-2">
-              <div className="text-[9px] uppercase tracking-wider text-zinc-500">Retrieval</div>
-              <div className="mt-0.5 font-mono text-[10px] font-semibold text-sky-300">{trace.retrievalMode}</div>
-              <div className="text-[9px] text-zinc-500 whitespace-nowrap">no embeddings</div>
+            <div className="rounded border border-tc-border bg-tc-surface p-2">
+              <div className="text-[9px] uppercase tracking-wider text-tc-subtle">Retrieval</div>
+              <div className="mt-0.5 font-mono text-[10px] font-semibold text-sky-700 dark:text-sky-300">{trace.retrievalMode}</div>
+              <div className="text-[9px] text-tc-subtle whitespace-nowrap">no embeddings</div>
             </div>
-            <div className="rounded border border-[#23232e] bg-[#14141c] p-2">
-              <div className="text-[9px] uppercase tracking-wider text-zinc-500">Sessions</div>
-              <div className="mt-0.5 text-sm font-semibold text-zinc-100">{stats.sessions}</div>
-              <div className="text-[9px] text-zinc-500">{stats.deleted} deleted</div>
+            <div className="rounded border border-tc-border bg-tc-surface p-2">
+              <div className="text-[9px] uppercase tracking-wider text-tc-subtle">Sessions</div>
+              <div className="mt-0.5 text-sm font-semibold text-tc-text">{stats.sessions}</div>
+              <div className="text-[9px] text-tc-subtle">{stats.deleted} deleted</div>
             </div>
           </div>
 
           {/* Scope indicator */}
-          <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1.5">
+          <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1.5">
             <div className="flex items-center justify-between text-[9.5px]">
-              <span className="text-zinc-400">Workspace Scope</span>
-              <span className="truncate font-mono text-zinc-200 max-w-[115px]">{effectiveWorkspaceId || 'global'}</span>
+              <span className="text-tc-muted">Workspace Scope</span>
+              <span className="truncate font-mono text-tc-text-2 max-w-[115px]">{effectiveWorkspaceId || 'global'}</span>
             </div>
             <label className="flex items-center justify-between gap-2 text-[9.5px]">
-              <span className="text-zinc-300">Auto-extract memories</span>
+              <span className="text-tc-text-2">Auto-extract memories</span>
               <input
                 type="checkbox"
                 checked={unifiedSnap.memoryAutoExtract}
@@ -462,7 +462,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               />
             </label>
             <label className="flex items-center justify-between gap-2 text-[9.5px]">
-              <span className="text-zinc-300">Auto-approve low-risk facts</span>
+              <span className="text-tc-text-2">Auto-approve low-risk facts</span>
               <input
                 type="checkbox"
                 checked={unifiedSnap.memoryAutoApproveLowRisk}
@@ -473,9 +473,9 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           </div>
 
           {/* Quick Extraction */}
-          <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1.5">
-            <div className="flex items-center gap-1 text-[9.5px] font-medium text-zinc-300">
-              <Sparkles className="h-3 w-3 text-emerald-400" />
+          <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1.5">
+            <div className="flex items-center gap-1 text-[9.5px] font-medium text-tc-text-2">
+              <Sparkles className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
               Extract Candidate Memories
             </div>
             <textarea
@@ -483,12 +483,12 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               onChange={(e) => setExtractDraft(e.target.value)}
               rows={2}
               placeholder="Paste notes or decisions to extract..."
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] p-1.5 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+              className="w-full rounded border border-tc-border bg-tc-panel p-1.5 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
             />
             <button
               type="button"
               onClick={handleExtract}
-              className="w-full rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+              className="w-full rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
             >
               Extract to Review Queue
             </button>
@@ -502,7 +502,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                 const r = rebuildMemoryIndexInRuntime();
                 onToast(`Reindexed ${r.total} memories (${r.conflicts} conflict(s)).`, 'success');
               }}
-              className="flex items-center justify-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+              className="flex items-center justify-center gap-1 rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
             >
               <RefreshCw className="h-3 w-3" /> Reindex
             </button>
@@ -512,21 +512,21 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                 const n = mergeMemoryDuplicatesInRuntime(effectiveWorkspaceId);
                 onToast(n > 0 ? `Merged ${n} duplicate(s).` : 'No duplicates found.', n > 0 ? 'success' : 'info');
               }}
-              className="flex items-center justify-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+              className="flex items-center justify-center gap-1 rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
             >
               Merge ({stats.duplicates})
             </button>
             <button
               type="button"
               onClick={handleExportBundle}
-              className="flex items-center justify-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+              className="flex items-center justify-center gap-1 rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
             >
               <Download className="h-3 w-3" /> Export
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+              className="flex items-center justify-center gap-1 rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
             >
               <Upload className="h-3 w-3" /> Import
             </button>
@@ -535,11 +535,11 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
 
           {conflicts.length > 0 && (
             <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2 space-y-1">
-              <div className="flex items-center gap-1 text-[9.5px] font-medium text-amber-200">
+              <div className="flex items-center gap-1 text-[9.5px] font-medium text-amber-800 dark:text-amber-200">
                 <AlertTriangle className="h-3 w-3" /> {conflicts.length} Memory Conflict(s)
               </div>
               {conflicts.slice(0, 3).map((c) => (
-                <div key={c.id} className="text-[9px] text-amber-100/80">
+                <div key={c.id} className="text-[9px] text-amber-800 dark:text-amber-100/80">
                   [{c.kind}] {c.reason}
                 </div>
               ))}
@@ -550,7 +550,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           <button
             type="button"
             onClick={() => setShowAudit((v) => !v)}
-            className="flex w-full items-center justify-between rounded border border-[#23232e] bg-[#14141c] px-2 py-1 text-[9.5px] text-zinc-400 hover:text-zinc-200"
+            className="flex w-full items-center justify-between rounded border border-tc-border bg-tc-surface px-2 py-1 text-[9.5px] text-tc-muted hover:text-tc-text-2"
           >
             <span className="flex items-center gap-1">
               <History className="h-3 w-3" /> Audit Log ({unifiedSnap.memoryAuditLog.length})
@@ -558,17 +558,17 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
             <span>{showAudit ? 'Hide' : 'Show'}</span>
           </button>
           {showAudit && (
-            <div className="max-h-36 overflow-y-auto rounded border border-[#23232e] bg-[#101016] p-1.5 space-y-1">
+            <div className="max-h-36 overflow-y-auto rounded border border-tc-border bg-tc-panel p-1.5 space-y-1">
               {unifiedSnap.memoryAuditLog.length === 0 ? (
-                <div className="text-[9px] text-zinc-500">No audit events recorded yet.</div>
+                <div className="text-[9px] text-tc-subtle">No audit events recorded yet.</div>
               ) : (
                 unifiedSnap.memoryAuditLog.slice(0, 20).map((a) => (
-                  <div key={a.id} className="border-b border-[#1c1c25] pb-1 last:border-b-0">
-                    <div className="flex items-center justify-between text-[8.5px] text-zinc-500">
-                      <span className="font-mono uppercase text-emerald-300">{a.action}</span>
+                  <div key={a.id} className="border-b border-tc-border pb-1 last:border-b-0">
+                    <div className="flex items-center justify-between text-[8.5px] text-tc-subtle">
+                      <span className="font-mono uppercase text-emerald-700 dark:text-emerald-300">{a.action}</span>
                       <span>{a.origin}</span>
                     </div>
-                    <div className="text-[9px] text-zinc-300">{a.detail}</div>
+                    <div className="text-[9px] text-tc-text-2">{a.detail}</div>
                   </div>
                 ))
               )}
@@ -582,18 +582,18 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
         <div className="space-y-2">
           <div className="flex items-center gap-1">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-1.5 top-1.5 h-3 w-3 text-zinc-500" />
+              <Search className="pointer-events-none absolute left-1.5 top-1.5 h-3 w-3 text-tc-subtle" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search memories..."
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] py-1 pl-6 pr-2 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+                className="w-full rounded border border-tc-border bg-tc-panel py-1 pl-6 pr-2 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
               />
             </div>
             <button
               type="button"
               onClick={() => setShowAdd((v) => !v)}
-              className="rounded border border-emerald-500/40 bg-emerald-500/15 p-1 text-emerald-200 hover:bg-emerald-500/25"
+              className="rounded border border-emerald-500/40 bg-emerald-500/15 p-1 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
               title="Add memory"
             >
               {showAdd ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
@@ -604,7 +604,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
             <select
               value={scopeFilter}
               onChange={(e) => setScopeFilter(e.target.value as 'all' | MemoryScope)}
-              className="rounded border border-[#2a2a35] bg-[#14141c] px-1.5 py-1 text-[9.5px] text-zinc-200"
+              className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[9.5px] text-tc-text-2"
             >
               <option value="all">All scopes</option>
               {SCOPE_OPTIONS.map((s) => (
@@ -614,7 +614,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="rounded border border-[#2a2a35] bg-[#14141c] px-1.5 py-1 text-[9.5px] text-zinc-200"
+              className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[9.5px] text-tc-text-2"
             >
               <option value="active">Active ({stats.total})</option>
               <option value="candidate">Candidates ({stats.candidates})</option>
@@ -625,13 +625,13 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           </div>
 
           {showAdd && (
-            <div className="space-y-1.5 rounded border border-emerald-500/35 bg-[#121618] p-2">
-              <div className="text-[9.5px] font-semibold text-emerald-200">New Memory Entry</div>
+            <div className="space-y-1.5 rounded border border-emerald-500/35 bg-tc-surface p-2">
+              <div className="text-[9.5px] font-semibold text-emerald-800 dark:text-emerald-200">New Memory Entry</div>
               <div className="grid grid-cols-2 gap-1">
                 <select
                   value={draftScope}
                   onChange={(e) => setDraftScope(e.target.value as MemoryScope)}
-                  className="rounded border border-[#2a2a35] bg-[#101016] px-1 py-1 text-[9.5px] text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-panel px-1 py-1 text-[9.5px] text-tc-text-2"
                 >
                   {SCOPE_OPTIONS.map((s) => (
                     <option key={s} value={s}>{s}</option>
@@ -640,7 +640,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                 <select
                   value={draftCategory}
                   onChange={(e) => setDraftCategory(e.target.value as MemoryCategory)}
-                  className="rounded border border-[#2a2a35] bg-[#101016] px-1 py-1 text-[9.5px] text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-panel px-1 py-1 text-[9.5px] text-tc-text-2"
                 >
                   {CATEGORY_OPTIONS.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -651,22 +651,22 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                 value={draftTitle}
                 onChange={(e) => setDraftTitle(e.target.value)}
                 placeholder="Memory title..."
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+                className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
               />
               <textarea
                 value={draftContent}
                 onChange={(e) => setDraftContent(e.target.value)}
                 rows={3}
                 placeholder="Durable instruction, architecture decision, or preference..."
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] p-1.5 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+                className="w-full rounded border border-tc-border bg-tc-panel p-1.5 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
               />
               <input
                 value={draftTags}
                 onChange={(e) => setDraftTags(e.target.value)}
                 placeholder="Tags (comma-separated)"
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[9.5px] text-zinc-200"
+                className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[9.5px] text-tc-text-2"
               />
-              <label className="flex items-center gap-1.5 text-[9.5px] text-zinc-300">
+              <label className="flex items-center gap-1.5 text-[9.5px] text-tc-text-2">
                 <input
                   type="checkbox"
                   checked={draftPinned}
@@ -678,7 +678,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               <button
                 type="button"
                 onClick={handleAddMemory}
-                className="w-full rounded bg-emerald-500/25 py-1 text-[10px] font-medium text-emerald-100 hover:bg-emerald-500/35"
+                className="w-full rounded bg-emerald-500/25 py-1 text-[10px] font-medium text-emerald-800 dark:text-emerald-100 hover:bg-emerald-500/35"
               >
                 Save Memory
               </button>
@@ -686,28 +686,28 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           )}
 
           {editingEntry && (
-            <div className="space-y-1.5 rounded border border-sky-500/35 bg-[#121620] p-2">
-              <div className="flex items-center justify-between text-[9.5px] text-sky-200">
+            <div className="space-y-1.5 rounded border border-sky-500/35 bg-tc-surface p-2">
+              <div className="flex items-center justify-between text-[9.5px] text-sky-800 dark:text-sky-200">
                 <span>Edit v{editingEntry.version}</span>
-                <button type="button" onClick={() => setEditingEntry(null)} className="text-zinc-400 hover:text-zinc-200">
+                <button type="button" onClick={() => setEditingEntry(null)} className="text-tc-muted hover:text-tc-text-2">
                   <X className="h-3 w-3" />
                 </button>
               </div>
               <input
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[10px] text-zinc-200"
+                className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2"
               />
               <textarea
                 value={editContent}
                 onChange={(e) => setEditContent(e.target.value)}
                 rows={3}
-                className="w-full rounded border border-[#2a2a35] bg-[#101016] p-1.5 text-[10px] text-zinc-200"
+                className="w-full rounded border border-tc-border bg-tc-panel p-1.5 text-[10px] text-tc-text-2"
               />
               <button
                 type="button"
                 onClick={handleSaveEdit}
-                className="w-full rounded bg-sky-500/25 py-1 text-[10px] font-medium text-sky-100 hover:bg-sky-500/35"
+                className="w-full rounded bg-sky-500/25 py-1 text-[10px] font-medium text-sky-800 dark:text-sky-100 hover:bg-sky-500/35"
               >
                 Save Version {editingEntry.version + 1}
               </button>
@@ -715,35 +715,35 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           )}
 
           {filteredEntries.length === 0 ? (
-            <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[9.5px] text-zinc-500">
+            <div className="rounded border border-dashed border-tc-border p-3 text-center text-[9.5px] text-tc-subtle">
               No matching memory entries.
             </div>
           ) : (
             <div className="space-y-1.5">
               {filteredEntries.map((e) => (
-                <div key={e.id} className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1">
+                <div key={e.id} className="rounded border border-tc-border bg-tc-surface p-2 space-y-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="rounded bg-[#1f1f2b] px-1 text-[8.5px] font-mono text-sky-300">{e.scope}</span>
-                    <span className="rounded bg-[#1f1f2b] px-1 text-[8.5px] text-zinc-400">{e.category}</span>
-                    <span className="text-[8.5px] text-zinc-500">v{e.version}</span>
-                    {e.pinned && <span className="text-[8.5px] text-amber-300">★ pinned</span>}
+                    <span className="rounded bg-tc-elevated px-1 text-[8.5px] font-mono text-sky-700 dark:text-sky-300">{e.scope}</span>
+                    <span className="rounded bg-tc-elevated px-1 text-[8.5px] text-tc-muted">{e.category}</span>
+                    <span className="text-[8.5px] text-tc-subtle">v{e.version}</span>
+                    {e.pinned && <span className="text-[8.5px] text-amber-700 dark:text-amber-300">★ pinned</span>}
                     {e.verificationStatus === 'candidate' && (
-                      <span className="rounded bg-amber-500/20 px-1 text-[8.5px] text-amber-200">candidate</span>
+                      <span className="rounded bg-amber-500/20 px-1 text-[8.5px] text-amber-800 dark:text-amber-200">candidate</span>
                     )}
                     {e.redactedSecrets && (
-                      <span className="rounded bg-rose-500/20 px-1 text-[8.5px] text-rose-200">redacted</span>
+                      <span className="rounded bg-rose-500/20 px-1 text-[8.5px] text-rose-800 dark:text-rose-200">redacted</span>
                     )}
                     {e.injectionFlagged && (
-                      <span className="flex items-center gap-0.5 rounded bg-rose-500/20 px-1 text-[8.5px] text-rose-200">
+                      <span className="flex items-center gap-0.5 rounded bg-rose-500/20 px-1 text-[8.5px] text-rose-800 dark:text-rose-200">
                         <ShieldAlert className="h-2.5 w-2.5" /> guarded
                       </span>
                     )}
                   </div>
-                  <div className="font-medium text-zinc-100 break-words">{e.title}</div>
-                  <div className="text-[9.5px] text-zinc-400 whitespace-pre-wrap break-words line-clamp-3">
+                  <div className="font-medium text-tc-text break-words">{e.title}</div>
+                  <div className="text-[9.5px] text-tc-muted whitespace-pre-wrap break-words line-clamp-3">
                     {e.content}
                   </div>
-                  <div className="text-[8.5px] text-zinc-500">
+                  <div className="text-[8.5px] text-tc-subtle">
                     {e.source} · conf {Math.round(e.confidence * 100)}%
                   </div>
 
@@ -756,7 +756,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                           restoreMemoryInRuntime(e.id);
                           onToast(`Restored "${e.title}"`, 'success');
                         }}
-                        className="flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-200"
+                        className="flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-800 dark:text-emerald-200"
                       >
                         <RotateCcw className="h-2.5 w-2.5" /> Restore
                       </button>
@@ -770,14 +770,14 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                                 reviewMemoryCandidateInRuntime(e.id, 'approve');
                                 onToast(`Approved "${e.title}"`, 'success');
                               }}
-                              className="flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-200"
+                              className="flex items-center gap-0.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] text-emerald-800 dark:text-emerald-200"
                             >
                               <Check className="h-2.5 w-2.5" /> Approve
                             </button>
                             <button
                               type="button"
                               onClick={() => reviewMemoryCandidateInRuntime(e.id, 'reject')}
-                              className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-200"
+                              className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-800 dark:text-rose-200"
                             >
                               Reject
                             </button>
@@ -786,7 +786,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => togglePinMemoryInRuntime(e.id)}
-                          className="rounded border border-[#2a2a35] bg-[#191923] p-0.5 text-zinc-300 hover:text-amber-300"
+                          className="rounded border border-tc-border bg-tc-elevated p-0.5 text-tc-text-2 hover:text-amber-300"
                           title={e.pinned ? 'Unpin' : 'Pin'}
                         >
                           {e.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
@@ -798,14 +798,14 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                             setEditTitle(e.title);
                             setEditContent(e.content);
                           }}
-                          className="rounded border border-[#2a2a35] bg-[#191923] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:text-sky-200"
+                          className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:text-sky-200"
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           onClick={() => reviewMemoryCandidateInRuntime(e.id, 'archive')}
-                          className="rounded border border-[#2a2a35] bg-[#191923] p-0.5 text-zinc-400 hover:text-zinc-200"
+                          className="rounded border border-tc-border bg-tc-elevated p-0.5 text-tc-muted hover:text-tc-text-2"
                           title="Archive"
                         >
                           <Archive className="h-3 w-3" />
@@ -813,7 +813,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => setHistoryEntryId(historyEntryId === e.id ? null : e.id)}
-                          className="rounded border border-[#2a2a35] bg-[#191923] p-0.5 text-zinc-400 hover:text-zinc-200"
+                          className="rounded border border-tc-border bg-tc-elevated p-0.5 text-tc-muted hover:text-tc-text-2"
                           title="Version history"
                         >
                           <History className="h-3 w-3" />
@@ -824,7 +824,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                             deleteMemoryInRuntime(e.id);
                             onToast(`Soft-deleted "${e.title}"`, 'info');
                           }}
-                          className="rounded border border-[#2a2a35] bg-[#191923] p-0.5 text-zinc-400 hover:text-rose-300"
+                          className="rounded border border-tc-border bg-tc-elevated p-0.5 text-tc-muted hover:text-rose-300"
                           title="Delete"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -834,17 +834,17 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                   </div>
 
                   {historyEntryId === e.id && (
-                    <div className="mt-1 rounded border border-[#252532] bg-[#101016] p-1.5 space-y-1">
-                      <div className="text-[8.5px] font-semibold text-zinc-400">
+                    <div className="mt-1 rounded border border-tc-border bg-tc-panel p-1.5 space-y-1">
+                      <div className="text-[8.5px] font-semibold text-tc-muted">
                         History ({e.history.length} prior version(s))
                       </div>
                       {e.history.length === 0 ? (
-                        <div className="text-[8.5px] text-zinc-500">Original version (v1).</div>
+                        <div className="text-[8.5px] text-tc-subtle">Original version (v1).</div>
                       ) : (
                         e.history.map((h) => (
-                          <div key={h.version} className="border-t border-[#1e1e29] pt-1 text-[8.5px] text-zinc-400">
-                            <span className="font-mono text-sky-300">v{h.version}</span> · {h.title}
-                            {h.reason && <span className="text-zinc-500"> ({h.reason})</span>}
+                          <div key={h.version} className="border-t border-tc-border pt-1 text-[8.5px] text-tc-muted">
+                            <span className="font-mono text-sky-700 dark:text-sky-300">v{h.version}</span> · {h.title}
+                            {h.reason && <span className="text-tc-subtle"> ({h.reason})</span>}
                           </div>
                         ))
                       )}
@@ -860,51 +860,51 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
       {/* ================= CONTEXT INSPECTOR ================= */}
       {tab === 'context' && (
         <div className="space-y-2">
-          <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1.5">
-            <label className="text-[9.5px] font-medium text-zinc-300">Test Context Query</label>
+          <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1.5">
+            <label className="text-[9.5px] font-medium text-tc-text-2">Test Context Query</label>
             <input
               value={inspectorQuery}
               onChange={(e) => setInspectorQuery(e.target.value)}
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+              className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
             />
-            <div className="flex items-center justify-between text-[9px] text-zinc-400">
-              <span>Mode: <strong className="font-mono text-sky-300">{trace.retrievalMode}</strong></span>
+            <div className="flex items-center justify-between text-[9px] text-tc-muted">
+              <span>Mode: <strong className="font-mono text-sky-700 dark:text-sky-300">{trace.retrievalMode}</strong></span>
               <span>Dedup: {trace.deduplicatedCount}</span>
             </div>
             <div>
-              <div className="flex items-center justify-between text-[9px] text-zinc-400">
+              <div className="flex items-center justify-between text-[9px] text-tc-muted">
                 <span>Memory Budget</span>
-                <span className="font-mono text-zinc-200">
+                <span className="font-mono text-tc-text-2">
                   {trace.memoryUsedTokens}/{trace.memoryBudgetTokens} tok
                 </span>
               </div>
-              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded bg-[#23232e]">
+              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded bg-tc-elevated">
                 <div className="h-full bg-emerald-500/70" style={{ width: `${budgetPct}%` }} />
               </div>
             </div>
-            <div className="text-[9px] text-zinc-500">
+            <div className="text-[9px] text-tc-subtle">
               Total used: {trace.totalUsedTokens} / {trace.totalBudgetTokens} tok (reserve {trace.responseReserveTokens})
             </div>
           </div>
 
           {trace.injectionWarnings.length > 0 && (
             <div className="rounded border border-rose-500/35 bg-rose-500/10 p-2 space-y-0.5">
-              <div className="text-[9.5px] font-medium text-rose-200">Injection Warnings</div>
+              <div className="text-[9.5px] font-medium text-rose-800 dark:text-rose-200">Injection Warnings</div>
               {trace.injectionWarnings.map((w, i) => (
-                <div key={i} className="text-[9px] text-rose-100/80">{w}</div>
+                <div key={i} className="text-[9px] text-rose-800 dark:text-rose-100/80">{w}</div>
               ))}
             </div>
           )}
 
-          <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1">
-            <div className="text-[9.5px] font-medium text-emerald-300">Included ({trace.included.length})</div>
+          <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1">
+            <div className="text-[9.5px] font-medium text-emerald-700 dark:text-emerald-300">Included ({trace.included.length})</div>
             {trace.included.map((item) => (
-              <div key={item.id} className="border-t border-[#1e1e29] pt-1 text-[9px]">
+              <div key={item.id} className="border-t border-tc-border pt-1 text-[9px]">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-medium text-zinc-200">{item.label}</span>
-                  <span className="shrink-0 font-mono text-zinc-400">{item.tokens}t</span>
+                  <span className="truncate font-medium text-tc-text-2">{item.label}</span>
+                  <span className="shrink-0 font-mono text-tc-muted">{item.tokens}t</span>
                 </div>
-                <div className="text-[8.5px] text-zinc-500">
+                <div className="text-[8.5px] text-tc-subtle">
                   p{item.priority} · {item.reason}
                 </div>
               </div>
@@ -912,12 +912,12 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           </div>
 
           {trace.omitted.length > 0 && (
-            <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1">
-              <div className="text-[9.5px] font-medium text-amber-300">Omitted ({trace.omitted.length})</div>
+            <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1">
+              <div className="text-[9.5px] font-medium text-amber-700 dark:text-amber-300">Omitted ({trace.omitted.length})</div>
               {trace.omitted.map((item) => (
-                <div key={item.id} className="border-t border-[#1e1e29] pt-1 text-[9px]">
-                  <div className="font-medium text-zinc-300">{item.label}</div>
-                  <div className="text-[8.5px] text-zinc-500">{item.reason}</div>
+                <div key={item.id} className="border-t border-tc-border pt-1 text-[9px]">
+                  <div className="font-medium text-tc-text-2">{item.label}</div>
+                  <div className="text-[8.5px] text-tc-subtle">{item.reason}</div>
                 </div>
               ))}
             </div>
@@ -928,45 +928,45 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
       {/* ================= SESSIONS & COMPACTION ================= */}
       {tab === 'sessions' && (
         <div className="space-y-2">
-          <div className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1.5">
-            <div className="text-[9.5px] font-medium text-zinc-200">Save / Compact Session</div>
+          <div className="rounded border border-tc-border bg-tc-surface p-2 space-y-1.5">
+            <div className="text-[9.5px] font-medium text-tc-text-2">Save / Compact Session</div>
             <input
               value={sessTitle}
               onChange={(e) => setSessTitle(e.target.value)}
               placeholder="Session title..."
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[10px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2"
             />
             <input
               value={sessObjective}
               onChange={(e) => setSessObjective(e.target.value)}
               placeholder="Current objective..."
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[10px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2"
             />
             <input
               value={sessFiles}
               onChange={(e) => setSessFiles(e.target.value)}
               placeholder="Active files (comma-separated)"
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[9.5px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[9.5px] text-tc-text-2"
             />
             <textarea
               value={sessNotes}
               onChange={(e) => setSessNotes(e.target.value)}
               rows={2}
               placeholder="Progress notes (one per line, e.g. 'Completed auth', 'TODO: add tests')"
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] p-1.5 text-[9.5px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-panel p-1.5 text-[9.5px] text-tc-text-2"
             />
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={handleSaveSession}
-                className="rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+                className="rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
               >
                 Save Snapshot
               </button>
               <button
                 type="button"
                 onClick={handleCompactNow}
-                className="rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                className="rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
               >
                 Compact Now
               </button>
@@ -974,19 +974,19 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
           </div>
 
           {workspaceSessions.length === 0 ? (
-            <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[9.5px] text-zinc-500">
+            <div className="rounded border border-dashed border-tc-border p-3 text-center text-[9.5px] text-tc-subtle">
               No saved sessions yet.
             </div>
           ) : (
             workspaceSessions.map((s) => (
-              <div key={s.id} className="rounded border border-[#23232e] bg-[#14141c] p-2 space-y-1">
+              <div key={s.id} className="rounded border border-tc-border bg-tc-surface p-2 space-y-1">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-medium text-zinc-100">{s.title}</span>
-                  <span className="rounded bg-[#1f1f2b] px-1 font-mono text-[8.5px] text-sky-300">{s.origin}</span>
+                  <span className="truncate font-medium text-tc-text">{s.title}</span>
+                  <span className="rounded bg-tc-elevated px-1 font-mono text-[8.5px] text-sky-700 dark:text-sky-300">{s.origin}</span>
                 </div>
-                <div className="text-[9px] text-zinc-400">Objective: {s.objective}</div>
+                <div className="text-[9px] text-tc-muted">Objective: {s.objective}</div>
                 {s.summary && (
-                  <div className="space-y-0.5 rounded bg-[#101016] p-1.5 text-[8.5px] text-zinc-400">
+                  <div className="space-y-0.5 rounded bg-tc-panel p-1.5 text-[8.5px] text-tc-muted">
                     <div>Completed: {s.summary.completedSteps.length} · Pending: {s.summary.outstandingTasks.length}</div>
                     {s.summary.decisions.length > 0 && <div>Decisions: {s.summary.decisions.length}</div>}
                     {s.summary.modifiedFiles.length > 0 && (
@@ -1006,7 +1006,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                         }
                       }
                     }}
-                    className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-200 hover:bg-emerald-500/25"
+                    className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                   >
                     Resume
                   </button>
@@ -1016,7 +1016,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                       compactCurrentSessionInRuntime({ sessionId: s.id, origin: s.origin });
                       onToast(`Compacted "${s.title}".`, 'success');
                     }}
-                    className="rounded border border-[#2a2a35] bg-[#191923] px-2 py-0.5 text-[9px] text-zinc-300"
+                    className="rounded border border-tc-border bg-tc-elevated px-2 py-0.5 text-[9px] text-tc-text-2"
                   >
                     Compact
                   </button>
@@ -1030,42 +1030,42 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
       {/* ================= CLAUDE.MD & RULES ================= */}
       {tab === 'claudemd' && (
         <div className="space-y-2">
-          <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
-            <label className="text-[9.5px] font-medium text-zinc-400">Output Style</label>
+          <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
+            <label className="text-[9.5px] font-medium text-tc-muted">Output Style</label>
             <select
               value={outputStyle}
               onChange={(e) => onChangeOutputStyle(e.target.value)}
-              className="w-full rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2"
             >
               <option value="default">Default (concise engineer)</option>
               <option value="explanatory">Explanatory</option>
               <option value="learning">Learning / guided</option>
             </select>
-            <label className="block pt-1 text-[9.5px] font-medium text-zinc-400">Append System Prompt</label>
+            <label className="block pt-1 text-[9.5px] font-medium text-tc-muted">Append System Prompt</label>
             <textarea
               value={systemPromptAppend}
               onChange={(e) => onChangeSystemPromptAppend(e.target.value)}
               rows={2}
               placeholder="Extra rules applied to every turn..."
-              className="w-full rounded border border-[#2a2a35] bg-[#16161e] p-1.5 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+              className="w-full rounded border border-tc-border bg-tc-surface p-1.5 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
             />
           </div>
 
-          <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
-            <div className="flex items-center gap-1 text-[9.5px] font-medium text-zinc-200">
-              <FileText className="h-3 w-3 text-sky-300" /> Import CLAUDE.md / MEMORY.md
+          <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
+            <div className="flex items-center gap-1 text-[9.5px] font-medium text-tc-text-2">
+              <FileText className="h-3 w-3 text-sky-700 dark:text-sky-300" /> Import CLAUDE.md / MEMORY.md
             </div>
             <div className="grid grid-cols-2 gap-1">
               <input
                 value={claudePastePath}
                 onChange={(e) => setClaudePastePath(e.target.value)}
                 placeholder="CLAUDE.md"
-                className="rounded border border-[#2a2a35] bg-[#101016] px-1.5 py-1 text-[9.5px] text-zinc-200"
+                className="rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[9.5px] text-tc-text-2"
               />
               <select
                 value={claudePasteScope}
                 onChange={(e) => setClaudePasteScope(e.target.value as 'project' | 'user')}
-                className="rounded border border-[#2a2a35] bg-[#101016] px-1 py-1 text-[9.5px] text-zinc-200"
+                className="rounded border border-tc-border bg-tc-panel px-1 py-1 text-[9.5px] text-tc-text-2"
               >
                 <option value="project">Project scope</option>
                 <option value="user">User/Global</option>
@@ -1076,45 +1076,45 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
               onChange={(e) => setClaudePasteBody(e.target.value)}
               rows={3}
               placeholder="Paste Markdown instructions (secrets redacted, injection screened)..."
-              className="w-full rounded border border-[#2a2a35] bg-[#101016] p-1.5 text-[9.5px] text-zinc-200"
+              className="w-full rounded border border-tc-border bg-tc-panel p-1.5 text-[9.5px] text-tc-text-2"
             />
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={handleImportClaudeMd}
-                className="rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                className="rounded border border-emerald-500/35 bg-emerald-500/15 py-1 text-[9.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
               >
                 Import to Memory
               </button>
               <button
                 type="button"
                 onClick={handleExportClaudeMd}
-                className="rounded border border-[#2a2a35] bg-[#16161e] py-1 text-[9.5px] text-zinc-200 hover:border-zinc-500"
+                className="rounded border border-tc-border bg-tc-surface py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
               >
                 Export CLAUDE.md
               </button>
             </div>
           </div>
 
-          <div className="text-[9px] text-zinc-500">
+          <div className="text-[9px] text-tc-subtle">
             Priority: global CLAUDE.md → user rules → project CLAUDE.md → path-scoped rules → nested CLAUDE.md → MEMORY.md.
           </div>
 
           {mergedRules.length === 0 ? (
-            <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[9.5px] text-zinc-500">
+            <div className="rounded border border-dashed border-tc-border p-3 text-center text-[9.5px] text-tc-subtle">
               No CLAUDE.md, .claude/rules/*.md, or MEMORY.md files discovered.
             </div>
           ) : (
             [...mergedRules]
               .sort((a, b) => a.priority - b.priority)
               .map((r) => (
-                <div key={r.id} className="rounded border border-[#23232e] bg-[#14141c] p-2">
+                <div key={r.id} className="rounded border border-tc-border bg-tc-surface p-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-zinc-200">{r.name}</span>
-                    <span className="shrink-0 rounded bg-[#1f1f2a] px-1 text-[8.5px] text-sky-300">{r.layer}</span>
+                    <span className="truncate font-medium text-tc-text-2">{r.name}</span>
+                    <span className="shrink-0 rounded bg-tc-elevated px-1 text-[8.5px] text-sky-700 dark:text-sky-300">{r.layer}</span>
                   </div>
-                  {r.paths && <div className="mt-0.5 text-[8.5px] text-amber-300">paths: {r.paths.join(', ')}</div>}
-                  <div className="mt-0.5 flex items-center justify-between text-[8.5px] text-zinc-500">
+                  {r.paths && <div className="mt-0.5 text-[8.5px] text-amber-700 dark:text-amber-300">paths: {r.paths.join(', ')}</div>}
+                  <div className="mt-0.5 flex items-center justify-between text-[8.5px] text-tc-subtle">
                     <span>{r.charCount} chars</span>
                     {r.content && (
                       <button
@@ -1129,7 +1129,7 @@ export const MemoryManagerPanel: React.FC<MemoryManagerPanelProps> = ({
                           });
                           onToast(`Synced ${res.importedCount} entr(ies) from ${r.name}.`, 'success');
                         }}
-                        className="text-emerald-300 hover:underline"
+                        className="text-emerald-700 dark:text-emerald-300 hover:underline"
                       >
                         Sync to Memory
                       </button>

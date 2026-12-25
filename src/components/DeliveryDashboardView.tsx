@@ -72,22 +72,22 @@ interface DeliveryDashboardViewProps {
 }
 
 const VALIDATION_BADGE: Record<string, string> = {
-  verified: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-  validating: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
-  unvalidated: 'border-zinc-700 bg-zinc-800/70 text-zinc-300',
-  failed: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+  verified: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  validating: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
+  unvalidated: 'border-tc-border bg-tc-elevated/70 text-tc-text-2',
+  failed: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-200',
 };
 
 const DEPLOY_STATUS_BADGE: Record<string, string> = {
-  verified: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-  deployed_unverified: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
-  awaiting_approval: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
-  preparing: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200',
-  deploying: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
-  rolled_back: 'border-zinc-600 bg-zinc-800 text-zinc-200',
-  failed: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
-  planned: 'border-zinc-700 bg-zinc-900 text-zinc-300',
-  cancelled: 'border-zinc-700 bg-zinc-900 text-zinc-400',
+  verified: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  deployed_unverified: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
+  awaiting_approval: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200',
+  preparing: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-200',
+  deploying: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
+  rolled_back: 'border-tc-border-strong bg-tc-elevated text-tc-text-2',
+  failed: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-200',
+  planned: 'border-tc-border bg-tc-surface text-tc-text-2',
+  cancelled: 'border-tc-border bg-tc-surface text-tc-muted',
 };
 
 const DELIVERABLE_CATEGORIES: DeliverableCategory[] = [
@@ -356,37 +356,37 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
   ];
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#09090b] text-zinc-100 overflow-hidden">
+    <div className="flex h-full w-full flex-col bg-tc-canvas text-tc-text overflow-hidden">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] bg-[#0e0f14] px-4 py-2.5 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-500/35 bg-emerald-500/15 text-emerald-300">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
             <Package className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-[13px] font-semibold tracking-tight text-zinc-100 truncate">
+            <h2 className="text-[13px] font-semibold tracking-tight text-tc-text truncate">
               Delivery &amp; Deployment Engine
             </h2>
-            <p className="text-[10.5px] text-zinc-400 truncate">
+            <p className="text-[10.5px] text-tc-muted truncate">
               Domain workflow ({activeProject?.name || 'default'}): {domainWorkflow.stages.join(' → ')}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 font-mono text-[10.5px] tabular-nums">
-          <span className="rounded border border-[#26262e] bg-[#121319] px-2 py-0.5 text-zinc-300">
+          <span className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-tc-text-2">
             {readyBuildCount}/{buildAdapters.length} build targets
           </span>
           <span
             className={`rounded border px-2 py-0.5 ${
               readyDeployCount > 0
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
             }`}
           >
             {readyDeployCount}/{deployAdapters.length} providers ready
           </span>
           {!bridge.url && (
-            <span className="hidden sm:inline rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-400">
+            <span className="hidden sm:inline rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-tc-muted">
               Bridge disconnected
             </span>
           )}
@@ -397,7 +397,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
       <div
         role="tablist"
         aria-label="Delivery and deployment sections"
-        className="flex items-center gap-1 overflow-x-auto border-b border-[#26262e] bg-[#0c0d11] px-3 py-1.5 shrink-0"
+        className="flex items-center gap-1 overflow-x-auto border-b border-tc-border bg-tc-panel px-3 py-1.5 shrink-0"
       >
         {tabs.map((t) => (
           <button
@@ -408,14 +408,14 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
             onClick={() => setTab(t.id)}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
               tab === t.id
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                : 'border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                : 'border-transparent text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
             }`}
           >
             {t.icon}
             <span>{t.label}</span>
             {t.count !== undefined && (
-              <span className="rounded bg-zinc-800 px-1 font-mono text-[9.5px] text-zinc-300 tabular-nums">
+              <span className="rounded bg-tc-elevated px-1 font-mono text-[9.5px] text-tc-text-2 tabular-nums">
                 {t.count}
               </span>
             )}
@@ -430,42 +430,42 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {[
-                { label: 'Deliverables', value: totalDeliverables, cls: 'text-zinc-100' },
-                { label: 'Active Builds', value: activeBuilds, cls: 'text-sky-300' },
-                { label: 'Succeeded Builds', value: succeededBuilds, cls: 'text-emerald-300' },
-                { label: 'Pending Approvals', value: pendingApprovals, cls: pendingApprovals > 0 ? 'text-amber-300' : 'text-zinc-300' },
-                { label: 'Active Deployments', value: activeDeployments, cls: 'text-sky-300' },
-                { label: 'Failed Deployments', value: failedDeployments, cls: failedDeployments > 0 ? 'text-rose-300' : 'text-zinc-300' },
+                { label: 'Deliverables', value: totalDeliverables, cls: 'text-tc-text' },
+                { label: 'Active Builds', value: activeBuilds, cls: 'text-sky-700 dark:text-sky-300' },
+                { label: 'Succeeded Builds', value: succeededBuilds, cls: 'text-emerald-700 dark:text-emerald-300' },
+                { label: 'Pending Approvals', value: pendingApprovals, cls: pendingApprovals > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-tc-text-2' },
+                { label: 'Active Deployments', value: activeDeployments, cls: 'text-sky-700 dark:text-sky-300' },
+                { label: 'Failed Deployments', value: failedDeployments, cls: failedDeployments > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-tc-text-2' },
               ].map((kpi) => (
-                <div key={kpi.label} className="rounded border border-[#26262e] bg-[#0e0f14] p-3">
-                  <div className="text-[10px] uppercase tracking-wider text-zinc-500">{kpi.label}</div>
+                <div key={kpi.label} className="rounded border border-tc-border bg-tc-panel p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-tc-subtle">{kpi.label}</div>
                   <div className={`mt-1 font-mono text-[20px] font-semibold tabular-nums ${kpi.cls}`}>{kpi.value}</div>
                 </div>
               ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-semibold text-zinc-200">Deployment Provider Readiness</span>
-                  <span className="text-[10px] font-mono text-zinc-500">Strictly honest status</span>
+                  <span className="text-[11.5px] font-semibold text-tc-text-2">Deployment Provider Readiness</span>
+                  <span className="text-[10px] font-mono text-tc-subtle">Strictly honest status</span>
                 </div>
                 <div className="space-y-1.5">
                   {deployAdapters.map((a) => (
-                    <div key={a.id} className="flex items-center justify-between rounded border border-[#26262e] bg-[#121319] px-2.5 py-1.5 text-[11px]">
+                    <div key={a.id} className="flex items-center justify-between rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px]">
                       <div>
-                        <div className="font-medium text-zinc-100">{a.name}</div>
-                        <div className="text-[10px] text-zinc-500">
+                        <div className="font-medium text-tc-text">{a.name}</div>
+                        <div className="text-[10px] text-tc-subtle">
                           {a.supportsRollback ? 'Rollback supported' : 'No native rollback'} · Secrets: {a.requiredSecretNames.join(', ')}
                         </div>
                       </div>
                       <span
                         className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
                           a.status === 'ready'
-                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                             : a.status === 'auth_required'
-                            ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
-                            : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                            ? 'border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                            : 'border-tc-border bg-tc-surface text-tc-text-2'
                         }`}
                       >
                         {a.status}
@@ -475,23 +475,23 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
-                <div className="text-[11.5px] font-semibold text-zinc-200">Recent Releases ({unifiedSnap.releases.length})</div>
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
+                <div className="text-[11.5px] font-semibold text-tc-text-2">Recent Releases ({unifiedSnap.releases.length})</div>
                 {unifiedSnap.releases.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 py-4">
+                  <p className="text-[11px] text-tc-subtle py-4">
                     No releases created yet. Validate deliverables first, then associate them with a release in the Releases tab.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
                     {unifiedSnap.releases.slice(0, 6).map((r) => (
-                      <div key={r.id} className="flex items-center justify-between rounded border border-[#26262e] bg-[#121319] px-2.5 py-2 text-[11px]">
+                      <div key={r.id} className="flex items-center justify-between rounded border border-tc-border bg-tc-surface px-2.5 py-2 text-[11px]">
                         <div>
-                          <div className="font-medium text-zinc-100">v{r.version} — {r.title}</div>
-                          <div className="text-[10px] text-zinc-500">
+                          <div className="font-medium text-tc-text">v{r.version} — {r.title}</div>
+                          <div className="text-[10px] text-tc-subtle">
                             {r.deliverableIds.length} verified deliverable(s) · approval: {r.approvalStatus}
                           </div>
                         </div>
-                        <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-200">
+                        <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                           {r.status}
                         </span>
                       </div>
@@ -507,19 +507,19 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
         {tab === 'builds' && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-5 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                <div className="text-[11.5px] font-semibold text-zinc-200">New Build Configuration</div>
+              <div className="lg:col-span-5 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                <div className="text-[11.5px] font-semibold text-tc-text-2">New Build Configuration</div>
                 <input
                   value={buildName}
                   onChange={(e) => setBuildName(e.target.value)}
                   placeholder="Build config name (e.g. Web Production Bundle)"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={buildTarget}
                     onChange={(e) => setBuildTarget(e.target.value as BuildTargetKind)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   >
                     {buildAdapters.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -530,7 +530,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   <select
                     value={buildEnv}
                     onChange={(e) => setBuildEnv(e.target.value as DeploymentEnvironmentKind)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   >
                     <option value="development">development</option>
                     <option value="testing">testing</option>
@@ -543,31 +543,31 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                     value={buildCmd}
                     onChange={(e) => setBuildCmd(e.target.value)}
                     placeholder="npm run build"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 font-mono text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[11px] text-tc-text"
                   />
                   <input
                     value={buildOutDir}
                     onChange={(e) => setBuildOutDir(e.target.value)}
                     placeholder="dist"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 font-mono text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[11px] text-tc-text"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleCreateBuildConfig}
-                  className="w-full flex items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                  className="w-full flex items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Save Build Configuration</span>
                 </button>
 
                 {unifiedSnap.buildConfigs.length > 0 && (
-                  <div className="pt-2 border-t border-[#26262e] space-y-1.5">
-                    <div className="text-[10.5px] font-semibold text-zinc-300">Saved Configs ({unifiedSnap.buildConfigs.length})</div>
+                  <div className="pt-2 border-t border-tc-border space-y-1.5">
+                    <div className="text-[10.5px] font-semibold text-tc-text-2">Saved Configs ({unifiedSnap.buildConfigs.length})</div>
                     {unifiedSnap.buildConfigs.map((cfg) => (
-                      <div key={cfg.id} className="rounded border border-[#26262e] bg-[#121319] px-2.5 py-1.5 text-[10.5px]">
-                        <div className="font-medium text-zinc-100">{cfg.name} ({cfg.envName})</div>
-                        <div className="font-mono text-zinc-400">{cfg.target} → {cfg.outputDir}</div>
+                      <div key={cfg.id} className="rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[10.5px]">
+                        <div className="font-medium text-tc-text">{cfg.name} ({cfg.envName})</div>
+                        <div className="font-mono text-tc-muted">{cfg.target} → {cfg.outputDir}</div>
                       </div>
                     ))}
                   </div>
@@ -575,21 +575,21 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
               </div>
 
               {/* CI/CD Security Inspector */}
-              <div className="lg:col-span-7 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
+              <div className="lg:col-span-7 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11.5px] font-semibold text-zinc-200">CI/CD Workflow Security Inspector</div>
+                  <div className="text-[11.5px] font-semibold text-tc-text-2">CI/CD Workflow Security Inspector</div>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
                       onClick={() => setCiYaml(generateSafeCiWorkflowTemplate({ provider: 'github_actions' }))}
-                      className="rounded border border-[#26262e] bg-[#121319] px-2 py-1 text-[10px] text-zinc-300 hover:border-zinc-600"
+                      className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 hover:border-tc-border-strong"
                     >
                       Load GitHub Actions
                     </button>
                     <button
                       type="button"
                       onClick={() => setCiYaml(generateSafeCiWorkflowTemplate({ provider: 'gitlab_ci' }))}
-                      className="rounded border border-[#26262e] bg-[#121319] px-2 py-1 text-[10px] text-zinc-300 hover:border-zinc-600"
+                      className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 hover:border-tc-border-strong"
                     >
                       Load GitLab CI
                     </button>
@@ -600,14 +600,14 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   onChange={(e) => setCiYaml(e.target.value)}
                   rows={6}
                   placeholder="Paste workflow YAML or load a secret-free template above to audit security..."
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] p-2.5 font-mono text-[10.5px] text-zinc-100 placeholder:text-zinc-500"
+                  className="w-full rounded border border-tc-border bg-tc-canvas p-2.5 font-mono text-[10.5px] text-tc-text placeholder:text-tc-subtle"
                 />
                 {ciCheck && (
                   <div
                     className={`rounded border p-2.5 text-[11px] space-y-1 ${
                       ciCheck.safeToRun
-                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-100'
-                        : 'border-rose-500/40 bg-rose-500/10 text-rose-100'
+                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-100'
+                        : 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-100'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 font-semibold">
@@ -625,13 +625,13 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
             </div>
 
             {/* Build Adapters Table */}
-            <div className="rounded border border-[#26262e] bg-[#0e0f14] overflow-hidden">
-              <div className="border-b border-[#26262e] px-4 py-2 text-[11.5px] font-semibold text-zinc-200">
+            <div className="rounded border border-tc-border bg-tc-panel overflow-hidden">
+              <div className="border-b border-tc-border px-4 py-2 text-[11.5px] font-semibold text-tc-text-2">
                 Build &amp; Packaging Adapter Registry ({readyBuildCount}/{buildAdapters.length} available)
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[11px]">
-                  <thead className="border-b border-[#26262e] bg-[#121319] text-[10px] uppercase tracking-wider text-zinc-500">
+                  <thead className="border-b border-tc-border bg-tc-surface text-[10px] uppercase tracking-wider text-tc-subtle">
                     <tr>
                       <th className="px-3 py-2">Target</th>
                       <th className="px-3 py-2">Group</th>
@@ -640,22 +640,22 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                       <th className="px-3 py-2">Note / Required Tools</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#26262e]">
+                  <tbody className="divide-y divide-tc-border">
                     {buildAdapters.map((a) => (
-                      <tr key={a.id} className="hover:bg-[#121319]/60">
+                      <tr key={a.id} className="hover:bg-tc-surface/60">
                         <td className="px-3 py-2">
-                          <div className="font-mono text-zinc-100">{a.id}</div>
-                          <div className="text-[10px] text-zinc-400">{a.name}</div>
+                          <div className="font-mono text-tc-text">{a.id}</div>
+                          <div className="text-[10px] text-tc-muted">{a.name}</div>
                         </td>
-                        <td className="px-3 py-2 font-mono text-[10px] text-zinc-300">{a.group}</td>
+                        <td className="px-3 py-2 font-mono text-[10px] text-tc-text-2">{a.group}</td>
                         <td className="px-3 py-2">
-                          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${a.available ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200' : 'border-zinc-700 bg-zinc-900 text-zinc-400'}`}>
+                          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${a.available ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200' : 'border-tc-border bg-tc-surface text-tc-muted'}`}>
                             {a.available ? <CheckCircle2 className="h-2.5 w-2.5" /> : <FileWarning className="h-2.5 w-2.5" />}
                             {a.status}
                           </span>
                         </td>
-                        <td className="px-3 py-2 font-mono text-[10px] text-zinc-300">{a.outputFormats.join(', ')}</td>
-                        <td className="px-3 py-2 text-[10.5px] text-zinc-400">
+                        <td className="px-3 py-2 font-mono text-[10px] text-tc-text-2">{a.outputFormats.join(', ')}</td>
+                        <td className="px-3 py-2 text-[10.5px] text-tc-muted">
                           {a.unavailableReason || (a.requiredTools.length ? `Requires: ${a.requiredTools.join(', ')}` : 'Built-in / browser-ready')}
                         </td>
                       </tr>
@@ -671,13 +671,13 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
         {tab === 'deployments' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 space-y-3">
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                <div className="text-[11.5px] font-semibold text-zinc-200">Prepare Safe Deployment</div>
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                <div className="text-[11.5px] font-semibold text-tc-text-2">Prepare Safe Deployment</div>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={depTarget}
                     onChange={(e) => setDepTarget(e.target.value as DeploymentTargetKind)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   >
                     {deployAdapters.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -688,7 +688,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   <select
                     value={depEnv}
                     onChange={(e) => setDepEnv(e.target.value as DeploymentEnvironmentKind)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   >
                     <option value="development">development</option>
                     <option value="testing">testing</option>
@@ -700,9 +700,9 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   value={depVersion}
                   onChange={(e) => setDepVersion(e.target.value)}
                   placeholder="Version (e.g. 1.0.0)"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 font-mono text-[11.5px] text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-tc-text"
                 />
-                <div className="flex flex-wrap gap-4 text-[10.5px] text-zinc-300">
+                <div className="flex flex-wrap gap-4 text-[10.5px] text-tc-text-2">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" checked={depOverwrite} onChange={(e) => setDepOverwrite(e.target.checked)} />
                     <span>Overwrites existing</span>
@@ -715,16 +715,16 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePrepareDeployment}
-                  className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                  className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                 >
                   <CloudUpload className="h-3.5 w-3.5" />
                   <span>Prepare Deployment</span>
                 </button>
               </div>
 
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-zinc-200">
-                  <Lock className="h-3.5 w-3.5 text-amber-300" />
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-tc-text-2">
+                  <Lock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
                   <span>Environment Variable Names (no secrets!)</span>
                 </div>
                 <textarea
@@ -732,19 +732,19 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   onChange={(e) => setEnvVarsText(e.target.value)}
                   rows={2}
                   placeholder="API_BASE_URL, PUBLIC_SITE_URL (KEY=VALUE rejected)"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 font-mono text-[10.5px] text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-[10.5px] text-tc-text"
                 />
                 <button
                   type="button"
                   onClick={handleSaveEnvConfig}
-                  className="rounded border border-[#26262e] bg-[#121319] px-3 py-1 text-[11px] text-zinc-200 hover:border-zinc-600"
+                  className="rounded border border-tc-border bg-tc-surface px-3 py-1 text-[11px] text-tc-text-2 hover:border-tc-border-strong"
                 >
                   Save Env Names for {depEnv}
                 </button>
                 {unifiedSnap.deploymentEnvs.length > 0 && (
                   <div className="space-y-1 pt-1">
                     {unifiedSnap.deploymentEnvs.slice(0, 4).map((e) => (
-                      <div key={e.id} className="rounded border border-[#26262e] bg-[#121319] px-2 py-1 font-mono text-[10px] text-zinc-400">
+                      <div key={e.id} className="rounded border border-tc-border bg-tc-surface px-2 py-1 font-mono text-[10px] text-tc-muted">
                         {e.target}/{e.environment}: [{e.envVarNames.join(', ') || 'none'}]
                       </div>
                     ))}
@@ -753,12 +753,12 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-              <div className="text-[11.5px] font-semibold text-zinc-200">
+            <div className="lg:col-span-7 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+              <div className="text-[11.5px] font-semibold text-tc-text-2">
                 Deployment Records ({unifiedSnap.deployments.length})
               </div>
               {unifiedSnap.deployments.length === 0 ? (
-                <p className="text-[11px] text-zinc-500 py-4">
+                <p className="text-[11px] text-tc-subtle py-4">
                   No deployments prepared yet. Note: staging approvals never authorize production deployments.
                 </p>
               ) : (
@@ -766,16 +766,16 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   {unifiedSnap.deployments.map((dep) => {
                     const adapter = deployAdapters.find((a) => a.id === dep.target)!;
                     return (
-                      <div key={dep.id} className="rounded border border-[#26262e] bg-[#121319] p-3 space-y-1.5 text-[11px]">
+                      <div key={dep.id} className="rounded border border-tc-border bg-tc-surface p-3 space-y-1.5 text-[11px]">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-zinc-100">
+                          <span className="font-mono text-tc-text">
                             {dep.target} · {dep.environment} · v{dep.version}
                           </span>
                           <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${DEPLOY_STATUS_BADGE[dep.status] || DEPLOY_STATUS_BADGE.planned}`}>
                             {dep.status}
                           </span>
                         </div>
-                        <div className="font-mono text-[10px] text-zinc-500">
+                        <div className="font-mono text-[10px] text-tc-subtle">
                           approval: {dep.approvalStatus} · corr: {dep.correlationId}
                           {dep.deploymentUrl ? ` · ${dep.deploymentUrl}` : ''}
                         </div>
@@ -810,7 +810,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                                   });
                                   onToast(`Approved strictly for ${dep.environment}.`, 'success');
                                 }}
-                                className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+                                className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200"
                               >
                                 Approve ({dep.environment})
                               </button>
@@ -822,7 +822,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                                   );
                                   onToast('Deployment rejected.', 'info');
                                 }}
-                                className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-200"
+                                className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-800 dark:text-rose-200"
                               >
                                 Reject
                               </button>
@@ -839,7 +839,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertDeploymentInRuntime(deployment);
                               onToast(rollback.detail, rollback.status === 'verified' ? 'success' : 'info');
                             }}
-                            className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300"
+                            className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] text-tc-text-2"
                           >
                             <RotateCcw className="h-2.5 w-2.5" />
                             <span>Rollback</span>
@@ -857,19 +857,19 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
         {/* TAB 4: RELEASES */}
         {tab === 'releases' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-              <div className="text-[11.5px] font-semibold text-zinc-200">Create Release</div>
+            <div className="lg:col-span-5 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+              <div className="text-[11.5px] font-semibold text-tc-text-2">Create Release</div>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={relVersion}
                   onChange={(e) => setRelVersion(e.target.value)}
                   placeholder="1.0.0"
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 font-mono text-[11.5px] text-zinc-100"
+                  className="rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-tc-text"
                 />
                 <select
                   value={relKind}
                   onChange={(e) => setRelKind(e.target.value as ReleaseRecord['kind'])}
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                  className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                 >
                   <option value="software">software</option>
                   <option value="web">web</option>
@@ -882,18 +882,18 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                 value={relTitle}
                 onChange={(e) => setRelTitle(e.target.value)}
                 placeholder="Release title"
-                className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
               />
               <textarea
                 value={relNotes}
                 onChange={(e) => setRelNotes(e.target.value)}
                 rows={3}
                 placeholder="Release notes / changelog highlights..."
-                className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
               />
               {unifiedSnap.deliverables.filter((d) => d.validationStatus === 'verified').length > 0 && (
                 <div className="space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-zinc-500">Attach Verified Deliverables</div>
+                  <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Attach Verified Deliverables</div>
                   <div className="flex flex-wrap gap-1.5">
                     {unifiedSnap.deliverables
                       .filter((d) => d.validationStatus === 'verified')
@@ -910,8 +910,8 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                             }
                             className={`rounded border px-2 py-0.5 text-[10.5px] ${
                               checked
-                                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                                : 'border-[#26262e] bg-[#121319] text-zinc-400'
+                                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                                : 'border-tc-border bg-tc-surface text-tc-muted'
                             }`}
                           >
                             {checked ? '✓ ' : '+ '}
@@ -925,35 +925,35 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={handleCreateRelease}
-                className="w-full rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                className="w-full rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
               >
                 Create Release
               </button>
             </div>
 
-            <div className="lg:col-span-7 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-              <div className="text-[11.5px] font-semibold text-zinc-200">
+            <div className="lg:col-span-7 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+              <div className="text-[11.5px] font-semibold text-tc-text-2">
                 Release History ({unifiedSnap.releases.length})
               </div>
               {unifiedSnap.releases.length === 0 ? (
-                <p className="text-[11px] text-zinc-500 py-4">No releases recorded yet.</p>
+                <p className="text-[11px] text-tc-subtle py-4">No releases recorded yet.</p>
               ) : (
                 <div className="space-y-2.5">
                   {unifiedSnap.releases.map((r) => (
-                    <div key={r.id} className="rounded border border-[#26262e] bg-[#121319] p-3 space-y-2 text-[11px]">
+                    <div key={r.id} className="rounded border border-tc-border bg-tc-surface p-3 space-y-2 text-[11px]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-semibold text-zinc-100">v{r.version} — {r.title}</div>
-                        <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-200">
+                        <div className="font-semibold text-tc-text">v{r.version} — {r.title}</div>
+                        <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                           {r.status} · {r.approvalStatus}
                         </span>
                       </div>
                       {r.gitTagHint && (
-                        <div className="flex items-center justify-between rounded border border-[#26262e] bg-[#09090b] px-2 py-1 font-mono text-[10px] text-zinc-300">
+                        <div className="flex items-center justify-between rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10px] text-tc-text-2">
                           <span className="truncate">{r.gitTagHint}</span>
                           <button
                             type="button"
                             onClick={() => navigator.clipboard?.writeText(r.gitTagHint || '').then(() => onToast('Copied git tag command.', 'success'))}
-                            className="ml-2 text-zinc-400 hover:text-zinc-200"
+                            className="ml-2 text-tc-muted hover:text-tc-text-2"
                             aria-label="Copy git tag command"
                           >
                             <ClipboardCopy className="h-3 w-3" />
@@ -968,7 +968,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertReleaseInRuntime(approveRelease(r, true));
                               onToast(`Approved release v${r.version}.`, 'success');
                             }}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200"
                           >
                             Approve Release
                           </button>
@@ -985,7 +985,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertReleaseInRuntime(pub.release);
                               onToast(`Marked release v${r.version} published.`, 'success');
                             }}
-                            className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-200"
+                            className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-800 dark:text-sky-200"
                           >
                             Publish
                           </button>
@@ -1002,19 +1002,19 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
         {/* TAB 5: DELIVERABLES LIBRARY */}
         {tab === 'deliverables' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-4 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-              <div className="text-[11.5px] font-semibold text-zinc-200">Register Deliverable</div>
+            <div className="lg:col-span-4 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+              <div className="text-[11.5px] font-semibold text-tc-text-2">Register Deliverable</div>
               <input
                 value={dlvName}
                 onChange={(e) => setDlvName(e.target.value)}
                 placeholder="Deliverable name"
-                className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
               />
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={dlvCategory}
                   onChange={(e) => setDlvCategory(e.target.value as DeliverableCategory)}
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                  className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                 >
                   {DELIVERABLE_CATEGORIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -1024,7 +1024,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   value={dlvFormat}
                   onChange={(e) => setDlvFormat(e.target.value)}
                   placeholder="zip / mp4 / apk"
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 font-mono text-[11px] text-zinc-100"
+                  className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[11px] text-tc-text"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -1032,37 +1032,37 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                   value={dlvVersion}
                   onChange={(e) => setDlvVersion(e.target.value)}
                   placeholder="1.0.0"
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 font-mono text-[11px] text-zinc-100"
+                  className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[11px] text-tc-text"
                 />
                 <input
                   value={dlvLocation}
                   onChange={(e) => setDlvLocation(e.target.value)}
                   placeholder="dist/app.zip or https://..."
-                  className="col-span-2 rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 font-mono text-[11px] text-zinc-100"
+                  className="col-span-2 rounded border border-tc-border bg-tc-canvas px-2 py-1.5 font-mono text-[11px] text-tc-text"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleCreateDeliverable}
-                className="w-full flex items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                className="w-full flex items-center justify-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Register Deliverable</span>
               </button>
             </div>
 
-            <div className="lg:col-span-8 rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
+            <div className="lg:col-span-8 rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <input
                   value={dlvSearch}
                   onChange={(e) => setDlvSearch(e.target.value)}
                   placeholder="Filter deliverables..."
-                  className="flex-1 min-w-[160px] rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1 text-[11px] text-zinc-100"
+                  className="flex-1 min-w-[160px] rounded border border-tc-border bg-tc-canvas px-2.5 py-1 text-[11px] text-tc-text"
                 />
                 <select
                   value={dlvFilter}
                   onChange={(e) => setDlvFilter(e.target.value as 'active' | 'archived' | 'all')}
-                  className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1 text-[11px] text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-canvas px-2 py-1 text-[11px] text-tc-text-2"
                 >
                   <option value="active">Active</option>
                   <option value="archived">Archived</option>
@@ -1070,25 +1070,25 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                 </select>
               </div>
               {filteredDeliverables.length === 0 ? (
-                <p className="text-[11px] text-zinc-500 py-4">No deliverables match the current filter.</p>
+                <p className="text-[11px] text-tc-subtle py-4">No deliverables match the current filter.</p>
               ) : (
                 <div className="space-y-2">
                   {filteredDeliverables.map((d) => (
-                    <div key={d.id} className="rounded border border-[#26262e] bg-[#121319] p-3 space-y-1.5 text-[11px]">
+                    <div key={d.id} className="rounded border border-tc-border bg-tc-surface p-3 space-y-1.5 text-[11px]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-medium text-zinc-100">
-                          {d.name} <span className="font-mono text-[10px] text-zinc-400">v{d.version} · .{d.format}</span>
+                        <div className="font-medium text-tc-text">
+                          {d.name} <span className="font-mono text-[10px] text-tc-muted">v{d.version} · .{d.format}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${VALIDATION_BADGE[d.validationStatus]}`}>
                             {d.validationStatus}
                           </span>
-                          <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300">
+                          <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                             {d.deliveryStatus}
                           </span>
                         </div>
                       </div>
-                      <div className="font-mono text-[10px] text-zinc-500 truncate">
+                      <div className="font-mono text-[10px] text-tc-subtle truncate">
                         {d.locationRef} {d.checksumSha256 ? `· sha256:${d.checksumSha256.slice(0, 12)}…` : ''}
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1102,7 +1102,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertDeliverableInRuntime(checked);
                               onToast(checked.validationDetail || 'Validation finished.', checked.validationStatus === 'verified' ? 'success' : 'error');
                             }}
-                            className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-200"
+                            className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-800 dark:text-sky-200"
                           >
                             Validate
                           </button>
@@ -1115,7 +1115,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               if (res.ok) upsertDeliverableInRuntime(res.deliverable);
                               onToast(res.ok ? 'Deliverable approved.' : res.error || 'Error', res.ok ? 'success' : 'error');
                             }}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200"
                           >
                             Approve
                           </button>
@@ -1128,7 +1128,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               if (res.ok) upsertDeliverableInRuntime(res.deliverable);
                               onToast(res.ok ? 'Marked delivered.' : res.error || 'Error', res.ok ? 'success' : 'error');
                             }}
-                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+                            className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200"
                           >
                             Deliver
                           </button>
@@ -1140,7 +1140,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertDeliverableInRuntime(archiveDeliverable(d));
                               onToast('Archived deliverable.', 'info');
                             }}
-                            className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300"
+                            className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] text-tc-text-2"
                           >
                             <Archive className="h-2.5 w-2.5" />
                             <span>Archive</span>
@@ -1152,7 +1152,7 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
                               upsertDeliverableInRuntime(recoverArchivedDeliverable(d));
                               onToast('Recovered deliverable.', 'success');
                             }}
-                            className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-200"
+                            className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-800 dark:text-sky-200"
                           >
                             <RotateCcw className="h-2.5 w-2.5" />
                             <span>Recover</span>
@@ -1169,28 +1169,28 @@ export const DeliveryDashboardView: React.FC<DeliveryDashboardViewProps> = ({
 
         {/* TAB 6: ACTIVITY */}
         {tab === 'activity' && (
-          <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
-            <div className="text-[11.5px] font-semibold text-zinc-200">
+          <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
+            <div className="text-[11.5px] font-semibold text-tc-text-2">
               Delivery, Build &amp; Deployment Activity ({unifiedSnap.deliveryActivity.length})
             </div>
             {unifiedSnap.deliveryActivity.length === 0 ? (
-              <p className="text-[11px] text-zinc-500 py-4">No delivery events logged yet.</p>
+              <p className="text-[11px] text-tc-subtle py-4">No delivery events logged yet.</p>
             ) : (
               <div className="space-y-1.5">
                 {unifiedSnap.deliveryActivity.map((ev) => (
-                  <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#26262e] bg-[#121319] px-3 py-2 text-[11px]">
+                  <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-3 py-2 text-[11px]">
                     <div className="flex items-center gap-2 min-w-0">
                       {ev.status === 'success' ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                       ) : ev.status === 'error' ? (
-                        <XCircle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                        <XCircle className="h-3.5 w-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
                       ) : (
-                        <Activity className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                        <Activity className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
                       )}
-                      <span className="font-mono text-[10px] text-zinc-500">[{ev.kind}]</span>
-                      <span className="text-zinc-200 truncate">{ev.message}</span>
+                      <span className="font-mono text-[10px] text-tc-subtle">[{ev.kind}]</span>
+                      <span className="text-tc-text-2 truncate">{ev.message}</span>
                     </div>
-                    <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                    <span className="font-mono text-[10px] text-tc-subtle tabular-nums">
                       {new Date(ev.timestamp).toLocaleTimeString()}
                     </span>
                   </div>

@@ -80,33 +80,33 @@ const CATEGORY_META: Array<{
 ];
 
 const STATUS_BADGE: Record<IntegrationConnectionStatus, { label: string; cls: string }> = {
-  verified: { label: 'Verified', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' },
-  connected: { label: 'Connected', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-300' },
-  configured_untested: { label: 'Configured (Untested)', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300' },
-  auth_required: { label: 'Auth Required', cls: 'border-orange-500/40 bg-orange-500/15 text-orange-300' },
-  unconfigured: { label: 'Unconfigured', cls: 'border-zinc-700 bg-zinc-900 text-zinc-400' },
-  unavailable: { label: 'Disabled / Off', cls: 'border-zinc-700 bg-zinc-900/70 text-zinc-500' },
-  failed: { label: 'Failed', cls: 'border-red-500/40 bg-red-500/15 text-red-300' },
+  verified: { label: 'Verified', cls: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  connected: { label: 'Connected', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' },
+  configured_untested: { label: 'Configured (Untested)', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300' },
+  auth_required: { label: 'Auth Required', cls: 'border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300' },
+  unconfigured: { label: 'Unconfigured', cls: 'border-tc-border bg-tc-surface text-tc-muted' },
+  unavailable: { label: 'Disabled / Off', cls: 'border-tc-border bg-tc-surface/70 text-tc-subtle' },
+  failed: { label: 'Failed', cls: 'border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-300' },
 };
 
 const USAGE_LABEL: Record<IntegrationUsageStatus, { label: string; cls: string }> = {
-  ready_free: { label: 'Ready (Free)', cls: 'text-emerald-300' },
-  ready_byok: { label: 'Ready (BYOK)', cls: 'text-sky-300' },
-  ready_shared: { label: 'Ready (Shared)', cls: 'text-amber-300' },
-  verified: { label: 'Verified OK', cls: 'text-emerald-300' },
-  quota_exhausted: { label: 'Quota Exhausted', cls: 'text-red-300' },
-  disabled_requires_card: { label: 'Disabled (Card Req.)', cls: 'text-rose-300' },
-  not_configured: { label: 'Not Configured', cls: 'text-zinc-400' },
-  auth_required: { label: 'Auth Required', cls: 'text-orange-300' },
-  error: { label: 'Error', cls: 'text-red-300' },
+  ready_free: { label: 'Ready (Free)', cls: 'text-emerald-700 dark:text-emerald-300' },
+  ready_byok: { label: 'Ready (BYOK)', cls: 'text-sky-700 dark:text-sky-300' },
+  ready_shared: { label: 'Ready (Shared)', cls: 'text-amber-700 dark:text-amber-300' },
+  verified: { label: 'Verified OK', cls: 'text-emerald-700 dark:text-emerald-300' },
+  quota_exhausted: { label: 'Quota Exhausted', cls: 'text-red-700 dark:text-red-300' },
+  disabled_requires_card: { label: 'Disabled (Card Req.)', cls: 'text-rose-700 dark:text-rose-300' },
+  not_configured: { label: 'Not Configured', cls: 'text-tc-muted' },
+  auth_required: { label: 'Auth Required', cls: 'text-orange-700 dark:text-orange-300' },
+  error: { label: 'Error', cls: 'text-red-700 dark:text-red-300' },
 };
 
 const PRICING_BADGE: Record<UnifiedIntegrationRecord['pricingTier'], { label: string; cls: string }> = {
-  built_in_free: { label: 'Built-in Free', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
-  free_no_card: { label: 'Free · No Card', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
-  self_hosted_free: { label: 'Free · Local', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' },
-  byok_user_account: { label: 'BYOK Account', cls: 'border-sky-500/30 bg-sky-500/10 text-sky-300' },
-  credit_card_required: { label: 'Card Required', cls: 'border-rose-500/30 bg-rose-500/10 text-rose-300' },
+  built_in_free: { label: 'Built-in Free', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  free_no_card: { label: 'Free · No Card', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  self_hosted_free: { label: 'Free · Local', cls: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
+  byok_user_account: { label: 'BYOK Account', cls: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300' },
+  credit_card_required: { label: 'Card Required', cls: 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300' },
 };
 
 const OWNERSHIP_LABEL: Record<UnifiedIntegrationRecord['credentialOwnership'], string> = {
@@ -508,21 +508,21 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
   return (
     <section
       data-testid="integration-manager-panel"
-      className="rounded-xl border border-white/[0.08] bg-[#0f1014] p-4 sm:p-5 space-y-4"
+      className="rounded-xl border border-tc-border bg-tc-panel p-4 sm:p-5 space-y-4"
     >
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Globe className="h-4 w-4 shrink-0 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <Globe className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-tc-text">
               Unified Integration Manager
             </h2>
-            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
+            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300">
               FREE-ONLY DEFAULT
             </span>
           </div>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-tc-muted">
             Configure one optional integration at a time — zero API keys are required to use TriCode Studio. Personal keys encrypt into your own Phase 9 Key Vault (never browser storage).
           </p>
         </div>
@@ -531,7 +531,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
           data-testid="integration-refresh-btn"
           onClick={() => void refreshServerStatus(true)}
           disabled={loadingStatus}
-          className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-[#2f2f3d] bg-[#16181f] px-3 py-1.5 text-xs text-zinc-200 hover:border-sky-500/50 disabled:opacity-50"
+          className="flex shrink-0 items-center justify-center gap-1.5 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-xs text-tc-text-2 hover:border-sky-500/50 disabled:opacity-50"
         >
           {loadingStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           <span>Refresh Status</span>
@@ -541,16 +541,16 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
       {/* Free-Only Policy Notice */}
       <div
         data-testid="free-only-policy-banner"
-        className="flex flex-col gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5 text-[11px] text-emerald-100/90 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5 text-[11px] text-emerald-800 dark:text-emerald-100/90 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-start gap-2">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
           <span>
             <strong>No credit card or paid fallback:</strong> Credit-card-required providers (such as Brave Search) stay disabled by default. When a free quota finishes, TriCode Studio stops and reports it.
           </span>
         </div>
         {sharedUsage && (
-          <span className="shrink-0 font-mono text-[10px] text-emerald-300">
+          <span className="shrink-0 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
             Shared search quota: {sharedUsage.usedToday}/{sharedUsage.dailyLimitPerAccount} today
           </span>
         )}
@@ -558,29 +558,29 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
 
       {/* Summary Counts */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-        <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-zinc-500">Total</div>
-          <div className="font-mono text-sm font-semibold text-zinc-100">{counts.total}</div>
+        <div className="rounded border border-tc-border bg-tc-canvas px-3 py-2">
+          <div className="font-mono text-[9.5px] uppercase text-tc-subtle">Total</div>
+          <div className="font-mono text-sm font-semibold text-tc-text">{counts.total}</div>
         </div>
         <div className="rounded border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-emerald-400/80">Verified</div>
-          <div className="font-mono text-sm font-semibold text-emerald-300">{counts.verified}</div>
+          <div className="font-mono text-[9.5px] uppercase text-emerald-700 dark:text-emerald-400/80">Verified</div>
+          <div className="font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-300">{counts.verified}</div>
         </div>
         <div className="rounded border border-sky-500/20 bg-sky-500/5 px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-sky-400/80">Connected</div>
-          <div className="font-mono text-sm font-semibold text-sky-300">{counts.connected}</div>
+          <div className="font-mono text-[9.5px] uppercase text-sky-700 dark:text-sky-400/80">Connected</div>
+          <div className="font-mono text-sm font-semibold text-sky-700 dark:text-sky-300">{counts.connected}</div>
         </div>
         <div className="rounded border border-amber-500/20 bg-amber-500/5 px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-amber-400/80">Untested</div>
-          <div className="font-mono text-sm font-semibold text-amber-300">{counts.configuredUntested}</div>
+          <div className="font-mono text-[9.5px] uppercase text-amber-700 dark:text-amber-400/80">Untested</div>
+          <div className="font-mono text-sm font-semibold text-amber-700 dark:text-amber-300">{counts.configuredUntested}</div>
         </div>
-        <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-zinc-500">Unconfigured</div>
-          <div className="font-mono text-sm font-semibold text-zinc-300">{counts.unconfigured}</div>
+        <div className="rounded border border-tc-border bg-tc-canvas px-3 py-2">
+          <div className="font-mono text-[9.5px] uppercase text-tc-subtle">Unconfigured</div>
+          <div className="font-mono text-sm font-semibold text-tc-text-2">{counts.unconfigured}</div>
         </div>
         <div className="rounded border border-rose-500/20 bg-rose-500/5 px-3 py-2">
-          <div className="font-mono text-[9.5px] uppercase text-rose-400/80">Card Disabled</div>
-          <div className="font-mono text-sm font-semibold text-rose-300">{counts.disabledByPolicy}</div>
+          <div className="font-mono text-[9.5px] uppercase text-rose-700 dark:text-rose-400/80">Card Disabled</div>
+          <div className="font-mono text-sm font-semibold text-rose-700 dark:text-rose-300">{counts.disabledByPolicy}</div>
         </div>
       </div>
 
@@ -591,8 +591,8 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
           onClick={() => setActiveCategory('all')}
           className={`rounded border px-2.5 py-1 text-[11px] transition-colors ${
             activeCategory === 'all'
-              ? 'border-sky-500/50 bg-sky-500/15 text-sky-100'
-              : 'border-[#26262e] bg-[#09090b] text-zinc-400 hover:text-zinc-200'
+              ? 'border-sky-500/50 bg-sky-500/15 text-sky-800 dark:text-sky-100'
+              : 'border-tc-border bg-tc-canvas text-tc-muted hover:text-tc-text-2'
           }`}
         >
           All ({counts.total})
@@ -606,8 +606,8 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
               onClick={() => setActiveCategory(id)}
               className={`rounded border px-2.5 py-1 text-[11px] transition-colors ${
                 activeCategory === id
-                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-100'
-                  : 'border-[#26262e] bg-[#09090b] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-800 dark:text-sky-100'
+                  : 'border-tc-border bg-tc-canvas text-tc-muted hover:text-tc-text-2'
               }`}
             >
               {label} ({count})
@@ -623,11 +623,11 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
           if (list.length === 0 && id === 'mcp_services') {
             return (
               <div key={id} className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-                  <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-tc-text-2">
+                  <Icon className="h-3.5 w-3.5 text-tc-muted" />
                   <span>{label}</span>
                 </div>
-                <div className="rounded border border-white/[0.06] bg-[#09090b] px-3 py-2.5 text-[11px] text-zinc-500">
+                <div className="rounded border border-tc-border bg-tc-canvas px-3 py-2.5 text-[11px] text-tc-subtle">
                   No MCP servers registered yet. Optionally import a trusted local MCP server in Terminal → Extensions.
                 </div>
               </div>
@@ -637,11 +637,11 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
 
           return (
             <div key={id} className="space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-                <Icon className="h-3.5 w-3.5 text-sky-400" />
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-tc-text-2">
+                <Icon className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />
                 <span>{label}</span>
               </div>
-              <div className="divide-y divide-white/[0.05] rounded border border-[#26262e] bg-[#09090b]">
+              <div className="divide-y divide-tc-border rounded border border-tc-border bg-tc-canvas">
                 {list.map((rec) => {
                   const badge = STATUS_BADGE[rec.connectionStatus];
                   const priceBadge = PRICING_BADGE[rec.pricingTier];
@@ -663,37 +663,37 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-semibold text-zinc-100">{rec.name}</span>
+                            <span className="text-xs font-semibold text-tc-text">{rec.name}</span>
                             <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${badge.cls}`}>
                               {badge.label}
                             </span>
                             <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${priceBadge.cls}`}>
                               {priceBadge.label}
                             </span>
-                            <span className="rounded border border-zinc-700/80 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-400">
+                            <span className="rounded border border-tc-border/80 bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-muted">
                               Optional
                             </span>
                             {rec.cliInstalled && rec.cliTool && (
-                              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-300">
+                              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300">
                                 CLI: {rec.cliTool}
                               </span>
                             )}
                           </div>
 
-                          <div className="text-[11px] text-zinc-300/90 leading-snug">
+                          <div className="text-[11px] text-tc-text-2/90 leading-snug">
                             {rec.freeQuotaSummary}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-zinc-400">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-tc-muted">
                             <span>
                               Key:{' '}
-                              <span className="font-mono text-zinc-200">
+                              <span className="font-mono text-tc-text-2">
                                 {rec.apiKeyRequired ? 'Required' : 'Not Required'}
                               </span>
                             </span>
                             <span>
                               Ownership:{' '}
-                              <span className="font-mono text-zinc-200">
+                              <span className="font-mono text-tc-text-2">
                                 {OWNERSHIP_LABEL[rec.credentialOwnership]}
                               </span>
                             </span>
@@ -704,12 +704,12 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                               </span>
                             </span>
                             {hasVaultMeta && (
-                              <span className="font-mono text-emerald-300">
+                              <span className="font-mono text-emerald-700 dark:text-emerald-300">
                                 Vault: {vaultMeta[rec.provider].maskedPreview}
                               </span>
                             )}
                             {hasSessionKey && !hasVaultMeta && (
-                              <span className="font-mono text-amber-300">
+                              <span className="font-mono text-amber-700 dark:text-amber-300">
                                 Tab-memory key active (not stored)
                               </span>
                             )}
@@ -728,8 +728,8 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                               }
                               className={`flex items-center gap-1 rounded border px-2 py-1 text-[10.5px] ${
                                 optedInCardProviders[rec.provider]
-                                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
-                                  : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-rose-500/40'
+                                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-800 dark:text-rose-200'
+                                  : 'border-tc-border bg-tc-surface text-tc-text-2 hover:border-rose-500/40'
                               }`}
                             >
                               <ShieldAlert className="h-3 w-3" />
@@ -744,11 +744,11 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                               onClick={() => openConfigureSingle(rec)}
                               className={`flex items-center gap-1 rounded border px-2.5 py-1 text-[10.5px] ${
                                 isEditing
-                                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-100'
-                                  : 'border-[#2f2f3d] bg-[#14141b] text-zinc-200 hover:border-sky-500/50'
+                                  ? 'border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-100'
+                                  : 'border-tc-border bg-tc-surface text-tc-text-2 hover:border-sky-500/50'
                               }`}
                             >
-                              <KeyRound className="h-3 w-3 text-sky-400" />
+                              <KeyRound className="h-3 w-3 text-sky-700 dark:text-sky-400" />
                               <span>{isEditing ? 'Close' : hasPersonalKey ? 'Update Key' : 'Configure'}</span>
                             </button>
                           )}
@@ -757,16 +757,16 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                             type="button"
                             onClick={() => void runLiveTest(rec)}
                             disabled={isTesting}
-                            className="flex items-center gap-1 rounded border border-[#2f2f3d] bg-[#14141b] px-2.5 py-1 text-[10.5px] text-zinc-200 hover:border-sky-500/50 disabled:opacity-50"
+                            className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[10.5px] text-tc-text-2 hover:border-sky-500/50 disabled:opacity-50"
                           >
                             {isTesting ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : rec.connectionStatus === 'verified' ? (
-                              <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                              <CheckCircle2 className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
                             ) : rec.connectionStatus === 'failed' ? (
-                              <XCircle className="h-3 w-3 text-red-400" />
+                              <XCircle className="h-3 w-3 text-red-700 dark:text-red-400" />
                             ) : (
-                              <ShieldCheck className="h-3 w-3 text-sky-400" />
+                              <ShieldCheck className="h-3 w-3 text-sky-700 dark:text-sky-400" />
                             )}
                             <span>Test Connection</span>
                           </button>
@@ -774,7 +774,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                           <button
                             type="button"
                             onClick={() => setExpandedId(isExpanded ? null : rec.id)}
-                            className="flex items-center gap-1 rounded border border-[#26262e] bg-[#111116] px-2 py-1 text-[10.5px] text-zinc-400 hover:text-zinc-200"
+                            className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-muted hover:text-tc-text-2"
                           >
                             <span>Details</span>
                             {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -786,18 +786,18 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                       {isEditing && rec.supportsPersonalKeyInput && (
                         <div
                           data-testid={`single-config-form-${rec.provider}`}
-                          className="rounded-lg border border-sky-500/25 bg-[#111319] p-3 space-y-2"
+                          className="rounded-lg border border-sky-500/25 bg-tc-surface p-3 space-y-2"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <span className="font-medium text-sky-200">
+                            <span className="font-medium text-sky-800 dark:text-sky-200">
                               Configure <strong>{rec.name}</strong> only (all other integrations stay untouched)
                             </span>
-                            <span className="font-mono text-[10px] text-zinc-400">
+                            <span className="font-mono text-[10px] text-tc-muted">
                               {userSignedIn ? 'Saves encrypted to your Key Vault' : 'Tab memory only (sign in to save encrypted)'}
                             </span>
                           </div>
                           {rec.requiresCreditCard && (
-                            <div className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] text-rose-200">
+                            <div className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[10.5px] text-rose-800 dark:text-rose-200">
                               Warning: {rec.name} requires a credit card on file with the provider. Free alternatives with no credit card are Tavily and Firecrawl.
                             </div>
                           )}
@@ -810,7 +810,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                               value={draftKey}
                               onChange={(e) => setDraftKey(e.target.value)}
                               placeholder={`Optional personal ${rec.requiredCredentialNames[0] || 'API key'}`}
-                              className="min-w-0 flex-1 rounded border border-[#2f2f3d] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/60 focus:outline-none"
+                              className="min-w-0 flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text placeholder:text-tc-subtle focus:border-sky-500/60 focus:outline-none"
                             />
                             <div className="flex shrink-0 items-center gap-1.5">
                               <button
@@ -818,7 +818,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                                 data-testid={`apply-btn-${rec.provider}`}
                                 onClick={() => void handleApplySingle(rec)}
                                 disabled={isSaving || !draftKey.trim()}
-                                className="flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-45"
+                                className="flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-45"
                               >
                                 {isSaving && <Loader2 className="h-3 w-3 animate-spin" />}
                                 <span>Apply</span>
@@ -829,7 +829,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                                   data-testid={`remove-btn-${rec.provider}`}
                                   onClick={() => void handleRemoveSingle(rec)}
                                   disabled={isSaving}
-                                  className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-200 hover:bg-red-500/20 disabled:opacity-45"
+                                  className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-xs text-red-800 dark:text-red-200 hover:bg-red-500/20 disabled:opacity-45"
                                 >
                                   <Trash2 className="h-3 w-3" />
                                   <span>Remove</span>
@@ -841,26 +841,26 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                       )}
 
                       {rec.lastError && !isExpanded && (
-                        <div className="text-[10.5px] text-red-300">{rec.lastError}</div>
+                        <div className="text-[10.5px] text-red-700 dark:text-red-300">{rec.lastError}</div>
                       )}
 
                       {isExpanded && (
-                        <div className="rounded border border-white/[0.06] bg-[#111116] p-2.5 text-[10.5px] text-zinc-300 space-y-1.5">
-                          {rec.note && <p className="text-zinc-300">{rec.note}</p>}
+                        <div className="rounded border border-tc-border bg-tc-surface p-2.5 text-[10.5px] text-tc-text-2 space-y-1.5">
+                          {rec.note && <p className="text-tc-text-2">{rec.note}</p>}
                           {rec.requiredCredentialNames.length > 0 && (
-                            <p className="text-zinc-400">
-                              Credential Name: <span className="font-mono text-zinc-200">{rec.requiredCredentialNames.join(', ')}</span>
+                            <p className="text-tc-muted">
+                              Credential Name: <span className="font-mono text-tc-text-2">{rec.requiredCredentialNames.join(', ')}</span>
                             </p>
                           )}
-                          <p className="text-zinc-400">
+                          <p className="text-tc-muted">
                             Server Shared Key:{' '}
-                            <span className="font-mono text-zinc-200">
+                            <span className="font-mono text-tc-text-2">
                               {rec.serverSharedConfigured ? 'Present (admin-managed)' : 'Not set'}
                             </span>
                           </p>
-                          <p className="text-zinc-400">
+                          <p className="text-tc-muted">
                             Personal Account Key:{' '}
-                            <span className="font-mono text-zinc-200">
+                            <span className="font-mono text-tc-text-2">
                               {hasVaultMeta
                                 ? `Saved encrypted (${vaultMeta[rec.provider].maskedPreview})`
                                 : hasSessionKey
@@ -868,8 +868,8 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                                 : 'Not set'}
                             </span>
                           </p>
-                          <p className="text-zinc-400">
-                            Capabilities: <span className="font-mono text-zinc-200">{rec.capabilities.join(', ')}</span>
+                          <p className="text-tc-muted">
+                            Capabilities: <span className="font-mono text-tc-text-2">{rec.capabilities.join(', ')}</span>
                           </p>
                           {rec.docsUrl && (
                             <p>
@@ -877,7 +877,7 @@ export const IntegrationManagerPanel: React.FC<IntegrationManagerPanelProps> = (
                                 href={rec.docsUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-sky-400 hover:underline break-all"
+                                className="text-sky-700 dark:text-sky-400 hover:underline break-all"
                               >
                                 {rec.docsUrl}
                               </a>

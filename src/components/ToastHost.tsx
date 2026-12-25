@@ -23,27 +23,33 @@ export const ToastHost: React.FC<ToastHostProps> = ({ toasts, onDismiss }) => {
       {visible.map((t) => {
         const Icon =
           t.kind === 'success' ? CheckCircle2 : t.kind === 'error' ? AlertTriangle : Info;
-        const borderClass =
+        const styleClass =
           t.kind === 'success'
-            ? 'border-emerald-500/30 text-emerald-200'
+            ? 'border-emerald-500/35 text-emerald-700 dark:text-emerald-200'
             : t.kind === 'error'
-            ? 'border-red-500/30 text-red-200'
-            : 'border-white/[0.12] text-zinc-200';
+            ? 'border-red-500/35 text-red-700 dark:text-red-200'
+            : 'border-tc-border-strong text-tc-text';
+        const iconClass =
+          t.kind === 'success'
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : t.kind === 'error'
+            ? 'text-red-600 dark:text-red-400'
+            : 'text-tc-accent-text';
         return (
           <div
             key={t.id}
             role={t.kind === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-lg border bg-[#16181f] px-3.5 py-2.5 text-xs shadow-xl transition-opacity ${borderClass}`}
+            className={`tc-toast-in pointer-events-auto flex max-w-sm items-start gap-2.5 rounded-xl border bg-tc-surface px-3.5 py-2.5 text-xs tc-shadow-md ${styleClass}`}
           >
-            <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="flex-1 leading-snug">{t.message}</span>
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} />
+            <span className="flex-1 leading-snug text-tc-text">{t.message}</span>
             <button
               type="button"
               onClick={() => onDismiss(t.id)}
-              className="rounded p-0.5 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
+              className="rounded-md p-0.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-text"
               aria-label="Dismiss notification"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         );

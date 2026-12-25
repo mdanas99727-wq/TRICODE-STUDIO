@@ -41,29 +41,29 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md rounded-xl border border-white/[0.12] bg-[#0f1014] p-5 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-tc-border-strong bg-tc-panel p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-3">
           <div
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
               destructive
-                ? 'border-red-500/30 bg-red-500/10 text-red-400'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+                ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'
             }`}
           >
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id="confirm-modal-title" className="text-sm font-semibold text-zinc-100">
+            <h2 id="confirm-modal-title" className="text-sm font-semibold text-tc-text">
               {title}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-400">{description}</p>
+            <p className="mt-1 text-xs leading-relaxed text-tc-muted">{description}</p>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="rounded p-1 text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            className="rounded p-1 text-tc-subtle transition hover:bg-tc-inset hover:text-tc-text-2"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
@@ -74,7 +74,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-white/[0.1] bg-[#16181f] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/[0.2] hover:text-zinc-100"
+            className="rounded-md border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong hover:text-tc-text"
           >
             {cancelLabel}
           </button>

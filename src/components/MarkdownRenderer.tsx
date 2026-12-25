@@ -27,7 +27,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
               ? href
               : undefined;
             if (!safeHref) {
-              return <span className="text-zinc-400">{children}</span>;
+              return <span className="text-tc-muted">{children}</span>;
             }
             const isHash = safeHref.startsWith('#');
             return (
@@ -91,15 +91,15 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onSendCodeToTermi
   };
 
   return (
-    <div className="my-2.5 overflow-hidden rounded-md border border-white/[0.08] bg-[#09090b]">
-      <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#16181f] px-3 py-1.5 text-[11px] text-zinc-400">
-        <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">{language}</span>
+    <div className="my-3 overflow-hidden rounded-xl border border-tc-border bg-tc-canvas tc-shadow-sm">
+      <div className="flex items-center justify-between border-b border-tc-border bg-tc-panel px-3.5 py-2 text-[11px] text-tc-muted">
+        <span className="font-mono text-[10.5px] font-medium text-tc-text-2">{language}</span>
         <div className="flex items-center gap-1.5">
           {onSendCodeToTerminal && (
             <button
               type="button"
               onClick={() => onSendCodeToTerminal(code, language)}
-              className="flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10.5px] text-emerald-300 transition-colors hover:bg-emerald-500/20 whitespace-nowrap shrink-0"
+              className="flex items-center gap-1 rounded-md border border-tc-accent/30 bg-tc-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-tc-accent-text transition-colors hover:border-tc-accent/50 whitespace-nowrap shrink-0"
               title="Send code block to Claude Code Terminal / Editor"
             >
               <Terminal className="h-3 w-3" />
@@ -109,15 +109,15 @@ const CodeBlock: React.FC<CodeBlockProps> = ({ code, language, onSendCodeToTermi
           <button
             type="button"
             onClick={handleCopy}
-            className="flex items-center gap-1 rounded border border-white/[0.08] px-1.5 py-0.5 text-[10.5px] text-zinc-300 transition-colors hover:bg-white/[0.08] whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 rounded-md border border-tc-border bg-tc-surface px-2 py-0.5 text-[10.5px] text-tc-text-2 transition-colors hover:bg-tc-hover hover:text-tc-text whitespace-nowrap shrink-0"
             aria-label="Copy code block"
           >
-            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>
-      <pre className="overflow-x-auto p-3 text-[12px] leading-relaxed text-zinc-200 font-mono">
+      <pre className="overflow-x-auto p-3.5 text-[12px] leading-relaxed text-tc-text font-mono">
         <code>{code}</code>
       </pre>
     </div>

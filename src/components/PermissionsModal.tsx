@@ -81,9 +81,9 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
   if (!open) return null;
 
   const listMap = {
-    allow: { items: draftAllow, set: setDraftAllow, label: 'Allow', tone: 'text-emerald-300 border-emerald-800/70 bg-emerald-950/30' },
-    ask: { items: draftAsk, set: setDraftAsk, label: 'Ask', tone: 'text-amber-300 border-amber-800/70 bg-amber-950/30' },
-    deny: { items: draftDeny, set: setDraftDeny, label: 'Deny', tone: 'text-red-300 border-red-800/70 bg-red-950/30' },
+    allow: { items: draftAllow, set: setDraftAllow, label: 'Allow', tone: 'text-emerald-700 dark:text-emerald-300 border-emerald-800/70 bg-emerald-500/30' },
+    ask: { items: draftAsk, set: setDraftAsk, label: 'Ask', tone: 'text-amber-700 dark:text-amber-300 border-amber-800/70 bg-amber-500/30' },
+    deny: { items: draftDeny, set: setDraftDeny, label: 'Deny', tone: 'text-red-700 dark:text-red-300 border-red-800/70 bg-red-500/30' },
   };
 
   const addRule = (ruleText?: string) => {
@@ -137,24 +137,24 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
       aria-modal="true"
       aria-label="Permissions & Rules"
     >
-      <div className="w-full max-w-2xl rounded-lg border border-zinc-700 bg-zinc-950 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 bg-zinc-900/70">
+      <div className="w-full max-w-2xl rounded-lg border border-tc-border bg-tc-canvas shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+        <div className="flex items-center justify-between border-b border-tc-border px-4 py-3 bg-tc-surface/70">
           <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-emerald-400" />
+            <Shield className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <h2 className="text-sm font-semibold text-tc-text">
                 Permission Modes &amp; Rules
               </h2>
-              <p className="text-[11px] text-zinc-400">
-                Precedence: <span className="text-red-300">Deny</span> &gt;{' '}
-                <span className="text-amber-300">Ask</span> &gt;{' '}
-                <span className="text-emerald-300">Allow</span> (Bypass overrides prompts)
+              <p className="text-[11px] text-tc-muted">
+                Precedence: <span className="text-red-700 dark:text-red-300">Deny</span> &gt;{' '}
+                <span className="text-amber-700 dark:text-amber-300">Ask</span> &gt;{' '}
+                <span className="text-emerald-700 dark:text-emerald-300">Allow</span> (Bypass overrides prompts)
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-100 rounded hover:bg-zinc-800"
+            className="p-1 text-tc-muted hover:text-tc-text rounded hover:bg-tc-elevated"
             aria-label="Close permissions modal"
           >
             <X className="w-4 h-4" />
@@ -165,18 +165,18 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
           {/* Active Mode Selector */}
           <section className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
+              <h3 className="text-[11px] uppercase tracking-wider text-tc-muted font-semibold">
                 Active Mode
               </h3>
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-tc-muted cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeRiskyInCycle}
                   onChange={(e) => onToggleIncludeRisky(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-900"
+                  className="rounded border-tc-border bg-tc-surface"
                 />
-                Include <code className="font-mono text-amber-300">auto</code> &amp;{' '}
-                <code className="font-mono text-red-300">bypassPermissions</code> in Shift+Tab cycle
+                Include <code className="font-mono text-amber-700 dark:text-amber-300">auto</code> &amp;{' '}
+                <code className="font-mono text-red-700 dark:text-red-300">bypassPermissions</code> in Shift+Tab cycle
               </label>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -184,13 +184,13 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                 const active = permissionMode === m.id;
                 const borderTone = active
                   ? m.tone === 'red'
-                    ? 'border-red-500 bg-red-950/50 text-red-200'
+                    ? 'border-red-500 bg-red-500/50 text-red-800 dark:text-red-200'
                     : m.tone === 'amber'
-                    ? 'border-amber-500 bg-amber-950/40 text-amber-200'
+                    ? 'border-amber-500 bg-amber-500/40 text-amber-800 dark:text-amber-200'
                     : m.tone === 'sky'
-                    ? 'border-sky-500 bg-sky-950/40 text-sky-200'
-                    : 'border-emerald-500 bg-emerald-950/40 text-emerald-200'
-                  : 'border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700';
+                    ? 'border-sky-500 bg-sky-500/40 text-sky-800 dark:text-sky-200'
+                    : 'border-emerald-500 bg-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                  : 'border-tc-border bg-tc-surface/50 text-tc-text-2 hover:border-tc-border';
                 return (
                   <button
                     key={m.id}
@@ -203,7 +203,7 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                       <span>{m.label}</span>
                       <code className="text-[10px] font-mono opacity-75">{m.id}</code>
                     </div>
-                    <p className="mt-1 text-[10px] leading-snug text-zinc-400">{m.description}</p>
+                    <p className="mt-1 text-[10px] leading-snug text-tc-muted">{m.description}</p>
                   </button>
                 );
               })}
@@ -211,9 +211,9 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
           </section>
 
           {/* Rule Tabs & Input */}
-          <section className="space-y-2.5 border-t border-zinc-800 pt-3">
+          <section className="space-y-2.5 border-t border-tc-border pt-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 p-0.5">
+              <div className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface p-0.5">
                 {(['allow', 'ask', 'deny'] as const).map((k) => (
                   <button
                     key={k}
@@ -222,19 +222,19 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                     className={`rounded px-2.5 py-1 text-xs font-medium capitalize ${
                       activeList === k
                         ? k === 'allow'
-                          ? 'bg-emerald-900/70 text-emerald-200'
+                          ? 'bg-emerald-500/70 text-emerald-800 dark:text-emerald-200'
                           : k === 'ask'
-                          ? 'bg-amber-900/70 text-amber-200'
-                          : 'bg-red-900/70 text-red-200'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-amber-500/70 text-amber-800 dark:text-amber-200'
+                          : 'bg-red-500/70 text-red-800 dark:text-red-200'
+                        : 'text-tc-muted hover:text-tc-text-2'
                     }`}
                   >
                     {k} ({listMap[k].items.length})
                   </button>
                 ))}
               </div>
-              <span className="text-[10px] text-zinc-500">
-                Use space before wildcard: <code className="font-mono text-zinc-300">Bash(git status *)</code>
+              <span className="text-[10px] text-tc-subtle">
+                Use space before wildcard: <code className="font-mono text-tc-text-2">Bash(git status *)</code>
               </span>
             </div>
 
@@ -250,12 +250,12 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                   }
                 }}
                 placeholder="e.g. Bash(git status *) or Edit(src/*)"
-                className="flex-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-mono text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                className="flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs font-mono text-tc-text focus:border-emerald-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => addRule()}
-                className="inline-flex items-center gap-1 rounded bg-zinc-800 border border-zinc-700 px-3 py-1.5 text-xs text-zinc-100 hover:bg-zinc-700"
+                className="inline-flex items-center gap-1 rounded bg-tc-elevated border border-tc-border px-3 py-1.5 text-xs text-tc-text hover:bg-tc-hover"
               >
                 <Plus className="w-3.5 h-3.5" /> Add to {activeList}
               </button>
@@ -267,16 +267,16 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                   key={ex}
                   type="button"
                   onClick={() => addRule(ex)}
-                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] font-mono text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] font-mono text-tc-muted hover:border-tc-border-strong hover:text-tc-text-2"
                 >
                   + {ex}
                 </button>
               ))}
             </div>
 
-            <div className="space-y-1.5 max-h-44 overflow-y-auto rounded border border-zinc-800 bg-zinc-900/40 p-2.5">
+            <div className="space-y-1.5 max-h-44 overflow-y-auto rounded border border-tc-border bg-tc-surface/40 p-2.5">
               {listMap[activeList].items.length === 0 ? (
-                <div className="py-4 text-center text-xs text-zinc-500">
+                <div className="py-4 text-center text-xs text-tc-subtle">
                   No {activeList} rules configured.
                 </div>
               ) : (
@@ -289,7 +289,7 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => removeRule(activeList, rule)}
-                      className="text-zinc-400 hover:text-red-300"
+                      className="text-tc-muted hover:text-red-300"
                       aria-label={`Remove ${rule}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -300,8 +300,8 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
             </div>
           </section>
 
-          <div className="rounded border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200 flex items-start gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+          <div className="rounded border border-amber-800/60 bg-amber-500/30 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200 flex items-start gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
             <span>
               When saving rules to <code className="font-mono">.claude/settings.local.json</code>,
               do <strong>not</strong> store <code className="font-mono">auto</code> or{' '}
@@ -313,11 +313,11 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-900/70 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-tc-border bg-tc-surface/70 px-4 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+            className="rounded border border-tc-border px-3 py-1.5 text-xs text-tc-text-2 hover:bg-tc-elevated"
           >
             Cancel
           </button>
@@ -333,7 +333,7 @@ export const PermissionsModal: React.FC<PermissionsModalProps> = ({
                   : localRoot
               }
               onClick={() => void handleSaveToDisk()}
-              className="inline-flex items-center gap-1.5 rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded border border-emerald-700 bg-emerald-500/60 px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/60 disabled:opacity-40"
             >
               <Save className="w-3.5 h-3.5" />
               {savingDisk ? 'Saving...' : 'Save to .claude/settings.local.json'}
@@ -371,33 +371,33 @@ export const BypassConfirmModal: React.FC<BypassConfirmModalProps> = ({
       aria-modal="true"
       aria-label="Confirm Bypass Permissions Mode"
     >
-      <div className="w-full max-w-md rounded-lg border border-red-600 bg-zinc-950 shadow-2xl overflow-hidden">
-        <div className="flex items-center gap-2 border-b border-red-900/70 bg-red-950/60 px-4 py-3">
-          <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
-          <h2 className="text-sm font-semibold text-red-200">
+      <div className="w-full max-w-md rounded-lg border border-red-600 bg-tc-canvas shadow-2xl overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-red-900/70 bg-red-500/60 px-4 py-3">
+          <ShieldAlert className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0" />
+          <h2 className="text-sm font-semibold text-red-800 dark:text-red-200">
             Enable Bypass Permissions Mode?
           </h2>
         </div>
-        <div className="p-4 space-y-3 text-xs text-zinc-300 leading-relaxed">
+        <div className="p-4 space-y-3 text-xs text-tc-text-2 leading-relaxed">
           <p>
-            <code className="font-mono text-red-300">bypassPermissions</code> is equivalent to{' '}
-            <code className="font-mono text-red-300">--dangerously-skip-permissions</code>.
+            <code className="font-mono text-red-700 dark:text-red-300">bypassPermissions</code> is equivalent to{' '}
+            <code className="font-mono text-red-700 dark:text-red-300">--dangerously-skip-permissions</code>.
           </p>
           <p>
             It skips <strong>all</strong> tool confirmation prompts — including file edits inside
             protected paths (<code className="font-mono">.git</code>,{' '}
             <code className="font-mono">.claude</code>) and arbitrary shell commands.
           </p>
-          <p className="rounded border border-red-900/60 bg-red-950/30 p-2.5 text-red-200">
+          <p className="rounded border border-red-900/60 bg-red-500/30 p-2.5 text-red-800 dark:text-red-200">
             Only enable this on backed-up repositories, disposable workspaces, or isolated
             containers. Do not store it as <code>defaultMode</code> in project settings.
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-900/60 px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-tc-border bg-tc-surface/60 px-4 py-3">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
+            className="rounded border border-tc-border px-3 py-1.5 text-xs text-tc-text-2 hover:bg-tc-elevated"
           >
             Stay Safe (Cancel)
           </button>

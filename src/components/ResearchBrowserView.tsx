@@ -78,24 +78,24 @@ interface ResearchBrowserViewProps {
 }
 
 const RELIABILITY_BADGE: Record<string, string> = {
-  official_docs: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-  primary_source: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
-  reputable_secondary: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200',
-  unverified_self_claim: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
-  unknown: 'border-zinc-700 bg-zinc-800/70 text-zinc-300',
+  official_docs: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  primary_source: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200',
+  reputable_secondary: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-200',
+  unverified_self_claim: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200',
+  unknown: 'border-tc-border bg-tc-elevated/70 text-tc-text-2',
 };
 
 const RISK_BADGE: Record<string, string> = {
-  read_only: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200',
-  reversible: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
-  external_side_effect: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+  read_only: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
+  reversible: 'border-sky-500/35 bg-sky-500/10 text-sky-800 dark:text-sky-200',
+  external_side_effect: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-200',
 };
 
 const TOOL_STATUS_BADGE: Record<string, string> = {
-  available: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200',
-  permission_required: 'border-amber-500/35 bg-amber-500/15 text-amber-200',
-  unconfigured: 'border-zinc-600 bg-zinc-800/80 text-zinc-300',
-  unavailable: 'border-rose-500/35 bg-rose-500/10 text-rose-200',
+  available: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+  permission_required: 'border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200',
+  unconfigured: 'border-tc-border-strong bg-tc-elevated/80 text-tc-text-2',
+  unavailable: 'border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-200',
 };
 
 const CITATION_STYLES: Array<{ value: WebCitationStyle; label: string }> = [
@@ -484,38 +484,38 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
   ];
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#09090b] text-zinc-100 overflow-hidden">
+    <div className="flex h-full w-full flex-col bg-tc-canvas text-tc-text overflow-hidden">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262e] bg-[#0e0f14] px-4 py-2.5 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded border border-sky-500/35 bg-sky-500/15 text-sky-300">
+          <div className="flex h-7 w-7 items-center justify-center rounded border border-sky-500/35 bg-sky-500/15 text-sky-700 dark:text-sky-300">
             <Globe className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-[13px] font-semibold tracking-tight text-zinc-100 truncate">
+            <h2 className="text-[13px] font-semibold tracking-tight text-tc-text truncate">
               Research &amp; Browser Engine
             </h2>
-            <p className="text-[10.5px] text-zinc-400 truncate">
+            <p className="text-[10.5px] text-tc-muted truncate">
               Shared across Terminal &amp; Automatic CLI · SSRF-guarded · Zero fabricated citations
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-[10.5px] font-mono tabular-nums">
-          <span className="rounded border border-[#26262e] bg-[#121319] px-2 py-0.5 text-zinc-300">
+          <span className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-tc-text-2">
             {availableToolsCount}/{webTools.length} tools ready
           </span>
           <span
             className={`rounded border px-2 py-0.5 ${
               backendInfo.backend === 'mcp_browser' || backendInfo.backend === 'windows_bridge_browser'
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
             }`}
             title={backendInfo.reason}
           >
             browser: {backendInfo.backend}
           </span>
           {!bridge.url && (
-            <span className="hidden sm:inline rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-400">
+            <span className="hidden sm:inline rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-tc-muted">
               Bridge disconnected
             </span>
           )}
@@ -526,7 +526,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
       <div
         role="tablist"
         aria-label="Research and browser sections"
-        className="flex items-center gap-1 overflow-x-auto border-b border-[#26262e] bg-[#0c0d11] px-3 py-1.5 shrink-0"
+        className="flex items-center gap-1 overflow-x-auto border-b border-tc-border bg-tc-panel px-3 py-1.5 shrink-0"
       >
         {tabs.map((t) => (
           <button
@@ -537,14 +537,14 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
             onClick={() => setTab(t.id)}
             className={`flex items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 text-[11px] font-medium transition-colors ${
               tab === t.id
-                ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-                : 'border-transparent text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                ? 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                : 'border-transparent text-tc-muted hover:bg-tc-surface hover:text-tc-text-2'
             }`}
           >
             {t.icon}
             <span>{t.label}</span>
             {t.count !== undefined && (
-              <span className="rounded bg-zinc-800 px-1 font-mono text-[9.5px] text-zinc-300 tabular-nums">
+              <span className="rounded bg-tc-elevated px-1 font-mono text-[9.5px] text-tc-text-2 tabular-nums">
                 {t.count}
               </span>
             )}
@@ -558,26 +558,26 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
         {tab === 'research' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 flex flex-col gap-3">
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-semibold text-zinc-200">New Research Session</span>
-                  <span className="text-[10px] font-mono text-zinc-500">9-stage workflow</span>
+                  <span className="text-[11.5px] font-semibold text-tc-text-2">New Research Session</span>
+                  <span className="text-[10px] font-mono text-tc-subtle">9-stage workflow</span>
                 </div>
                 <textarea
                   value={objective}
                   onChange={(e) => setObjective(e.target.value)}
                   rows={3}
                   placeholder="Example: Compare Blender 4.2 vs 4.3 Cycles rendering changes from official docs..."
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-2 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-2 text-[12px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                 />
                 {previewQueries.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] uppercase tracking-wider text-zinc-500">Generated Query Plan</div>
+                    <div className="text-[10px] uppercase tracking-wider text-tc-subtle">Generated Query Plan</div>
                     <div className="flex flex-wrap gap-1">
                       {previewQueries.map((q) => (
                         <span
                           key={q}
-                          className="rounded border border-[#26262e] bg-[#121319] px-1.5 py-0.5 text-[10.5px] text-zinc-300"
+                          className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[10.5px] text-tc-text-2"
                         >
                           {q}
                         </span>
@@ -589,7 +589,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   <select
                     value={citationStyle}
                     onChange={(e) => setCitationStyle(e.target.value as WebCitationStyle)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-200 focus:border-sky-500/50 focus:outline-none"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text-2 focus:border-sky-500/50 focus:outline-none"
                   >
                     {CITATION_STYLES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -600,7 +600,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   <button
                     type="button"
                     onClick={handleCreateResearchSession}
-                    className="ml-auto flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                    className="ml-auto flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Create Session</span>
@@ -608,12 +608,12 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3 space-y-2">
-                <div className="text-[11px] font-semibold text-zinc-300">
+              <div className="rounded border border-tc-border bg-tc-panel p-3 space-y-2">
+                <div className="text-[11px] font-semibold text-tc-text-2">
                   Saved Sessions ({unifiedSnap.webResearchSessions.length})
                 </div>
                 {unifiedSnap.webResearchSessions.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 py-3">
+                  <p className="text-[11px] text-tc-subtle py-3">
                     No research sessions yet. Create one above to generate queries, attach verified sources, and synthesize a cited report.
                   </p>
                 ) : (
@@ -626,23 +626,23 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         className={`w-full rounded border px-2.5 py-2 text-left transition-colors ${
                           activeSession?.id === s.id
                             ? 'border-sky-500/45 bg-sky-500/10'
-                            : 'border-[#26262e] bg-[#121319] hover:border-zinc-700'
+                            : 'border-tc-border bg-tc-surface hover:border-tc-border'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11.5px] font-medium text-zinc-100 truncate">
+                          <span className="text-[11.5px] font-medium text-tc-text truncate">
                             {s.objective}
                           </span>
-                          <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300">
+                          <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                             {s.status}
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-zinc-500 tabular-nums">
+                        <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-tc-subtle tabular-nums">
                           <span>stage: {s.currentStage}</span>
                           <span>·</span>
                           <span>{s.sourceIds.length} source(s)</span>
                           {s.conflicts.length > 0 && (
-                            <span className="text-amber-300">· {s.conflicts.length} conflict(s)</span>
+                            <span className="text-amber-700 dark:text-amber-300">· {s.conflicts.length} conflict(s)</span>
                           )}
                         </div>
                       </button>
@@ -654,21 +654,21 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
             <div className="lg:col-span-7">
               {!activeSession ? (
-                <div className="flex h-full min-h-[260px] items-center justify-center rounded border border-dashed border-[#26262e] bg-[#0e0f14] p-6 text-center">
+                <div className="flex h-full min-h-[260px] items-center justify-center rounded border border-dashed border-tc-border bg-tc-panel p-6 text-center">
                   <div className="max-w-sm space-y-1.5">
-                    <BookOpen className="mx-auto h-6 w-6 text-zinc-600" />
-                    <div className="text-[12px] font-medium text-zinc-300">Select or create a research session</div>
-                    <p className="text-[11px] text-zinc-500">
+                    <BookOpen className="mx-auto h-6 w-6 text-tc-subtle" />
+                    <div className="text-[12px] font-medium text-tc-text-2">Select or create a research session</div>
+                    <p className="text-[11px] text-tc-subtle">
                       Every report cleanly separates source-backed facts from engine interpretation and flags missing evidence or conflicts.
                     </p>
                   </div>
                 </div>
               ) : (
-                <div className="rounded border border-[#26262e] bg-[#0e0f14] p-4 space-y-3">
+                <div className="rounded border border-tc-border bg-tc-panel p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="text-[13px] font-semibold text-zinc-100">{activeSession.objective}</h3>
-                      <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                      <h3 className="text-[13px] font-semibold text-tc-text">{activeSession.objective}</h3>
+                      <div className="mt-0.5 font-mono text-[10px] text-tc-subtle">
                         id: {activeSession.id} · corr: {activeSession.correlationId} · style: {activeSession.citationStyle}
                       </div>
                     </div>
@@ -676,7 +676,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSynthesize(activeSession)}
-                        className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                        className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                       >
                         <RefreshCw className="h-3 w-3" />
                         <span>Synthesize</span>
@@ -685,7 +685,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyMarkdown(activeSession.reportMarkdown)}
-                          className="flex items-center gap-1 rounded border border-[#26262e] bg-[#121319] px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-600"
+                          className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 hover:border-tc-border-strong"
                         >
                           <ClipboardCopy className="h-3 w-3" />
                           <span>Copy MD</span>
@@ -698,7 +698,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                           setSelectedSessionId(null);
                           onToast('Deleted research session.', 'info');
                         }}
-                        className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
+                        className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20"
                         aria-label="Delete research session"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -707,13 +707,13 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   </div>
 
                   {/* Attach Sources */}
-                  <div className="space-y-1.5 border-t border-[#26262e] pt-2.5">
-                    <div className="text-[10.5px] font-semibold text-zinc-300">
+                  <div className="space-y-1.5 border-t border-tc-border pt-2.5">
+                    <div className="text-[10.5px] font-semibold text-tc-text-2">
                       Attach Inspected Sources ({activeSession.sourceIds.length} attached)
                     </div>
                     {unifiedSnap.webSources.length === 0 ? (
-                      <p className="text-[11px] text-zinc-500">
-                        No sources saved yet. Use the <span className="text-sky-300">Page Inspector</span> or <span className="text-sky-300">Sources</span> tab to add real URLs.
+                      <p className="text-[11px] text-tc-subtle">
+                        No sources saved yet. Use the <span className="text-sky-700 dark:text-sky-300">Page Inspector</span> or <span className="text-sky-700 dark:text-sky-300">Sources</span> tab to add real URLs.
                       </p>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
@@ -726,8 +726,8 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                               onClick={() => handleToggleSourceOnSession(activeSession, src.id)}
                               className={`rounded border px-2 py-1 text-[10.5px] transition-colors ${
                                 attached
-                                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-                                  : 'border-[#26262e] bg-[#121319] text-zinc-400 hover:text-zinc-200'
+                                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-800 dark:text-sky-200'
+                                  : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
                               }`}
                             >
                               {attached ? '✓ ' : '+ '}
@@ -741,7 +741,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
                   {/* Editable notes */}
                   <div className="space-y-1">
-                    <label className="text-[10.5px] font-semibold text-zinc-300">Research Notes</label>
+                    <label className="text-[10.5px] font-semibold text-tc-text-2">Research Notes</label>
                     <textarea
                       value={activeSession.notes}
                       onChange={(e) =>
@@ -753,18 +753,18 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                       }
                       rows={2}
                       placeholder="Add human review notes, open questions, or verification reminders..."
-                      className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                     />
                   </div>
 
                   {/* Missing info / conflicts */}
                   {activeSession.missingInformation.length > 0 && (
                     <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1">
-                      <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-amber-200">
+                      <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-amber-800 dark:text-amber-200">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         <span>Missing Information / Warnings</span>
                       </div>
-                      <ul className="list-disc pl-4 text-[11px] text-amber-100/90 space-y-0.5">
+                      <ul className="list-disc pl-4 text-[11px] text-amber-800 dark:text-amber-100/90 space-y-0.5">
                         {activeSession.missingInformation.map((m, i) => (
                           <li key={i}>{m}</li>
                         ))}
@@ -774,8 +774,8 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
                   {/* Report preview */}
                   <div className="space-y-1">
-                    <div className="text-[10.5px] font-semibold text-zinc-300">Synthesized Report (Markdown)</div>
-                    <pre className="max-h-[300px] overflow-y-auto whitespace-pre-wrap rounded border border-[#26262e] bg-[#09090b] p-3 font-mono text-[10.5px] leading-relaxed text-zinc-300">
+                    <div className="text-[10.5px] font-semibold text-tc-text-2">Synthesized Report (Markdown)</div>
+                    <pre className="max-h-[300px] overflow-y-auto whitespace-pre-wrap rounded border border-tc-border bg-tc-canvas p-3 font-mono text-[10.5px] leading-relaxed text-tc-text-2">
                       {activeSession.reportMarkdown || 'Click "Synthesize" to generate a strictly source-backed report.'}
                     </pre>
                   </div>
@@ -789,26 +789,26 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
         {tab === 'sources' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 space-y-3">
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                <div className="text-[11.5px] font-semibold text-zinc-200">Add Verified Source URL</div>
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                <div className="text-[11.5px] font-semibold text-tc-text-2">Add Verified Source URL</div>
                 <input
                   value={srcUrl}
                   onChange={(e) => setSrcUrl(e.target.value)}
                   placeholder="https://docs.example.com/guide"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     value={srcTitle}
                     onChange={(e) => setSrcTitle(e.target.value)}
                     placeholder="Source title"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                    className="rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                   />
                   <input
                     value={srcAuthor}
                     onChange={(e) => setSrcAuthor(e.target.value)}
                     placeholder="Author (optional)"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                    className="rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                   />
                 </div>
                 <textarea
@@ -816,21 +816,21 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   onChange={(e) => setSrcClaims(e.target.value)}
                   rows={3}
                   placeholder="Key factual claims (one per line)..."
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                 />
-                <label className="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-[11px] text-tc-text-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={srcSelfDesc}
                     onChange={(e) => setSrcSelfDesc(e.target.checked)}
-                    className="rounded border-zinc-600 bg-zinc-900"
+                    className="rounded border-tc-border-strong bg-tc-surface"
                   />
                   <span>Self-description claim (flags as unverified_self_claim)</span>
                 </label>
                 <button
                   type="button"
                   onClick={handleAddSource}
-                  className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                  className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                 >
                   <Link2 className="h-3.5 w-3.5" />
                   <span>Save Source</span>
@@ -839,12 +839,12 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
               {sourceConflicts.length > 0 && (
                 <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     <span>Detected Claim Conflicts ({sourceConflicts.length})</span>
                   </div>
                   {sourceConflicts.map((c) => (
-                    <div key={c.id} className="rounded border border-amber-500/25 bg-[#09090b]/60 p-2 text-[10.5px] text-amber-100/90 space-y-0.5">
+                    <div key={c.id} className="rounded border border-amber-500/25 bg-tc-canvas/60 p-2 text-[10.5px] text-amber-800 dark:text-amber-100/90 space-y-0.5">
                       <div className="font-semibold">Topic: {c.topic}</div>
                       <div>A: {c.claimA}</div>
                       <div>B: {c.claimB}</div>
@@ -855,15 +855,15 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-3">
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-semibold text-zinc-200">
+                  <span className="text-[11.5px] font-semibold text-tc-text-2">
                     Source Registry ({unifiedSnap.webSources.length})
                   </span>
                   <select
                     value={citationStyle}
                     onChange={(e) => setCitationStyle(e.target.value as WebCitationStyle)}
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1 text-[10.5px] text-zinc-200"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1 text-[10.5px] text-tc-text-2"
                   >
                     {CITATION_STYLES.map((c) => (
                       <option key={c.value} value={c.value}>
@@ -873,19 +873,19 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   </select>
                 </div>
                 {unifiedSnap.webSources.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500 py-4">No sources recorded yet.</p>
+                  <p className="text-[11px] text-tc-subtle py-4">No sources recorded yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {unifiedSnap.webSources.map((src) => (
-                      <div key={src.id} className="rounded border border-[#26262e] bg-[#121319] p-2.5 space-y-1">
+                      <div key={src.id} className="rounded border border-tc-border bg-tc-surface p-2.5 space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-[12px] font-medium text-zinc-100 truncate">{src.title}</div>
+                            <div className="text-[12px] font-medium text-tc-text truncate">{src.title}</div>
                             <a
                               href={src.url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-mono text-[10px] text-sky-400 hover:underline truncate max-w-full"
+                              className="inline-flex items-center gap-1 font-mono text-[10px] text-sky-700 dark:text-sky-400 hover:underline truncate max-w-full"
                             >
                               <span className="truncate">{src.url}</span>
                               <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -895,12 +895,12 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             {src.reliability}
                           </span>
                         </div>
-                        <div className="text-[10.5px] text-zinc-400">
+                        <div className="text-[10.5px] text-tc-muted">
                           {src.reliabilityNote}
-                          {src.publishedDate && <span className="ml-2 font-mono text-zinc-500">date: {src.publishedDate}</span>}
+                          {src.publishedDate && <span className="ml-2 font-mono text-tc-subtle">date: {src.publishedDate}</span>}
                         </div>
                         {src.injectionFlags.length > 0 && (
-                          <div className="flex items-center gap-1 text-[10px] text-rose-300">
+                          <div className="flex items-center gap-1 text-[10px] text-rose-700 dark:text-rose-300">
                             <ShieldAlert className="h-3 w-3" />
                             <span>Injection flags: {src.injectionFlags.join(', ')}</span>
                           </div>
@@ -910,11 +910,11 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   </div>
                 )}
                 {unifiedSnap.webSources.length > 0 && (
-                  <div className="pt-2 border-t border-[#26262e] space-y-1">
-                    <div className="text-[10px] uppercase tracking-wider text-zinc-500">
+                  <div className="pt-2 border-t border-tc-border space-y-1">
+                    <div className="text-[10px] uppercase tracking-wider text-tc-subtle">
                       Formatted Bibliography ({citationStyle})
                     </div>
-                    <pre className="whitespace-pre-wrap rounded border border-[#26262e] bg-[#09090b] p-2.5 font-mono text-[10px] text-zinc-300">
+                    <pre className="whitespace-pre-wrap rounded border border-tc-border bg-tc-canvas p-2.5 font-mono text-[10px] text-tc-text-2">
                       {formatBibliography(unifiedSnap.webSources, citationStyle)}
                     </pre>
                   </div>
@@ -927,12 +927,12 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
         {/* TAB 3: PAGE INSPECTOR (Live /api/webfetch) */}
         {tab === 'inspector' && (
           <div className="space-y-4">
-            <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
+            <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11.5px] font-semibold text-zinc-200">
-                  Live SSRF-Guarded Page Inspector (<span className="font-mono text-sky-300">POST /api/webfetch</span>)
+                <div className="text-[11.5px] font-semibold text-tc-text-2">
+                  Live SSRF-Guarded Page Inspector (<span className="font-mono text-sky-700 dark:text-sky-300">POST /api/webfetch</span>)
                 </div>
-                <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200">
+                <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-800 dark:text-emerald-200">
                   read_only · untrusted-fenced
                 </span>
               </div>
@@ -941,32 +941,32 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   value={inspectUrl}
                   onChange={(e) => setInspectUrl(e.target.value)}
                   placeholder="https://example.com"
-                  className="md:col-span-6 rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500/50 focus:outline-none"
+                  className="md:col-span-6 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[12px] text-tc-text placeholder:text-tc-subtle focus:border-sky-500/50 focus:outline-none"
                 />
                 <input
                   value={docLibraryName}
                   onChange={(e) => setDocLibraryName(e.target.value)}
                   placeholder="Optional library (docs audit)"
-                  className="md:col-span-2 rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100 placeholder:text-zinc-500"
+                  className="md:col-span-2 rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text placeholder:text-tc-subtle"
                 />
                 <input
                   value={docLibraryVersion}
                   onChange={(e) => setDocLibraryVersion(e.target.value)}
                   placeholder="Version"
-                  className="md:col-span-2 rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100 placeholder:text-zinc-500"
+                  className="md:col-span-2 rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text placeholder:text-tc-subtle"
                 />
                 <button
                   type="button"
                   disabled={inspectLoading}
                   onClick={handleInspectUrl}
-                  className="md:col-span-2 flex items-center justify-center gap-1.5 rounded border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                  className="md:col-span-2 flex items-center justify-center gap-1.5 rounded border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
                 >
                   <Globe className="h-3.5 w-3.5" />
                   <span>{inspectLoading ? 'Fetching...' : 'Inspect URL'}</span>
                 </button>
               </div>
               {inspectError && (
-                <div className="flex items-center gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                <div className="flex items-center gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-800 dark:text-rose-200">
                   <XCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>{inspectError}</span>
                 </div>
@@ -976,57 +976,57 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
             {inspectResult && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7 space-y-3">
-                  <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
+                  <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 font-mono text-[10.5px]">
-                        <span className="rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-200">
+                        <span className="rounded border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-emerald-800 dark:text-emerald-200">
                           HTTP {inspectResult.status}
                         </span>
-                        <span className="text-zinc-400">{inspectResult.contentType}</span>
+                        <span className="text-tc-muted">{inspectResult.contentType}</span>
                       </div>
                       <button
                         type="button"
                         onClick={handleSaveInspectedAsSource}
-                        className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                        className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                       >
                         <Plus className="h-3 w-3" />
                         <span>Save as Source</span>
                       </button>
                     </div>
                     {inspectResult.screenedFlags.length > 0 && (
-                      <div className="flex items-center gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                      <div className="flex items-center gap-2 rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-800 dark:text-rose-200">
                         <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           Prompt-injection patterns detected and fenced: {inspectResult.screenedFlags.join(', ')}
                         </span>
                       </div>
                     )}
-                    <pre className="max-h-[340px] overflow-y-auto whitespace-pre-wrap rounded border border-[#26262e] bg-[#09090b] p-3 font-mono text-[10.5px] leading-relaxed text-zinc-300">
+                    <pre className="max-h-[340px] overflow-y-auto whitespace-pre-wrap rounded border border-tc-border bg-tc-canvas p-3 font-mono text-[10.5px] leading-relaxed text-tc-text-2">
                       {inspectResult.fencedText.slice(0, 6000)}
                     </pre>
                   </div>
                 </div>
                 <div className="lg:col-span-5 space-y-3">
-                  <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
-                    <div className="text-[11.5px] font-semibold text-zinc-200">
+                  <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
+                    <div className="text-[11.5px] font-semibold text-tc-text-2">
                       Site Inspection Checks (safe fixtures only)
                     </div>
                     <div className="space-y-1.5">
                       {inspectResult.testReport.checks.map((chk) => (
-                        <div key={chk.id} className="flex items-start justify-between gap-2 rounded border border-[#26262e] bg-[#121319] px-2.5 py-1.5 text-[10.5px]">
+                        <div key={chk.id} className="flex items-start justify-between gap-2 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[10.5px]">
                           <div>
-                            <div className="font-mono text-zinc-200">{chk.category}</div>
-                            <div className="text-zinc-400">{chk.detail}</div>
+                            <div className="font-mono text-tc-text-2">{chk.category}</div>
+                            <div className="text-tc-muted">{chk.detail}</div>
                           </div>
                           <span
                             className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
                               chk.status === 'passed'
-                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                                ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                                 : chk.status === 'warning'
-                                ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
+                                ? 'border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200'
                                 : chk.status === 'failed'
-                                ? 'border-rose-500/35 bg-rose-500/15 text-rose-200'
-                                : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                ? 'border-rose-500/35 bg-rose-500/15 text-rose-800 dark:text-rose-200'
+                                : 'border-tc-border bg-tc-surface text-tc-muted'
                             }`}
                           >
                             {chk.status}
@@ -1036,16 +1036,16 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                     </div>
                   </div>
                   {inspectResult.docIntel && (
-                    <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-1.5">
-                      <div className="text-[11.5px] font-semibold text-zinc-200">
+                    <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-1.5">
+                      <div className="text-[11.5px] font-semibold text-tc-text-2">
                         Documentation Intelligence: {inspectResult.docIntel.library}
                         {inspectResult.docIntel.version ? ` v${inspectResult.docIntel.version}` : ''}
                       </div>
-                      <div className="text-[10.5px] text-zinc-400">
+                      <div className="text-[10.5px] text-tc-muted">
                         Official docs: {inspectResult.docIntel.isOfficialDocs ? 'Yes' : 'No (verify source)'} · {inspectResult.docIntel.releaseNotesSummary}
                       </div>
                       {inspectResult.docIntel.deprecatedMentions.length > 0 && (
-                        <ul className="list-disc pl-4 text-[10.5px] text-amber-200 space-y-0.5">
+                        <ul className="list-disc pl-4 text-[10.5px] text-amber-800 dark:text-amber-200 space-y-0.5">
                           {inspectResult.docIntel.deprecatedMentions.map((m, i) => (
                             <li key={i}>{m}</li>
                           ))}
@@ -1062,9 +1062,9 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
         {/* TAB 4: BROWSER */}
         {tab === 'browser' && (
           <div className="space-y-4">
-            <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-100">
+            <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-100">
               <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-amber-300 shrink-0" />
+                <Lock className="h-4 w-4 text-amber-700 dark:text-amber-300 shrink-0" />
                 <span>
                   Backend: <strong className="font-mono">{backendInfo.backend}</strong> — {backendInfo.reason}
                   {' '}Browser cookies and session tokens are strictly device-local and never extracted or cloud-synced.
@@ -1074,36 +1074,36 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-5 space-y-3">
-                <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                  <div className="text-[11.5px] font-semibold text-zinc-200">New Device-Local Session</div>
+                <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                  <div className="text-[11.5px] font-semibold text-tc-text-2">New Device-Local Session</div>
                   <input
                     value={browserInitialUrl}
                     onChange={(e) => setBrowserInitialUrl(e.target.value)}
                     placeholder="Initial public URL (optional)"
-                    className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500"
+                    className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle"
                   />
                   <input
                     value={browserAccountLabel}
                     onChange={(e) => setBrowserAccountLabel(e.target.value)}
                     placeholder="Account label only (never passwords/tokens)"
-                    className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500"
+                    className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text placeholder:text-tc-subtle"
                   />
                   <button
                     type="button"
                     onClick={handleCreateBrowserSession}
-                    className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                    className="w-full flex items-center justify-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                   >
                     <Monitor className="h-3.5 w-3.5" />
                     <span>Create Session</span>
                   </button>
                 </div>
 
-                <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3 space-y-2">
-                  <div className="text-[11px] font-semibold text-zinc-300">
+                <div className="rounded border border-tc-border bg-tc-panel p-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-tc-text-2">
                     Sessions ({unifiedSnap.browserSessions.length})
                   </div>
                   {unifiedSnap.browserSessions.length === 0 ? (
-                    <p className="text-[11px] text-zinc-500">No active browser sessions.</p>
+                    <p className="text-[11px] text-tc-subtle">No active browser sessions.</p>
                   ) : (
                     unifiedSnap.browserSessions.map((s) => (
                       <button
@@ -1113,16 +1113,16 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         className={`w-full rounded border px-2.5 py-2 text-left ${
                           activeBrowser?.id === s.id
                             ? 'border-sky-500/45 bg-sky-500/10'
-                            : 'border-[#26262e] bg-[#121319]'
+                            : 'border-tc-border bg-tc-surface'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-mono text-zinc-200 truncate">{s.backend}</span>
-                          <span className="rounded border border-zinc-700 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300">
+                          <span className="font-mono text-tc-text-2 truncate">{s.backend}</span>
+                          <span className="rounded border border-tc-border px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                             {s.status}
                           </span>
                         </div>
-                        <div className="mt-1 font-mono text-[10px] text-zinc-500 truncate">
+                        <div className="mt-1 font-mono text-[10px] text-tc-subtle truncate">
                           auth: {s.authState} · {s.actions.length} action(s)
                         </div>
                       </button>
@@ -1133,17 +1133,17 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
               <div className="lg:col-span-7">
                 {!activeBrowser ? (
-                  <div className="flex min-h-[220px] items-center justify-center rounded border border-dashed border-[#26262e] bg-[#0e0f14] p-6 text-[11.5px] text-zinc-500">
+                  <div className="flex min-h-[220px] items-center justify-center rounded border border-dashed border-tc-border bg-tc-panel p-6 text-[11.5px] text-tc-subtle">
                     Select or create a browser session to plan guarded actions and review verification states.
                   </div>
                 ) : (
-                  <div className="rounded border border-[#26262e] bg-[#0e0f14] p-4 space-y-3">
+                  <div className="rounded border border-tc-border bg-tc-panel p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="text-[12.5px] font-semibold text-zinc-100">
+                        <div className="text-[12.5px] font-semibold text-tc-text">
                           Session {activeBrowser.id}
                         </div>
-                        <div className="font-mono text-[10px] text-zinc-500">
+                        <div className="font-mono text-[10px] text-tc-subtle">
                           status: {activeBrowser.status} · auth: {activeBrowser.authState} · device-local only
                         </div>
                       </div>
@@ -1154,7 +1154,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             upsertBrowserSessionInRuntime(handleBrowserAuthChallenge(activeBrowser, 'captcha'));
                             onToast('Paused session for CAPTCHA challenge (never bypassed).', 'info');
                           }}
-                          className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-200"
+                          className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-800 dark:text-amber-200"
                         >
                           Pause CAPTCHA
                         </button>
@@ -1164,7 +1164,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             upsertBrowserSessionInRuntime(handleBrowserAuthChallenge(activeBrowser, 'mfa'));
                             onToast('Paused session for MFA verification.', 'info');
                           }}
-                          className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-200"
+                          className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-800 dark:text-amber-200"
                         >
                           Pause MFA
                         </button>
@@ -1174,7 +1174,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             upsertBrowserSessionInRuntime(handleBrowserAuthChallenge(activeBrowser, 'expired'));
                             onToast('Paused session: authentication expired.', 'info');
                           }}
-                          className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-200"
+                          className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[10px] text-rose-800 dark:text-rose-200"
                         >
                           Auth Expired
                         </button>
@@ -1184,7 +1184,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             upsertBrowserSessionInRuntime(closeBrowserSession(activeBrowser));
                             onToast('Session closed.', 'info');
                           }}
-                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300"
+                          className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2"
                         >
                           Close
                         </button>
@@ -1194,7 +1194,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                             removeBrowserSessionInRuntime(activeBrowser.id);
                             setActiveBrowserId(null);
                           }}
-                          className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300"
+                          className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-700 dark:text-rose-300"
                           aria-label="Remove browser session"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -1203,9 +1203,9 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                     </div>
 
                     {/* Action Composer */}
-                    <div className="rounded border border-[#26262e] bg-[#121319] p-3 space-y-2">
+                    <div className="rounded border border-tc-border bg-tc-surface p-3 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold text-zinc-200">Action Guard Composer</span>
+                        <span className="text-[11px] font-semibold text-tc-text-2">Action Guard Composer</span>
                         <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${RISK_BADGE[draftActionRisk]}`}>
                           risk: {draftActionRisk}
                         </span>
@@ -1214,7 +1214,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         <select
                           value={actionType}
                           onChange={(e) => setActionType(e.target.value as BrowserActionRecord['action'])}
-                          className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                          className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                         >
                           <option value="navigate">navigate (read_only)</option>
                           <option value="screenshot">screenshot (read_only)</option>
@@ -1230,7 +1230,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         <select
                           value={locatorStrategy}
                           onChange={(e) => setLocatorStrategy(e.target.value as NonNullable<BrowserActionRecord['locatorStrategy']>)}
-                          className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                          className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                         >
                           <option value="role">role locator (preferred)</option>
                           <option value="label">label locator (preferred)</option>
@@ -1242,11 +1242,11 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                           value={actionTarget}
                           onChange={(e) => setActionTarget(e.target.value)}
                           placeholder="Target button / field / URL"
-                          className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100 placeholder:text-zinc-500"
+                          className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text placeholder:text-tc-subtle"
                         />
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="flex items-center gap-1.5 text-[10.5px] text-zinc-300 cursor-pointer">
+                        <label className="flex items-center gap-1.5 text-[10.5px] text-tc-text-2 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={postStateConfirmed}
@@ -1257,7 +1257,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRecordAction(false)}
-                          className="rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                          className="rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                         >
                           Evaluate &amp; Record Action
                         </button>
@@ -1266,43 +1266,43 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
                     {/* Action History */}
                     <div className="space-y-1.5">
-                      <div className="text-[10.5px] font-semibold text-zinc-300">
+                      <div className="text-[10.5px] font-semibold text-tc-text-2">
                         Action Log ({activeBrowser.actions.length})
                       </div>
                       {activeBrowser.actions.length === 0 ? (
-                        <p className="text-[11px] text-zinc-500">No actions recorded yet.</p>
+                        <p className="text-[11px] text-tc-subtle">No actions recorded yet.</p>
                       ) : (
                         activeBrowser.actions.slice().reverse().map((act) => (
-                          <div key={act.id} className="rounded border border-[#26262e] bg-[#121319] p-2.5 text-[10.5px] space-y-1">
+                          <div key={act.id} className="rounded border border-tc-border bg-tc-surface p-2.5 text-[10.5px] space-y-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono text-zinc-100">
+                              <span className="font-mono text-tc-text">
                                 {act.action} {act.target ? `→ ${act.target}` : ''}
                               </span>
                               <div className="flex items-center gap-1.5">
                                 <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${RISK_BADGE[act.riskLevel]}`}>
                                   {act.riskLevel}
                                 </span>
-                                <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-200">
+                                <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9.5px] text-tc-text-2">
                                   {act.status}
                                 </span>
                               </div>
                             </div>
                             {act.verificationNote && (
-                              <div className="text-zinc-400">{act.verificationNote}</div>
+                              <div className="text-tc-muted">{act.verificationNote}</div>
                             )}
                             {act.status === 'paused' && act.approvalStatus === 'pending_approval' && (
                               <div className="flex items-center gap-2 pt-1">
                                 <button
                                   type="button"
                                   onClick={() => handleApprovePausedAction(act, true)}
-                                  className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+                                  className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200"
                                 >
                                   Approve Side Effect
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleApprovePausedAction(act, false)}
-                                  className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-200"
+                                  className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] text-rose-800 dark:text-rose-200"
                                 >
                                   Reject
                                 </button>
@@ -1324,79 +1324,79 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Download Validator */}
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-zinc-200">
-                  <Download className="h-3.5 w-3.5 text-sky-300" />
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-tc-text-2">
+                  <Download className="h-3.5 w-3.5 text-sky-700 dark:text-sky-300" />
                   <span>Controlled Download Validator (max 25 MB, blocks executables)</span>
                 </div>
                 <input
                   value={dlUrl}
                   onChange={(e) => setDlUrl(e.target.value)}
                   placeholder="https://example.com/spec.pdf"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
                 />
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     value={dlFilename}
                     onChange={(e) => setDlFilename(e.target.value)}
                     placeholder="spec.pdf"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                   <input
                     value={dlMime}
                     onChange={(e) => setDlMime(e.target.value)}
                     placeholder="application/pdf"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                   <input
                     value={dlSizeMb}
                     onChange={(e) => setDlSizeMb(e.target.value)}
                     placeholder="MB"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleValidateDownload}
-                  className="rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                  className="rounded border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/25"
                 >
                   Validate Download
                 </button>
               </div>
 
               {/* Upload Validator */}
-              <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-zinc-200">
-                  <Upload className="h-3.5 w-3.5 text-amber-300" />
+              <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-tc-text-2">
+                  <Upload className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
                   <span>Authorized Upload Guard (max 20 MB, blocks folders)</span>
                 </div>
                 <input
                   value={ulDest}
                   onChange={(e) => setUlDest(e.target.value)}
                   placeholder="https://example.com/upload"
-                  className="w-full rounded border border-[#26262e] bg-[#09090b] px-2.5 py-1.5 text-[11.5px] text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11.5px] text-tc-text"
                 />
                 <div className="grid grid-cols-3 gap-2">
                   <input
                     value={ulName}
                     onChange={(e) => setUlName(e.target.value)}
                     placeholder="asset.png"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                   <input
                     value={ulMime}
                     onChange={(e) => setUlMime(e.target.value)}
                     placeholder="image/png"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                   <input
                     value={ulSizeMb}
                     onChange={(e) => setUlSizeMb(e.target.value)}
                     placeholder="MB"
-                    className="rounded border border-[#26262e] bg-[#09090b] px-2 py-1.5 text-[11px] text-zinc-100"
+                    className="rounded border border-tc-border bg-tc-canvas px-2 py-1.5 text-[11px] text-tc-text"
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-4 text-[10.5px] text-zinc-300">
+                <div className="flex flex-wrap items-center gap-4 text-[10.5px] text-tc-text-2">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input type="checkbox" checked={ulIsDir} onChange={(e) => setUlIsDir(e.target.checked)} />
                     <span>Folder</span>
@@ -1408,7 +1408,7 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                   <button
                     type="button"
                     onClick={handleValidateUpload}
-                    className="ml-auto rounded border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                    className="ml-auto rounded border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                   >
                     Validate Upload
                   </button>
@@ -1417,31 +1417,31 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
             </div>
 
             {/* Transfer Ledger */}
-            <div className="rounded border border-[#26262e] bg-[#0e0f14] p-3.5 space-y-2">
-              <div className="text-[11.5px] font-semibold text-zinc-200">
+            <div className="rounded border border-tc-border bg-tc-panel p-3.5 space-y-2">
+              <div className="text-[11.5px] font-semibold text-tc-text-2">
                 Transfer Ledger ({unifiedSnap.webTransfers.length})
               </div>
               {unifiedSnap.webTransfers.length === 0 ? (
-                <p className="text-[11px] text-zinc-500">No transfer validations recorded yet.</p>
+                <p className="text-[11px] text-tc-subtle">No transfer validations recorded yet.</p>
               ) : (
                 <div className="space-y-1.5">
                   {unifiedSnap.webTransfers.map((trf) => (
-                    <div key={trf.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#26262e] bg-[#121319] px-3 py-2 text-[11px]">
+                    <div key={trf.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-tc-border bg-tc-surface px-3 py-2 text-[11px]">
                       <div className="min-w-0">
-                        <div className="font-mono text-zinc-100 truncate">
+                        <div className="font-mono text-tc-text truncate">
                           [{trf.direction}] {trf.safeFilename} ({(trf.sizeBytes / 1024 / 1024).toFixed(2)} MB)
                         </div>
-                        <div className="text-[10px] text-zinc-400 truncate">
+                        <div className="text-[10px] text-tc-muted truncate">
                           {trf.urlOrDestination} {trf.reason ? `· ${trf.reason}` : ''}
                         </div>
                       </div>
                       <span
                         className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${
                           trf.status === 'validated'
-                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200'
+                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
                             : trf.status === 'pending_approval'
-                            ? 'border-amber-500/35 bg-amber-500/15 text-amber-200'
-                            : 'border-rose-500/35 bg-rose-500/15 text-rose-200'
+                            ? 'border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                            : 'border-rose-500/35 bg-rose-500/15 text-rose-800 dark:text-rose-200'
                         }`}
                       >
                         {trf.status}
@@ -1456,17 +1456,17 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
 
         {/* TAB 6: WEB TOOLS REGISTRY */}
         {tab === 'tools' && (
-          <div className="rounded border border-[#26262e] bg-[#0e0f14] overflow-hidden">
-            <div className="flex items-center justify-between border-b border-[#26262e] px-4 py-2.5">
-              <div className="flex items-center gap-2 text-[11.5px] font-semibold text-zinc-200">
-                <ShieldCheck className="h-4 w-4 text-emerald-300" />
+          <div className="rounded border border-tc-border bg-tc-panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-tc-border px-4 py-2.5">
+              <div className="flex items-center gap-2 text-[11.5px] font-semibold text-tc-text-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
                 <span>Authoritative Web Tool Registry ({availableToolsCount}/{webTools.length} available)</span>
               </div>
-              <span className="text-[10px] font-mono text-zinc-500">Strictly honest availability</span>
+              <span className="text-[10px] font-mono text-tc-subtle">Strictly honest availability</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[11px]">
-                <thead className="border-b border-[#26262e] bg-[#121319] text-[10px] uppercase tracking-wider text-zinc-500">
+                <thead className="border-b border-tc-border bg-tc-surface text-[10px] uppercase tracking-wider text-tc-subtle">
                   <tr>
                     <th className="px-3 py-2">Tool</th>
                     <th className="px-3 py-2">Status</th>
@@ -1476,12 +1476,12 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                     <th className="px-3 py-2">Provenance / Note</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#26262e]">
+                <tbody className="divide-y divide-tc-border">
                   {webTools.map((tool) => (
-                    <tr key={tool.id} className="hover:bg-[#121319]/60">
+                    <tr key={tool.id} className="hover:bg-tc-surface/60">
                       <td className="px-3 py-2.5">
-                        <div className="font-mono text-zinc-100">{tool.id}</div>
-                        <div className="text-[10px] text-zinc-400">{tool.name}</div>
+                        <div className="font-mono text-tc-text">{tool.id}</div>
+                        <div className="text-[10px] text-tc-muted">{tool.name}</div>
                       </td>
                       <td className="px-3 py-2.5">
                         <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${TOOL_STATUS_BADGE[tool.status] || TOOL_STATUS_BADGE.unavailable}`}>
@@ -1489,17 +1489,17 @@ export const ResearchBrowserView: React.FC<ResearchBrowserViewProps> = ({
                           {tool.status}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[10px] text-zinc-300">{tool.environment}</td>
+                      <td className="px-3 py-2.5 font-mono text-[10px] text-tc-text-2">{tool.environment}</td>
                       <td className="px-3 py-2.5">
                         <span className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${RISK_BADGE[tool.riskLevel]}`}>
                           {tool.riskLevel}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 font-mono text-[10px] text-zinc-300">{tool.permissionRequired}</td>
-                      <td className="px-3 py-2.5 text-[10.5px] text-zinc-400 max-w-[300px]">
+                      <td className="px-3 py-2.5 font-mono text-[10px] text-tc-text-2">{tool.permissionRequired}</td>
+                      <td className="px-3 py-2.5 text-[10.5px] text-tc-muted max-w-[300px]">
                         <div>{tool.provenance}</div>
                         {tool.unavailableReason && tool.unavailableReason !== tool.provenance && (
-                          <div className="text-amber-300/90 mt-0.5">{tool.unavailableReason}</div>
+                          <div className="text-amber-700 dark:text-amber-300/90 mt-0.5">{tool.unavailableReason}</div>
                         )}
                       </td>
                     </tr>

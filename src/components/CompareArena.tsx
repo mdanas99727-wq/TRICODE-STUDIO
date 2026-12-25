@@ -605,9 +605,9 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#09090b]">
+    <div className="flex h-full min-h-0 flex-col bg-tc-canvas">
       {/* Prompt & Column Controls */}
-      <div className="border-b border-white/[0.07] bg-[#0f1014] p-3 space-y-2.5">
+      <div className="border-b border-tc-border bg-tc-panel p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {slots.map((slot) => {
@@ -619,10 +619,10 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
               return (
                 <div
                   key={slot.id}
-                  className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#16181f] px-1.5 py-0.5"
+                  className="flex items-center gap-1 rounded-md border border-tc-border bg-tc-surface px-1.5 py-0.5"
                 >
                   {slot.manualWeb ? (
-                    <span className="px-1.5 text-[10.5px] font-medium text-amber-200 whitespace-nowrap">
+                    <span className="px-1.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-200 whitespace-nowrap">
                       {getFreeWebDefaultLabel(slot.provider)}
                     </span>
                   ) : (
@@ -649,7 +649,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                   <button
                     type="button"
                     onClick={() => removeSlot(slot.id)}
-                    className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                    className="rounded p-0.5 text-tc-subtle hover:bg-tc-elevated hover:text-tc-text-2"
                     title="Remove column"
                     aria-label={`Remove ${p.label} column`}
                   >
@@ -667,7 +667,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                 onClick={() => setShowManualMenu((v) => !v)}
                 aria-haspopup="menu"
                 aria-expanded={showManualMenu}
-                className="flex items-center gap-1 rounded-md border border-white/[0.09] bg-[#16181f] px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 whitespace-nowrap"
+                className="flex items-center gap-1 rounded-md border border-tc-border bg-tc-surface px-2 py-1 text-[11px] font-medium text-tc-text-2 hover:border-emerald-500/40 hover:text-emerald-300 whitespace-nowrap"
               >
                 <Plus className="h-3 w-3" />
                 <span>Add Column</span>
@@ -682,10 +682,10 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                 <div
                   role="menu"
                   aria-label="Add comparison column"
-                  className="w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-md border border-white/[0.1] bg-[#16181f] p-1 shadow-2xl"
+                  className="w-64 max-w-[calc(100vw-24px)] overflow-y-auto rounded-md border border-tc-border bg-tc-surface p-1 shadow-2xl"
                   style={{ maxHeight: 'inherit' }}
                 >
-                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-tc-subtle">
                     AI Router Pools
                   </div>
                   <button
@@ -694,10 +694,10 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       setShowManualMenu(false);
                       addLiveSlot('router', 'auto');
                     }}
-                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-sky-200 hover:bg-white/[0.06]"
+                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-sky-800 dark:text-sky-200 hover:bg-tc-inset"
                   >
                     <span>AI Router · Auto</span>
-                    <span className="font-mono text-[9px] text-emerald-400 tabular-nums">
+                    <span className="font-mono text-[9px] text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {routerSummary.readyCount}/{routerSummary.enabledCount}
                     </span>
                   </button>
@@ -712,12 +712,12 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                           setShowManualMenu(false);
                           addLiveSlot('router', pid);
                         }}
-                        className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-zinc-200 hover:bg-white/[0.06]"
+                        className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-tc-text-2 hover:bg-tc-inset"
                       >
                         <span>AI Router · {preset.shortName}</span>
                         <span
                           className={`font-mono text-[9px] tabular-nums ${
-                            pSum.readyCount === 0 ? 'text-amber-300' : 'text-emerald-400'
+                            pSum.readyCount === 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'
                           }`}
                         >
                           {pSum.readyCount}/{pSum.enabledCount}
@@ -725,8 +725,8 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       </button>
                     );
                   })}
-                  <div className="my-1 border-t border-white/[0.07]" />
-                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+                  <div className="my-1 border-t border-tc-border" />
+                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-tc-subtle">
                     Live Auto-Streaming
                   </div>
                   {(['gemini', 'freellmapi', 'claude', 'openai', 'ollama'] as ProviderId[]).map((pid) => (
@@ -737,18 +737,18 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                         setShowManualMenu(false);
                         addLiveSlot(pid);
                       }}
-                      className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-zinc-200 hover:bg-white/[0.06]"
+                      className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-tc-text-2 hover:bg-tc-inset"
                     >
                       <span>
                         {pid === 'gemini'
                           ? 'Gemini (Own Key)'
                           : providers.find((x) => x.id === pid)?.label || pid}
                       </span>
-                      <span className="font-mono text-[9px] text-emerald-400">Live</span>
+                      <span className="font-mono text-[9px] text-emerald-700 dark:text-emerald-400">Live</span>
                     </button>
                   ))}
-                  <div className="my-1 border-t border-white/[0.07]" />
-                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+                  <div className="my-1 border-t border-tc-border" />
+                  <div className="px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-tc-subtle">
                     Optional Manual Web Tab
                   </div>
                   <button
@@ -757,7 +757,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       setShowManualMenu(false);
                       addManualWebSlot('claude');
                     }}
-                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-amber-200 hover:bg-white/[0.06]"
+                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-amber-800 dark:text-amber-200 hover:bg-tc-inset"
                   >
                     <span>+ Add Manual Web Tab (Claude)</span>
                     <ExternalLink className="h-3 w-3" />
@@ -768,7 +768,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       setShowManualMenu(false);
                       addManualWebSlot('openai');
                     }}
-                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-amber-200 hover:bg-white/[0.06]"
+                    className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11px] text-amber-800 dark:text-amber-200 hover:bg-tc-inset"
                   >
                     <span>+ Add Manual Web Tab (ChatGPT)</span>
                     <ExternalLink className="h-3 w-3" />
@@ -778,14 +778,14 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-tc-muted">
             <button
               type="button"
               onClick={() => setDiffHighlight((v) => !v)}
               className={`flex items-center gap-1 rounded border px-2 py-1 text-[10.5px] transition-colors whitespace-nowrap ${
                 diffHighlight
-                  ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
-                  : 'border-white/[0.08] bg-[#16181f] text-zinc-400 hover:text-zinc-200'
+                  ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-800 dark:text-cyan-200'
+                  : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
               }`}
               title="Highlight unique vs shared lines across answers"
             >
@@ -825,11 +825,11 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                 type="button"
                 onClick={handleSynthesize}
                 disabled={judging || answeredColumns.length < 2}
-                className="flex items-center gap-1.5 rounded border border-violet-500/40 bg-violet-500/12 px-2.5 py-1 text-[11px] font-medium text-violet-200 hover:bg-violet-500/20 disabled:opacity-40 whitespace-nowrap"
+                className="flex items-center gap-1.5 rounded border border-violet-500/40 bg-violet-500/12 px-2.5 py-1 text-[11px] font-medium text-violet-800 dark:text-violet-200 hover:bg-violet-500/20 disabled:opacity-40 whitespace-nowrap"
               >
-                <Scale className="h-3.5 w-3.5 text-violet-300" />
+                <Scale className="h-3.5 w-3.5 text-violet-700 dark:text-violet-300" />
                 <span>{judging ? 'Synthesizing…' : 'Judge'}</span>
-                <span className="font-mono text-[9px] text-emerald-300">
+                <span className="font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
                   {getFreeProviderBadge(activeJudge.provider.id, activeJudge.provider.id === 'gemini' ? geminiHasKey : undefined)}
                 </span>
               </button>
@@ -850,7 +850,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
             }}
             placeholder="Send one prompt to stream live side-by-side across Gemini, FreeLLMAPI, Local Claude CLI, and Ollama/OpenAI (Ctrl+Enter)…"
             aria-label="Compare Arena prompt input"
-            className="flex-1 resize-none rounded-md border border-white/[0.09] bg-[#09090b] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500/70"
+            className="flex-1 resize-none rounded-md border border-tc-border bg-tc-canvas px-3 py-2 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500/70"
           />
           {isRunning ? (
             <button
@@ -875,10 +875,10 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
         </div>
 
         {Object.keys(winRates).length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono text-zinc-500">
+          <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono text-tc-subtle">
             <span>Wins:</span>
             {Object.entries(winRates).map(([prov, count]) => (
-              <span key={prov} className="text-zinc-300 tabular-nums">
+              <span key={prov} className="text-tc-text-2 tabular-nums">
                 {prov}: {count}
               </span>
             ))}
@@ -890,13 +890,13 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {columns.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <h2 className="text-base font-semibold text-zinc-100">Live Compare Arena</h2>
-            <p className="mt-1.5 max-w-lg text-xs text-zinc-400 leading-relaxed">
+            <h2 className="text-base font-semibold text-tc-text">Live Compare Arena</h2>
+            <p className="mt-1.5 max-w-lg text-xs text-tc-muted leading-relaxed">
               Streams real responses side-by-side across your connected{' '}
-              <span className="text-emerald-300">FreeLLMAPI (auto)</span>,{' '}
-              <span className="text-emerald-300">Own Gemini Key</span>,{' '}
-              <span className="text-emerald-300">Ollama</span>, and optional{' '}
-              <span className="text-amber-200">Paid Claude CLI / OpenAI</span> with zero copy-paste required.
+              <span className="text-emerald-700 dark:text-emerald-300">FreeLLMAPI (auto)</span>,{' '}
+              <span className="text-emerald-700 dark:text-emerald-300">Own Gemini Key</span>,{' '}
+              <span className="text-emerald-700 dark:text-emerald-300">Ollama</span>, and optional{' '}
+              <span className="text-amber-800 dark:text-amber-200">Paid Claude CLI / OpenAI</span> with zero copy-paste required.
             </p>
             {!geminiHasKey && !freeLlmReady && routerReadyCount === 0 && (
               <div className="mt-5 w-full max-w-xl">
@@ -917,7 +917,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                   key={sample}
                   type="button"
                   onClick={() => setPrompt(sample)}
-                  className="rounded-md border border-white/[0.08] bg-[#16181f] px-3 py-1.5 text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-200"
+                  className="rounded-md border border-tc-border bg-tc-surface px-3 py-1.5 text-tc-text-2 hover:border-emerald-500/40 hover:text-emerald-200"
                 >
                   {sample}
                 </button>
@@ -926,7 +926,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
           </div>
         ) : (
           <div
-            className="grid flex-1 min-h-0 divide-x divide-white/[0.07] overflow-x-auto"
+            className="grid flex-1 min-h-0 divide-x divide-tc-border overflow-x-auto"
             style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(260px, 1fr))` }}
           >
             {columns.map((col, idx) => {
@@ -945,41 +945,41 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                   className={`flex min-h-0 flex-col transition-shadow ${
                     isWinner
                       ? 'bg-amber-500/[0.03] ring-1 ring-inset ring-amber-400/50 shadow-[0_0_24px_rgba(251,191,36,0.12)]'
-                      : 'bg-[#09090b]'
+                      : 'bg-tc-canvas'
                   }`}
                 >
-                  <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#0f1014] px-3 py-2 text-[11px]">
+                  <div className="flex items-center justify-between border-b border-tc-border bg-tc-panel px-3 py-2 text-[11px]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        {isWinner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
-                        <span className="truncate font-semibold text-zinc-100">
+                        {isWinner && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />}
+                        <span className="truncate font-semibold text-tc-text">
                           {isWebSync ? col.webLabel || getFreeWebDefaultLabel(col.provider) : p?.label || col.provider}
                         </span>
                         {col.authBadge && (
                           <span
                             className={`shrink-0 rounded border px-1 py-0.5 font-mono text-[9px] ${
                               isWebSync
-                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
-                                : 'border-white/[0.09] bg-[#16181f] text-zinc-300'
+                                ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                                : 'border-tc-border bg-tc-surface text-tc-text-2'
                             }`}
                           >
                             {col.authBadge}
                           </span>
                         )}
                       </div>
-                      <div className="truncate font-mono text-[10px] text-zinc-500">
+                      <div className="truncate font-mono text-[10px] text-tc-subtle">
                         {isWebSync ? 'optional manual web tab' : col.servedBy || col.model || 'default'}
                       </div>
                     </div>
                     <span
                       className={`shrink-0 font-mono text-[10px] ${
                         col.status === 'done' || (isWebSync && col.content.trim())
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : col.status === 'error'
-                          ? 'text-red-400'
+                          ? 'text-red-700 dark:text-red-400'
                           : col.status === 'unconfigured' || isWebSync
-                          ? 'text-amber-300'
-                          : 'text-cyan-400'
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-cyan-700 dark:text-cyan-400'
                       }`}
                     >
                       {col.status === 'streaming' ? 'streaming ●' : isWebSync ? 'manual' : col.status}
@@ -1007,7 +1007,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePasteFromClipboard(col)}
-                            className="flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/12 px-2.5 py-1.5 text-[11px] text-cyan-200 hover:bg-cyan-500/20"
+                            className="flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/12 px-2.5 py-1.5 text-[11px] text-cyan-800 dark:text-cyan-200 hover:bg-cyan-500/20"
                           >
                             <ClipboardPaste className="h-3.5 w-3.5" />
                             <span>Paste</span>
@@ -1018,7 +1018,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                               onClick={() =>
                                 patchColumn(col.id, (c) => ({ ...c, content: '', outputTokens: 0 }), true)
                               }
-                              className="rounded border border-white/[0.08] p-1.5 text-zinc-400 hover:text-red-300"
+                              className="rounded border border-tc-border p-1.5 text-tc-muted hover:text-red-300"
                               title="Clear"
                             >
                               <RotateCcw className="h-3 w-3" />
@@ -1048,16 +1048,16 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                               );
                             }}
                             placeholder={`Optional: paste ${brand} reply here…`}
-                            className="w-full rounded-md border border-dashed border-white/[0.15] bg-[#0f1014] p-2.5 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500"
+                            className="w-full rounded-md border border-dashed border-tc-border-strong bg-tc-panel p-2.5 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500"
                           />
                         )}
                       </div>
                     ) : col.status === 'unconfigured' ? (
                       <div className="flex h-full flex-col items-center justify-center text-center space-y-2.5 p-4">
-                        <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[9.5px] text-amber-200">
+                        <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[9.5px] text-amber-800 dark:text-amber-200">
                           Connect to enable
                         </span>
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-tc-muted">
                           {p?.id === 'gemini'
                             ? 'Paste your own Free Tier Gemini API key (owner key disabled).'
                             : p?.id === 'claude' && p?.authMode === 'claude-cli'
@@ -1070,7 +1070,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                               href="https://aistudio.google.com"
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/25"
+                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                             >
                               Get Free Key
                             </a>
@@ -1078,7 +1078,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenSettings(col.provider)}
-                            className="rounded border border-amber-500/40 bg-amber-500/12 px-3 py-1 text-[10.5px] font-medium text-amber-200 hover:bg-amber-500/20"
+                            className="rounded border border-amber-500/40 bg-amber-500/12 px-3 py-1 text-[10.5px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                           >
                             Connect in Accounts
                           </button>
@@ -1086,13 +1086,13 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       </div>
                     ) : col.status === 'error' ? (
                       <div className="space-y-2 rounded border border-red-500/30 bg-red-500/10 p-2.5">
-                        <pre className="whitespace-pre-wrap font-mono text-[11px] text-red-200">
+                        <pre className="whitespace-pre-wrap font-mono text-[11px] text-red-800 dark:text-red-200">
                           {col.error}
                         </pre>
                         <button
                           type="button"
                           onClick={() => onOpenSettings(col.provider)}
-                          className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200"
+                          className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-200"
                         >
                           Open Settings
                         </button>
@@ -1109,8 +1109,8 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                                 !trimmed
                                   ? 'h-2'
                                   : isShared
-                                  ? 'text-zinc-400'
-                                  : 'bg-cyan-500/10 text-cyan-100 border-l-2 border-cyan-400/60'
+                                  ? 'text-tc-muted'
+                                  : 'bg-cyan-500/10 text-cyan-800 dark:text-cyan-100 border-l-2 border-cyan-400/60'
                               }`}
                             >
                               {line}
@@ -1127,8 +1127,8 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                   </div>
 
                   {/* Telemetry footer */}
-                  <div className="border-t border-white/[0.07] bg-[#0f1014] px-3 py-2 space-y-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] text-zinc-500 tabular-nums">
+                  <div className="border-t border-tc-border bg-tc-panel px-3 py-2 space-y-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] text-tc-subtle tabular-nums">
                       <span>TTFT {col.ttftMs !== undefined ? `${col.ttftMs}ms` : '—'}</span>
                       <span>·</span>
                       <span>{col.durationMs !== undefined ? `${(col.durationMs / 1000).toFixed(1)}s` : '—'}</span>
@@ -1137,10 +1137,10 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                       {tokPerSec && (
                         <>
                           <span>·</span>
-                          <span className="text-cyan-400">{tokPerSec} tok/s</span>
+                          <span className="text-cyan-700 dark:text-cyan-400">{tokPerSec} tok/s</span>
                         </>
                       )}
-                      <span className="ml-auto text-emerald-400">
+                      <span className="ml-auto text-emerald-700 dark:text-emerald-400">
                         {col.isFree
                           ? '$0 Free'
                           : col.estimatedCost !== undefined
@@ -1157,7 +1157,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                           className={`flex items-center gap-1 rounded px-2 py-1 text-[10px] font-medium transition-colors ${
                             isWinner
                               ? 'bg-amber-400 text-zinc-950'
-                              : 'border border-white/[0.09] text-zinc-300 hover:border-amber-400/50'
+                              : 'border border-tc-border text-tc-text-2 hover:border-amber-400/50'
                           }`}
                         >
                           {isWinner ? <CheckCircle2 className="h-3 w-3" /> : <Award className="h-3 w-3" />}
@@ -1166,7 +1166,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                         <button
                           type="button"
                           onClick={() => onContinueInChat(col.content)}
-                          className="flex items-center gap-1 rounded border border-white/[0.09] px-2 py-1 text-[10px] text-zinc-300 hover:bg-white/[0.06]"
+                          className="flex items-center gap-1 rounded border border-tc-border px-2 py-1 text-[10px] text-tc-text-2 hover:bg-tc-inset"
                         >
                           <Send className="h-3 w-3" />
                           <span>Chat</span>
@@ -1174,7 +1174,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
                         <button
                           type="button"
                           onClick={() => onApplyToWorkspace(col.content)}
-                          className="flex items-center gap-1 rounded border border-white/[0.09] px-2 py-1 text-[10px] text-zinc-300 hover:bg-white/[0.06]"
+                          className="flex items-center gap-1 rounded border border-tc-border px-2 py-1 text-[10px] text-tc-text-2 hover:bg-tc-inset"
                         >
                           <Terminal className="h-3 w-3" />
                           <span>Apply</span>
@@ -1190,19 +1190,19 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
 
         {/* Judge / Synthesis drawer */}
         {synthesis && (
-          <div className="max-h-52 overflow-y-auto border-t border-violet-500/35 bg-[#11121a] px-4 py-3">
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-violet-200">
+          <div className="max-h-52 overflow-y-auto border-t border-violet-500/35 bg-tc-surface px-4 py-3">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-semibold text-violet-800 dark:text-violet-200">
               <div className="flex items-center gap-2">
-                <Scale className="h-3.5 w-3.5 text-violet-400" />
+                <Scale className="h-3.5 w-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Judge Synthesis</span>
-                <span className="font-mono text-[9px] text-emerald-300">
+                <span className="font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
                   {getFreeProviderBadge(activeJudge.provider.id)}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setSynthesis('')}
-                className="text-zinc-500 hover:text-zinc-200"
+                className="text-tc-subtle hover:text-tc-text-2"
                 aria-label="Close synthesis drawer"
               >
                 <X className="h-3.5 w-3.5" />

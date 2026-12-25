@@ -1956,20 +1956,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
   const compatBadgeClass = (status: SkillRecord['compatStatus']) => {
     switch (status) {
-      case 'compatible': return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
-      case 'partial': return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
-      case 'requires-local-tools': return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
-      case 'requires-mcp': return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
-      default: return 'bg-red-500/15 text-red-300 border-red-500/30';
+      case 'compatible': return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+      case 'partial': return 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30';
+      case 'requires-local-tools': return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+      case 'requires-mcp': return 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30';
+      default: return 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30';
     }
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0e0e13] text-zinc-200">
+    <div className="flex h-full min-h-0 flex-col bg-tc-panel text-tc-text-2">
       {/* Header */}
-      <div className="flex items-center justify-between gap-1.5 border-b border-[#22222b] px-2.5 py-2">
+      <div className="flex items-center justify-between gap-1.5 border-b border-tc-border px-2.5 py-2">
         <div className="min-w-0">
-          <div className="truncate text-[10.5px] font-semibold uppercase tracking-wider text-zinc-300">
+          <div className="truncate text-[10.5px] font-semibold uppercase tracking-wider text-tc-text-2">
             Extensions
           </div>
           <div className="flex items-center gap-1 text-[9.5px]">
@@ -1978,7 +1978,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 bridge.connected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            <span className={bridge.connected ? 'truncate text-emerald-300/90' : 'truncate text-zinc-400'}>
+            <span className={bridge.connected ? 'truncate text-emerald-700 dark:text-emerald-300/90' : 'truncate text-tc-muted'}>
               {bridge.connected
                 ? `Connected (${bridge.os || 'local'})`
                 : 'Bridge offline'}
@@ -1990,7 +1990,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             <button
               type="button"
               onClick={handleCancelDeepScan}
-              className="flex items-center gap-1 whitespace-nowrap rounded border border-red-500/40 bg-red-500/15 px-1.5 py-1 text-[10px] font-medium text-red-200 hover:bg-red-500/25"
+              className="flex items-center gap-1 whitespace-nowrap rounded border border-red-500/40 bg-red-500/15 px-1.5 py-1 text-[10px] font-medium text-red-800 dark:text-red-200 hover:bg-red-500/25"
               title="Cancel ongoing library scan"
             >
               <Square className="h-2.5 w-2.5" />
@@ -2001,7 +2001,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               type="button"
               onClick={() => void runDeepLibraryScan()}
               disabled={!bridge.connected}
-              className="flex items-center gap-1 whitespace-nowrap rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
+              className="flex items-center gap-1 whitespace-nowrap rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40"
               title="Recursive scan across Workspace + configured Hermes / Claude libraries"
             >
               <RefreshCw className="h-3 w-3" />
@@ -2012,7 +2012,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             type="button"
             onClick={onRescan}
             disabled={scanning || !canWriteLocal}
-            className="rounded border border-[#2a2a35] bg-[#16161e] p-1 text-zinc-400 hover:border-zinc-500 hover:text-zinc-100 disabled:opacity-40"
+            className="rounded border border-tc-border bg-tc-surface p-1 text-tc-muted hover:border-tc-border-strong hover:text-tc-text disabled:opacity-40"
             title="Quick rescan .claude extensions"
             aria-label="Quick rescan .claude extensions"
           >
@@ -2023,7 +2023,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
       {/* Inline Bridge disconnected helper bar */}
       {!bridge.connected && (
-        <div className="flex items-center justify-between gap-1.5 border-b border-amber-500/20 bg-amber-500/5 px-2.5 py-1.5 text-[9.5px] text-amber-200">
+        <div className="flex items-center justify-between gap-1.5 border-b border-amber-500/20 bg-amber-500/5 px-2.5 py-1.5 text-[9.5px] text-amber-800 dark:text-amber-200">
           <span className="whitespace-nowrap">
             {bridge.token ? 'Bridge offline' : 'Token needed'}
           </span>
@@ -2040,7 +2040,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     setRetryingBridge(false);
                   }
                 }}
-                className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-medium text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
               >
                 {retryingBridge ? 'Checking…' : 'Retry'}
               </button>
@@ -2049,7 +2049,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               <button
                 type="button"
                 onClick={onOpenBridgeSettings}
-                className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-[9px] text-zinc-200 hover:border-zinc-500"
+                className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-tc-border-strong"
               >
                 Bridge Setup
               </button>
@@ -2059,7 +2059,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
       )}
 
       {/* Sub-tabs (all 6 original + Commands) */}
-      <div className="grid grid-cols-4 gap-1 border-b border-[#22222b] p-1.5">
+      <div className="grid grid-cols-4 gap-1 border-b border-tc-border p-1.5">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -2067,14 +2067,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             onClick={() => setSubTab(t.id)}
             className={`flex items-center justify-center gap-1 rounded px-1 py-1 text-[10px] font-medium transition ${
               subTab === t.id
-                ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                : 'text-zinc-400 hover:bg-[#191922] hover:text-zinc-200'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/30'
+                : 'text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2'
             }`}
           >
             {t.icon}
             <span>{t.label}</span>
             {t.count !== undefined && t.count > 0 && (
-              <span className="rounded bg-black/40 px-1 text-[9px] text-zinc-400">{t.count}</span>
+              <span className="rounded bg-tc-inset px-1 text-[9px] text-tc-muted">{t.count}</span>
             )}
           </button>
         ))}
@@ -2082,22 +2082,22 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
       {/* Unified Runtime Readiness Summary Strip (shared across Terminal & Automatic CLI) */}
       <div
-        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-[#22222b] bg-[#0b0c10] px-2.5 py-1 font-mono text-[8.5px] text-zinc-400"
+        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-tc-border bg-tc-panel px-2.5 py-1 font-mono text-[8.5px] text-tc-muted"
         title="Shared runtime state synced identically with Claude Code Terminal and Automatic CLI"
       >
         <span>
-          Sk:<strong className="ml-0.5 text-zinc-200">{readiness.skillsAvailable}</strong>
-          {readiness.skillsActive > 0 ? <span className="text-emerald-300">/{readiness.skillsActive}act</span> : ''}
+          Sk:<strong className="ml-0.5 text-tc-text-2">{readiness.skillsAvailable}</strong>
+          {readiness.skillsActive > 0 ? <span className="text-emerald-700 dark:text-emerald-300">/{readiness.skillsActive}act</span> : ''}
         </span>
         <span>
-          Ag:<strong className="ml-0.5 text-zinc-200">{readiness.agentsAvailable}</strong>
-          {readiness.agentsExecuting > 0 ? <span className="text-sky-300">/{readiness.agentsExecuting}run</span> : ''}
+          Ag:<strong className="ml-0.5 text-tc-text-2">{readiness.agentsAvailable}</strong>
+          {readiness.agentsExecuting > 0 ? <span className="text-sky-700 dark:text-sky-300">/{readiness.agentsExecuting}run</span> : ''}
         </span>
-        <span>Cmd:<strong className="ml-0.5 text-zinc-200">{readiness.commandsRegistered}</strong></span>
-        <span>Hk:<strong className="ml-0.5 text-zinc-200">{readiness.hooksEnabled}</strong></span>
-        <span>MCP:<strong className="ml-0.5 text-zinc-200">{readiness.mcpConnected}/{readiness.mcpTotal}</strong></span>
+        <span>Cmd:<strong className="ml-0.5 text-tc-text-2">{readiness.commandsRegistered}</strong></span>
+        <span>Hk:<strong className="ml-0.5 text-tc-text-2">{readiness.hooksEnabled}</strong></span>
+        <span>MCP:<strong className="ml-0.5 text-tc-text-2">{readiness.mcpConnected}/{readiness.mcpTotal}</strong></span>
         {readiness.missingDepsCount > 0 && (
-          <span className="text-amber-300">Miss:{readiness.missingDepsCount}</span>
+          <span className="text-amber-700 dark:text-amber-300">Miss:{readiness.missingDepsCount}</span>
         )}
       </div>
 
@@ -2106,7 +2106,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
         <div className="border-b border-emerald-500/20 bg-emerald-500/5 px-2 py-1 text-[9.5px]">
           <div className="flex flex-wrap items-center justify-between gap-1">
             <div className="flex flex-wrap items-center gap-1">
-              <span className="font-medium text-emerald-300">
+              <span className="font-medium text-emerald-700 dark:text-emerald-300">
                 {activeSkillIdSet.size > 0 ? 'Active:' : 'Skills:'}
               </span>
               {skillActivations
@@ -2115,14 +2115,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 .map((a) => (
                   <span
                     key={a.skillId}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-[#111917] px-1.5 py-0.5 text-emerald-200"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-tc-surface px-1.5 py-0.5 text-emerald-800 dark:text-emerald-200"
                     title={a.selectionReason || a.reason}
                   >
                     {a.skillName}
                     <button
                       type="button"
                       onClick={() => onReleaseSkill?.(a.skillId)}
-                      className="text-emerald-400 hover:text-white"
+                      className="text-emerald-700 dark:text-emerald-400 hover:text-white"
                       title="Release active skill from context"
                     >
                       <X className="h-2.5 w-2.5" />
@@ -2133,7 +2133,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             <button
               type="button"
               onClick={() => setShowActivationHistory((v) => !v)}
-              className="shrink-0 rounded border border-emerald-500/30 px-1 py-0.5 text-[8.5px] text-emerald-200 hover:bg-emerald-500/15"
+              className="shrink-0 rounded border border-emerald-500/30 px-1 py-0.5 text-[8.5px] text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/15"
             >
               {showActivationHistory ? 'Hide' : `Log (${skillActivations.length})`}
             </button>
@@ -2143,20 +2143,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               {skillActivations.slice(0, 15).map((a, idx) => (
                 <div
                   key={`${a.skillId}_${a.activatedAt}_${idx}`}
-                  className="rounded border border-[#232b2a] bg-[#0f1313] px-1.5 py-1 text-[8.5px]"
+                  className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[8.5px]"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="truncate font-medium text-emerald-200">
+                    <span className="truncate font-medium text-emerald-800 dark:text-emerald-200">
                       {a.skillName}
                       {a.stage ? ` · ${a.stage}` : ''}
                     </span>
-                    <span className="shrink-0 text-zinc-500">
+                    <span className="shrink-0 text-tc-subtle">
                       {a.reason}{a.active ? ' · active' : ''}
                     </span>
                   </div>
-                  {a.selectionReason && <div className="text-zinc-400">{a.selectionReason}</div>}
+                  {a.selectionReason && <div className="text-tc-muted">{a.selectionReason}</div>}
                   {a.matchedTerms && a.matchedTerms.length > 0 && (
-                    <div className="text-zinc-500">matched: {a.matchedTerms.join(', ')}</div>
+                    <div className="text-tc-subtle">matched: {a.matchedTerms.join(', ')}</div>
                   )}
                 </div>
               ))}
@@ -2171,12 +2171,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
         {subTab === 'skills' && (
           <div className="space-y-2.5">
             {/* Automatic Skill Router Mode Bar */}
-            <div className="space-y-1.5 rounded border border-emerald-500/25 bg-[#101616] p-2 text-[9px]">
+            <div className="space-y-1.5 rounded border border-emerald-500/25 bg-tc-surface p-2 text-[9px]">
               <div className="flex items-center justify-between gap-1">
-                <span className="font-semibold uppercase tracking-wide text-emerald-300">
+                <span className="font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                   Auto Skills
                 </span>
-                <span className="text-zinc-400">
+                <span className="text-tc-muted">
                   {lifecycleCounts.available + lifecycleCounts.active} avail
                   {lifecycleCounts.blocked > 0 ? ` · ${lifecycleCounts.blocked} blk` : ''}
                   {extState.excludedSkillIds.length > 0 ? ` · ${extState.excludedSkillIds.length} excl` : ''}
@@ -2191,11 +2191,11 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     className={`rounded border py-0.5 text-[9px] font-medium capitalize transition ${
                       extState.skillActivationMode === m
                         ? m === 'automatic'
-                          ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+                          ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
                           : m === 'manual'
-                          ? 'border-sky-500/50 bg-sky-500/20 text-sky-200'
-                          : 'border-red-500/40 bg-red-500/15 text-red-200'
-                        : 'border-[#262632] bg-[#14141c] text-zinc-400 hover:text-zinc-200'
+                          ? 'border-sky-500/50 bg-sky-500/20 text-sky-800 dark:text-sky-200'
+                          : 'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-200'
+                        : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
                     }`}
                   >
                     {m}
@@ -2203,12 +2203,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 ))}
               </div>
               <div className="flex items-center justify-between gap-1.5">
-                <label className="flex items-center gap-1 text-zinc-400">
+                <label className="flex items-center gap-1 text-tc-muted">
                   <span>Max/task</span>
                   <select
                     value={extState.maxSkillsPerTask}
                     onChange={(e) => handleSetMaxSkills(Number(e.target.value))}
-                    className="rounded border border-[#2a2a35] bg-[#16161e] px-1 py-0.5 text-[9px] text-zinc-200"
+                    className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-[9px] text-tc-text-2"
                     aria-label="Maximum skills per task"
                   >
                     {[1, 2, 3, 4, 5, 6].map((n) => (
@@ -2219,7 +2219,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 <button
                   type="button"
                   onClick={handleResetSkillPrefs}
-                  className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-[8.5px] text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[8.5px] text-tc-muted hover:border-tc-border-strong hover:text-tc-text-2"
                   title="Reset mode to Automatic, max 3/task, and clear exclusions"
                 >
                   Reset
@@ -2228,9 +2228,9 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             </div>
             {/* Deep Scan Progress / Completion / Resume Bar */}
             {scanProgress && (
-              <div className="space-y-1 rounded border border-[#232b30] bg-[#101417] p-2 text-[9px]">
+              <div className="space-y-1 rounded border border-tc-border bg-tc-surface p-2 text-[9px]">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-medium text-zinc-200">
+                  <span className="truncate font-medium text-tc-text-2">
                     {scanProgress.active
                       ? `Scanning: ${scanProgress.currentSource} (${scanProgress.completedSources + 1}/${scanProgress.totalSources})`
                       : scanProgress.canceled
@@ -2243,13 +2243,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <button
                       type="button"
                       onClick={() => void runDeepLibraryScan(undefined, scanProgress.failedSources)}
-                      className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[8.5px] font-medium text-amber-200 hover:bg-amber-500/25"
+                      className="shrink-0 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[8.5px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                     >
                       Resume Failed
                     </button>
                   )}
                 </div>
-                <div className="h-1 w-full overflow-hidden rounded bg-[#1f2429]">
+                <div className="h-1 w-full overflow-hidden rounded bg-tc-elevated">
                   <div
                     className={`h-full transition-all ${
                       scanProgress.failedSources.length > 0
@@ -2271,60 +2271,60 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     }}
                   />
                 </div>
-                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-zinc-400">
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-tc-muted">
                   <span>{scanProgress.dirsSeen} dirs</span>
-                  <span className="text-emerald-300">{scanProgress.skillFilesFound} SKILL.md</span>
+                  <span className="text-emerald-700 dark:text-emerald-300">{scanProgress.skillFilesFound} SKILL.md</span>
                   <span>{scanProgress.parsedOk} parsed</span>
-                  {scanProgress.errors > 0 && <span className="text-red-300">{scanProgress.errors} errors</span>}
+                  {scanProgress.errors > 0 && <span className="text-red-700 dark:text-red-300">{scanProgress.errors} errors</span>}
                   {Boolean(scanProgress.symlinkSkipped) && (
-                    <span className="text-amber-300">{scanProgress.symlinkSkipped} symlinks skipped</span>
+                    <span className="text-amber-700 dark:text-amber-300">{scanProgress.symlinkSkipped} symlinks skipped</span>
                   )}
                 </div>
               </div>
             )}
 
             {/* Discovery Stats Dashboard (distinct: dirs / SKILL.md / uniq names / uniq hashes) */}
-            <div className="grid grid-cols-4 gap-1 rounded border border-[#22222b] bg-[#13131b] p-1.5 text-center text-[9px]">
+            <div className="grid grid-cols-4 gap-1 rounded border border-tc-border bg-tc-surface p-1.5 text-center text-[9px]">
               <div>
-                <div className="font-semibold text-zinc-200">{discoveryStats.skillDirectories}</div>
-                <div className="whitespace-nowrap text-zinc-500">dirs</div>
+                <div className="font-semibold text-tc-text-2">{discoveryStats.skillDirectories}</div>
+                <div className="whitespace-nowrap text-tc-subtle">dirs</div>
               </div>
               <div>
-                <div className="font-semibold text-emerald-300">{discoveryStats.skillFilesFound}</div>
-                <div className="whitespace-nowrap text-zinc-500">SKILL.md</div>
+                <div className="font-semibold text-emerald-700 dark:text-emerald-300">{discoveryStats.skillFilesFound}</div>
+                <div className="whitespace-nowrap text-tc-subtle">SKILL.md</div>
               </div>
               <div>
-                <div className="font-semibold text-sky-300">{discoveryStats.uniqueSkillNames}</div>
-                <div className="whitespace-nowrap text-zinc-500">names</div>
+                <div className="font-semibold text-sky-700 dark:text-sky-300">{discoveryStats.uniqueSkillNames}</div>
+                <div className="whitespace-nowrap text-tc-subtle">names</div>
               </div>
               <div>
-                <div className="font-semibold text-violet-300">{discoveryStats.uniqueContentHashes}</div>
-                <div className="whitespace-nowrap text-zinc-500">hashes</div>
+                <div className="font-semibold text-violet-700 dark:text-violet-300">{discoveryStats.uniqueContentHashes}</div>
+                <div className="whitespace-nowrap text-tc-subtle">hashes</div>
               </div>
               <div>
-                <div className="font-semibold text-zinc-300">{discoveryStats.parsedOk}</div>
-                <div className="text-zinc-500">parsed</div>
+                <div className="font-semibold text-tc-text-2">{discoveryStats.parsedOk}</div>
+                <div className="text-tc-subtle">parsed</div>
               </div>
               <div>
-                <div className="font-semibold text-amber-300">{discoveryStats.duplicateFilesFound}</div>
-                <div className="text-zinc-500">dupes</div>
+                <div className="font-semibold text-amber-700 dark:text-amber-300">{discoveryStats.duplicateFilesFound}</div>
+                <div className="text-tc-subtle">dupes</div>
               </div>
               <div>
-                <div className="font-semibold text-emerald-200">{discoveryStats.importedCount}</div>
-                <div className="text-zinc-500">imported</div>
+                <div className="font-semibold text-emerald-800 dark:text-emerald-200">{discoveryStats.importedCount}</div>
+                <div className="text-tc-subtle">imported</div>
               </div>
               <div>
-                <div className="font-semibold text-red-300">
+                <div className="font-semibold text-red-700 dark:text-red-300">
                   {discoveryStats.parseErrors + discoveryStats.inaccessibleFiles + discoveryStats.brokenReferenceFiles}
                 </div>
-                <div className="text-zinc-500">issues</div>
+                <div className="text-tc-subtle">issues</div>
               </div>
             </div>
 
             {/* Configurable Library Sources (NO hardcoded personal paths) */}
-            <div className="rounded border border-[#22222b] bg-[#13131b] p-2">
+            <div className="rounded border border-tc-border bg-tc-surface p-2">
               <div className="mb-1.5 flex items-center justify-between gap-1">
-                <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-tc-muted">
                   Libs ({extState.librarySources.length})
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
@@ -2333,8 +2333,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     onClick={() => setShowAuditPanel((v) => !v)}
                     className={`flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9px] ${
                       showAuditPanel
-                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                        : 'border-[#2a2a35] text-zinc-300 hover:border-sky-500/40'
+                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                        : 'border-tc-border text-tc-text-2 hover:border-sky-500/40'
                     }`}
                     title="Reconcile live scan against an existing audit inventory (e.g. 111-record JSON)"
                   >
@@ -2345,7 +2345,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     type="button"
                     onClick={() => void handleCheckDeps()}
                     disabled={checkingDeps}
-                    className="flex items-center gap-0.5 rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:border-amber-500/40"
+                    className="flex items-center gap-0.5 rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-amber-500/40"
                     title="Check local binaries (Blender, FFmpeg, Python, Node, yt-dlp, whisper)"
                   >
                     <Wrench className="h-2.5 w-2.5" />
@@ -2357,7 +2357,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       setShowAddSource((v) => !v);
                       setPathValidationMsg(null);
                     }}
-                    className="flex items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300 hover:bg-emerald-500/20"
+                    className="flex items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                   >
                     <FolderPlus className="h-2.5 w-2.5" />
                     <span>Add</span>
@@ -2366,12 +2366,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               </div>
 
               {showAddSource && (
-                <div className="mb-2 space-y-1.5 rounded border border-[#2a2a35] bg-[#0e0e13] p-1.5">
+                <div className="mb-2 space-y-1.5 rounded border border-tc-border bg-tc-panel p-1.5">
                   <input
                     value={newSourceLabel}
                     onChange={(e) => setNewSourceLabel(e.target.value)}
                     placeholder="Label (e.g. Hermes Library)"
-                    className="w-full rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+                    className="w-full rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
                   />
                   <div className="flex gap-1">
                     <input
@@ -2381,13 +2381,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         setPathValidationMsg(null);
                       }}
                       placeholder="Local skills folder path"
-                      className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 font-mono text-[10px] text-zinc-200 outline-none focus:border-emerald-500/40"
+                      className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 font-mono text-[10px] text-tc-text-2 outline-none focus:border-emerald-500/40"
                     />
                     <button
                       type="button"
                       onClick={() => void handleBrowseLibraryDir(newSourcePath.trim())}
                       disabled={!bridge.connected}
-                      className="flex shrink-0 items-center gap-0.5 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[9px] text-zinc-300 hover:border-emerald-500/40 disabled:opacity-40"
+                      className="flex shrink-0 items-center gap-0.5 rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[9px] text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-40"
                       title="Browse local folders via Companion Bridge"
                     >
                       <FolderOpen className="h-3 w-3" />
@@ -2396,15 +2396,15 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   </div>
 
                   {browseOpen && (
-                    <div className="max-h-36 space-y-0.5 overflow-y-auto rounded border border-[#2a2a35] bg-[#0b0b10] p-1 text-[9px]">
-                      <div className="flex items-center justify-between gap-1 border-b border-[#22222b] pb-1">
-                        <span className="truncate font-mono text-zinc-400">{browsePath || 'Drives / Home'}</span>
+                    <div className="max-h-36 space-y-0.5 overflow-y-auto rounded border border-tc-border bg-tc-panel p-1 text-[9px]">
+                      <div className="flex items-center justify-between gap-1 border-b border-tc-border pb-1">
+                        <span className="truncate font-mono text-tc-muted">{browsePath || 'Drives / Home'}</span>
                         <div className="flex shrink-0 gap-1">
                           {browseParent && (
                             <button
                               type="button"
                               onClick={() => void handleBrowseLibraryDir(browseParent)}
-                              className="rounded border border-[#2a2a35] px-1 text-zinc-300"
+                              className="rounded border border-tc-border px-1 text-tc-text-2"
                             >
                               Up
                             </button>
@@ -2421,13 +2421,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               Use
                             </button>
                           )}
-                          <button type="button" onClick={() => setBrowseOpen(false)} className="text-zinc-500 hover:text-white">
+                          <button type="button" onClick={() => setBrowseOpen(false)} className="text-tc-subtle hover:text-white">
                             <X className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
                       {browseLoading ? (
-                        <div className="py-2 text-center text-zinc-500">Loading folders…</div>
+                        <div className="py-2 text-center text-tc-subtle">Loading folders…</div>
                       ) : (
                         browseEntries.map((ent) => (
                           <button
@@ -2435,9 +2435,9 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             type="button"
                             disabled={ent.blocked}
                             onClick={() => void handleBrowseLibraryDir(ent.path)}
-                            className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-zinc-300 hover:bg-[#1a1a24] disabled:opacity-35"
+                            className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-tc-text-2 hover:bg-tc-elevated disabled:opacity-35"
                           >
-                            <FolderOpen className="h-2.5 w-2.5 shrink-0 text-amber-400/80" />
+                            <FolderOpen className="h-2.5 w-2.5 shrink-0 text-amber-700 dark:text-amber-400/80" />
                             <span className="truncate">{ent.name}</span>
                           </button>
                         ))
@@ -2446,7 +2446,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   )}
 
                   {pathValidationMsg && (
-                    <div className={`text-[9px] ${pathValidationMsg.ok ? 'text-emerald-300' : 'text-red-300'}`}>
+                    <div className={`text-[9px] ${pathValidationMsg.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>
                       {pathValidationMsg.text}
                     </div>
                   )}
@@ -2455,7 +2455,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <select
                       value={newSourceKind}
                       onChange={(e) => setNewSourceKind(e.target.value as SkillSourceLibrary)}
-                      className="flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[10px] text-zinc-200"
+                      className="flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[10px] text-tc-text-2"
                     >
                       <option value="hermes">Hermes Skills</option>
                       <option value="claude-global">Global Claude</option>
@@ -2475,25 +2475,25 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {extState.librarySources.length === 0 ? (
-                <div className="text-[10px] text-zinc-500">
+                <div className="text-[10px] text-tc-subtle">
                   No external libraries configured. Add your Hermes or Global Claude skills path (must also be approved in Companion Bridge).
                 </div>
               ) : (
                 <div className="space-y-1">
                   {extState.librarySources.map((src) => (
-                    <div key={src.id} className="flex items-center justify-between gap-1 rounded border border-[#23232e] bg-[#0e0e13] px-1.5 py-1 text-[10px]">
+                    <div key={src.id} className="flex items-center justify-between gap-1 rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px]">
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-zinc-200">{src.label} <span className="text-[9px] text-zinc-500">({src.kind})</span></div>
-                        <div className="truncate font-mono text-[9px] text-zinc-500">{src.path}</div>
+                        <div className="truncate font-medium text-tc-text-2">{src.label} <span className="text-[9px] text-tc-subtle">({src.kind})</span></div>
+                        <div className="truncate font-mono text-[9px] text-tc-subtle">{src.path}</div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {src.lastSkillCount !== undefined && (
-                          <span className="rounded bg-[#1a1a24] px-1 text-[9px] text-emerald-300">{src.lastSkillCount}</span>
+                          <span className="rounded bg-tc-elevated px-1 text-[9px] text-emerald-700 dark:text-emerald-300">{src.lastSkillCount}</span>
                         )}
                         <button
                           type="button"
                           onClick={() => void runDeepLibraryScan(src)}
-                          className="text-zinc-400 hover:text-emerald-300"
+                          className="text-tc-muted hover:text-emerald-300"
                           title="Scan this source"
                         >
                           <RefreshCw className="h-3 w-3" />
@@ -2506,7 +2506,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               librarySources: prev.librarySources.filter((x) => x.id !== src.id),
                             }))
                           }
-                          className="text-zinc-500 hover:text-red-400"
+                          className="text-tc-subtle hover:text-red-400"
                           title="Remove source"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -2518,15 +2518,15 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {Object.keys(binaryStatuses).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1 border-t border-[#22222b] pt-1.5">
+                <div className="mt-2 flex flex-wrap gap-1 border-t border-tc-border pt-1.5">
                   {Object.entries(binaryStatuses).map(([name, st]) => (
                     <span
                       key={name}
                       title={st.version || st.detail || ''}
                       className={`rounded border px-1 py-0.5 text-[9px] ${
                         st.available
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-zinc-700 bg-zinc-800/40 text-zinc-500'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-tc-border bg-tc-elevated/40 text-tc-subtle'
                       }`}
                     >
                       {name}: {st.available ? 'OK' : 'missing'}
@@ -2564,20 +2564,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
             {/* Source / Compat Filters + Search */}
             <div className="space-y-1.5">
-              <div className="flex items-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1">
-                <Search className="h-3 w-3 shrink-0 text-zinc-500" />
+              <div className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1">
+                <Search className="h-3 w-3 shrink-0 text-tc-subtle" />
                 <input
                   value={skillSearch}
                   onChange={(e) => setSkillSearch(e.target.value)}
                   placeholder="Search skills, categories, tags..."
-                  className="w-full bg-transparent text-[10px] text-zinc-200 outline-none placeholder:text-zinc-500"
+                  className="w-full bg-transparent text-[10px] text-tc-text-2 outline-none placeholder:text-tc-subtle"
                 />
               </div>
               <div className="flex gap-1">
                 <select
                   value={sourceFilter}
                   onChange={(e) => setSourceFilter(e.target.value as 'all' | SkillSourceLibrary)}
-                  className="flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[10px] text-zinc-200"
+                  className="flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[10px] text-tc-text-2"
                   aria-label="Filter skills by source"
                 >
                   {SOURCE_OPTIONS.map((o) => (
@@ -2587,7 +2587,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 <select
                   value={compatFilter}
                   onChange={(e) => setCompatFilter(e.target.value as typeof compatFilter)}
-                  className="flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[10px] text-zinc-200"
+                  className="flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[10px] text-tc-text-2"
                   aria-label="Filter skills by status"
                 >
                   <option value="all">All Status</option>
@@ -2603,7 +2603,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 </select>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-1 text-[9px]">
-                <span className="text-zinc-500">
+                <span className="text-tc-subtle">
                   {filteredSkills.length} shown{checkedSkillIds.size > 0 ? ` · ${checkedSkillIds.size} selected` : ''}
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -2611,7 +2611,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <button
                       type="button"
                       onClick={() => setCheckedSkillIds(new Set())}
-                      className="rounded border border-[#2a2a35] px-1 py-0.5 text-zinc-400 hover:text-zinc-200"
+                      className="rounded border border-tc-border px-1 py-0.5 text-tc-muted hover:text-tc-text-2"
                     >
                       Clear
                     </button>
@@ -2620,7 +2620,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     type="button"
                     onClick={() => handleBatchImport()}
                     disabled={filteredSkills.length === 0 && checkedSkillIds.size === 0}
-                    className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-zinc-300 hover:border-emerald-500/40 disabled:opacity-40"
+                    className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-40"
                     title="Import selected (or visible) skills as references without auto-enabling"
                   >
                     {checkedSkillIds.size > 0 ? `Import Selected (${checkedSkillIds.size})` : 'Batch Import'}
@@ -2629,7 +2629,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     type="button"
                     onClick={() => handleExportSkills(false)}
                     disabled={mergedSkills.records.length === 0}
-                    className="flex items-center gap-0.5 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-zinc-300 hover:border-sky-500/40 disabled:opacity-40"
+                    className="flex items-center gap-0.5 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-tc-text-2 hover:border-sky-500/40 disabled:opacity-40"
                     title="Export skill catalog JSON (secrets excluded)"
                   >
                     <Download className="h-2.5 w-2.5" />
@@ -2646,12 +2646,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 onChange={(e) => setNewSkillName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void handleCreateSkill()}
                 placeholder="new-skill-name"
-                className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none focus:border-emerald-500/50"
               />
               <button
                 type="button"
                 onClick={() => void handleCreateSkill()}
-                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/25"
+                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
               >
                 <FilePlus2 className="h-3 w-3" />
                 <span>New</span>
@@ -2686,8 +2686,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             {/* Skills List */}
             <div className="space-y-1">
               {filteredSkills.length === 0 ? (
-                <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[10px] text-zinc-500">
-                  No skills match current filters. Add a library source and click <strong className="text-zinc-300">Deep Scan</strong>.
+                <div className="rounded border border-dashed border-tc-border p-3 text-center text-[10px] text-tc-subtle">
+                  No skills match current filters. Add a library source and click <strong className="text-tc-text-2">Deep Scan</strong>.
                 </div>
               ) : (
                 filteredSkills.slice(0, 200).map((s) => {
@@ -2695,20 +2695,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   const isExcl = excludedSkillIdSet.has(s.id);
                   const stateBadge =
                     lc.state === 'active'
-                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
                       : lc.state === 'available'
-                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300/90'
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300/90'
                       : lc.state === 'blocked'
-                      ? 'border-orange-500/35 bg-orange-500/10 text-orange-200'
-                      : 'border-[#2a2a35] bg-[#17171f] text-zinc-400';
+                      ? 'border-orange-500/35 bg-orange-500/10 text-orange-800 dark:text-orange-200'
+                      : 'border-tc-border bg-tc-surface text-tc-muted';
                   return (
                   <div
                     key={s.id}
                     onClick={() => setSelectedSkillId(s.id)}
                     className={`cursor-pointer rounded border p-2 transition ${
                       selectedSkillId === s.id
-                        ? 'border-emerald-500/50 bg-[#141d1b]'
-                        : 'border-[#23232e] bg-[#14141c] hover:border-zinc-600'
+                        ? 'border-emerald-500/50 bg-tc-elevated'
+                        : 'border-tc-border bg-tc-surface hover:border-tc-border-strong'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -2722,8 +2722,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           className="mt-0.5 h-3 w-3 shrink-0 accent-emerald-500"
                         />
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-emerald-300">/{s.slug}</div>
-                          <div className="truncate text-[9px] text-zinc-500">
+                          <div className="truncate font-medium text-emerald-700 dark:text-emerald-300">/{s.slug}</div>
+                          <div className="truncate text-[9px] text-tc-subtle">
                             {s.sourceLibrary}{s.category ? ` · ${s.category}` : ''}{s.scripts.length ? ` · ${s.scripts.length} script` : ''}{(s.brokenReferences || []).length ? ` · ${s.brokenReferences!.length} broken ref` : ''}
                           </div>
                         </div>
@@ -2736,8 +2736,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             title={isExcl ? 'Include this skill in automatic routing' : 'Exclude this skill from automatic routing'}
                             className={`rounded border px-1.5 py-0.5 text-[9px] ${
                               isExcl
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:text-white'
-                                : 'border-[#2a2a35] text-zinc-400 hover:border-amber-500/35 hover:text-amber-200'
+                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:text-white'
+                                : 'border-tc-border text-tc-muted hover:border-amber-500/35 hover:text-amber-200'
                             }`}
                           >
                             {isExcl ? 'Incl' : 'Excl'}
@@ -2748,8 +2748,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             onClick={() => handleToggleSkillEnabled(s)}
                             className={`rounded border px-1.5 py-0.5 text-[9px] ${
                               s.enabled
-                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                : 'border-[#2a2a35] text-zinc-500 hover:text-zinc-200'
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'border-tc-border text-tc-subtle hover:text-tc-text-2'
                             }`}
                           >
                             {s.enabled ? 'ON' : 'OFF'}
@@ -2759,7 +2759,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleDeleteSkill(s)}
-                            className="rounded border border-[#2a2a35] p-0.5 text-zinc-500 hover:text-red-400"
+                            className="rounded border border-tc-border p-0.5 text-tc-subtle hover:text-red-400"
                             title="Delete workspace skill"
                           >
                             <Trash2 className="h-2.5 w-2.5" />
@@ -2767,26 +2767,26 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         )}
                       </div>
                     </div>
-                    {s.description && <div className="mt-1 line-clamp-2 text-[10px] text-zinc-400">{s.description}</div>}
+                    {s.description && <div className="mt-1 line-clamp-2 text-[10px] text-tc-muted">{s.description}</div>}
                     <div className="mt-1 flex flex-wrap gap-1 text-[8px]">
                       <span className={`rounded border px-1 ${stateBadge}`} title={lc.reason}>{lc.state === 'disabled' && isExcl ? 'excluded' : lc.state}</span>
                       <span className={`rounded border px-1 ${compatBadgeClass(s.compatStatus)}`}>{s.compatStatus}</span>
-                      {s.duplicateOfId && <span className="rounded border border-amber-500/30 px-1 text-amber-300">dup</span>}
-                      {s.imported && <span className="rounded border border-sky-500/30 px-1 text-sky-300">imported</span>}
+                      {s.duplicateOfId && <span className="rounded border border-amber-500/30 px-1 text-amber-700 dark:text-amber-300">dup</span>}
+                      {s.imported && <span className="rounded border border-sky-500/30 px-1 text-sky-700 dark:text-sky-300">imported</span>}
                     </div>
                   </div>
                   );
                 })
               )}
               {filteredSkills.length > 200 && (
-                <div className="text-center text-[9px] text-zinc-500">
+                <div className="text-center text-[9px] text-tc-subtle">
                   Showing first 200 of {filteredSkills.length} skills — narrow with search or source filter.
                 </div>
               )}
             </div>
 
             {depReport.missingTools.length > 0 && (
-              <div className="rounded border border-amber-500/30 bg-amber-500/5 p-2 text-[10px] text-amber-200">
+              <div className="rounded border border-amber-500/30 bg-amber-500/5 p-2 text-[10px] text-amber-800 dark:text-amber-200">
                 Missing local tools for enabled skills: {depReport.missingTools.join(', ')}
               </div>
             )}
@@ -2879,13 +2879,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
           return (
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-1 font-mono text-[9px] text-zinc-400">
-                <span>Total: <strong className="text-zinc-200">{mergedCommands.length}</strong></span>
-                <span>· Native: <strong className="text-sky-300">{countNative}</strong></span>
-                <span>· Custom: <strong className="text-emerald-300">{countCustom}</strong></span>
-                <span>· Skill: <strong className="text-violet-300">{countSkills}</strong></span>
-                {countBroken > 0 && <span>· Warn: <strong className="text-amber-300">{countBroken}</strong></span>}
-                {countDisabled > 0 && <span>· Off: <strong className="text-zinc-500">{countDisabled}</strong></span>}
+              <div className="flex flex-wrap items-center gap-1 font-mono text-[9px] text-tc-muted">
+                <span>Total: <strong className="text-tc-text-2">{mergedCommands.length}</strong></span>
+                <span>· Native: <strong className="text-sky-700 dark:text-sky-300">{countNative}</strong></span>
+                <span>· Custom: <strong className="text-emerald-700 dark:text-emerald-300">{countCustom}</strong></span>
+                <span>· Skill: <strong className="text-violet-700 dark:text-violet-300">{countSkills}</strong></span>
+                {countBroken > 0 && <span>· Warn: <strong className="text-amber-700 dark:text-amber-300">{countBroken}</strong></span>}
+                {countDisabled > 0 && <span>· Off: <strong className="text-tc-subtle">{countDisabled}</strong></span>}
               </div>
 
               <div className="space-y-1">
@@ -2893,7 +2893,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   value={cmdSearch}
                   onChange={(e) => setCmdSearch(e.target.value)}
                   placeholder="Filter /commands..."
-                  className="w-full rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10.5px] text-zinc-200 outline-none focus:border-sky-500/50"
+                  className="w-full rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-text-2 outline-none focus:border-sky-500/50"
                 />
                 <div className="flex gap-1">
                   <button
@@ -2902,7 +2902,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       setEditingCommandId(null);
                       setShowImportCommand((v) => !v);
                     }}
-                    className="flex-1 rounded border border-sky-500/35 bg-sky-500/12 px-1.5 py-1 text-[9.5px] text-sky-200 hover:bg-sky-500/20"
+                    className="flex-1 rounded border border-sky-500/35 bg-sky-500/12 px-1.5 py-1 text-[9.5px] text-sky-800 dark:text-sky-200 hover:bg-sky-500/20"
                     title="Import Claude Code slash command (.md)"
                   >
                     Import
@@ -2910,7 +2910,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   <button
                     type="button"
                     onClick={handleExportCommands}
-                    className="flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[9.5px] text-zinc-300 hover:border-zinc-500"
+                    className="flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[9.5px] text-tc-text-2 hover:border-tc-border-strong"
                     title="Export command inventory JSON"
                   >
                     Export
@@ -2920,8 +2920,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     onClick={() => setShowCommandHistory((v) => !v)}
                     className={`flex-1 rounded border px-1.5 py-1 text-[9.5px] ${
                       showCommandHistory
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                        : 'border-[#2a2a35] bg-[#16161e] text-zinc-300'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                        : 'border-tc-border bg-tc-surface text-tc-text-2'
                     }`}
                     title="Cross-mode command execution history"
                   >
@@ -2932,7 +2932,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {showImportCommand && (
                 <div className="space-y-1.5 rounded border border-sky-500/30 bg-sky-500/5 p-2">
-                  <div className="text-[9.5px] font-medium text-sky-200">
+                  <div className="text-[9.5px] font-medium text-sky-800 dark:text-sky-200">
                     {editingCommandId ? 'Edit managed command copy (.md)' : 'Import slash command (.md with optional YAML frontmatter)'}
                   </div>
                   <textarea
@@ -2940,7 +2940,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     value={importCommandDraft}
                     onChange={(e) => setImportCommandDraft(e.target.value)}
                     placeholder={'---\nname: audit-api\ndescription: Audit API endpoints for safety\nargument-hint: <target-dir>\nallowed-tools: Read, Grep\n---\nInspect $ARGUMENTS for validation and auth gaps.'}
-                    className="w-full rounded border border-[#2a2a35] bg-[#0b0c10] p-1.5 font-mono text-[10px] text-zinc-200 outline-none focus:border-sky-500/50"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[10px] text-tc-text-2 outline-none focus:border-sky-500/50"
                   />
                   <div className="flex justify-end gap-1">
                     <button
@@ -2950,14 +2950,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         setImportCommandDraft('');
                         setEditingCommandId(null);
                       }}
-                      className="rounded border border-[#2a2a35] px-2 py-0.5 text-[9.5px] text-zinc-400"
+                      className="rounded border border-tc-border px-2 py-0.5 text-[9.5px] text-tc-muted"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveImportedCommand}
-                      className="rounded border border-sky-500/40 bg-sky-500/20 px-2 py-0.5 text-[9.5px] font-medium text-sky-100"
+                      className="rounded border border-sky-500/40 bg-sky-500/20 px-2 py-0.5 text-[9.5px] font-medium text-sky-800 dark:text-sky-100"
                     >
                       Save Command
                     </button>
@@ -2966,20 +2966,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {showCommandHistory && (
-                <div className="space-y-1 rounded border border-[#262632] bg-[#101118] p-2">
-                  <div className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">
+                <div className="space-y-1 rounded border border-tc-border bg-tc-panel p-2">
+                  <div className="text-[9px] font-mono uppercase tracking-wider text-tc-subtle">
                     Shared Command Executions (Terminal & Auto CLI)
                   </div>
                   {cmdExecs.length === 0 ? (
-                    <div className="text-[10px] text-zinc-500">No command executions recorded yet.</div>
+                    <div className="text-[10px] text-tc-subtle">No command executions recorded yet.</div>
                   ) : (
                     cmdExecs.slice(0, 10).map((ex) => (
                       <div key={ex.id} className="flex items-center justify-between gap-2 text-[9.5px]">
-                        <span className="truncate font-mono text-zinc-200">
+                        <span className="truncate font-mono text-tc-text-2">
                           {ex.commandName}
-                          <span className="ml-1 text-zinc-500">[{ex.origin}]</span>
+                          <span className="ml-1 text-tc-subtle">[{ex.origin}]</span>
                         </span>
-                        <span className="shrink-0 font-mono text-zinc-400">{ex.status}</span>
+                        <span className="shrink-0 font-mono text-tc-muted">{ex.status}</span>
                       </div>
                     ))
                   )}
@@ -2987,7 +2987,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {filteredCommands.length === 0 ? (
-                <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[10px] text-zinc-500">
+                <div className="rounded border border-dashed border-tc-border p-3 text-center text-[10px] text-tc-subtle">
                   No matching slash commands. Clear the filter, <strong>Import</strong> a `.md` command, or run <strong>Deep Scan</strong>.
                 </div>
               ) : (
@@ -2995,12 +2995,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   const isExpanded = selectedCommandId === cmd.id;
                   const compatColor =
                     cmd.compatStatus === 'invalid' || cmd.compatStatus === 'incompatible'
-                      ? 'border-rose-500/40 text-rose-300'
+                      ? 'border-rose-500/40 text-rose-700 dark:text-rose-300'
                       : cmd.compatStatus === 'partial'
-                      ? 'border-amber-500/40 text-amber-300'
-                      : 'border-emerald-500/35 text-emerald-300';
+                      ? 'border-amber-500/40 text-amber-700 dark:text-amber-300'
+                      : 'border-emerald-500/35 text-emerald-700 dark:text-emerald-300';
                   return (
-                    <div key={cmd.id} className="rounded border border-[#23232e] bg-[#14141c] p-2">
+                    <div key={cmd.id} className="rounded border border-tc-border bg-tc-surface p-2">
                       <div className="flex items-center justify-between gap-1.5">
                         <button
                           type="button"
@@ -3008,14 +3008,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           className="min-w-0 flex-1 text-left"
                         >
                           <div className="flex items-center gap-1.5 truncate">
-                            <span className="font-mono font-medium text-sky-300">{cmd.command}</span>
-                            {cmd.argumentHint && <span className="truncate text-[9px] text-zinc-500">{cmd.argumentHint}</span>}
+                            <span className="font-mono font-medium text-sky-700 dark:text-sky-300">{cmd.command}</span>
+                            {cmd.argumentHint && <span className="truncate text-[9px] text-tc-subtle">{cmd.argumentHint}</span>}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1 text-[9px] text-zinc-500">
+                          <div className="flex flex-wrap items-center gap-1 text-[9px] text-tc-subtle">
                             <span>{cmd.scope}{cmd.namespace ? ` · ${cmd.namespace}` : ''}</span>
-                            {cmd.imported && <span className="text-sky-400">· imported</span>}
-                            {cmd.disableModelInvocation && <span className="text-amber-300">· user-only</span>}
-                            {cmd.linkedAgentName && <span className="text-violet-300">· @{cmd.linkedAgentName}</span>}
+                            {cmd.imported && <span className="text-sky-700 dark:text-sky-400">· imported</span>}
+                            {cmd.disableModelInvocation && <span className="text-amber-700 dark:text-amber-300">· user-only</span>}
+                            {cmd.linkedAgentName && <span className="text-violet-700 dark:text-violet-300">· @{cmd.linkedAgentName}</span>}
                             {cmd.compatStatus && (
                               <span className={`rounded border px-1 text-[8.5px] ${compatColor}`}>
                                 {cmd.compatStatus}
@@ -3027,7 +3027,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           <button
                             type="button"
                             onClick={() => onInsertPrompt(`${cmd.command} `)}
-                            className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:border-sky-500/40"
+                            className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-sky-500/40"
                           >
                             Insert
                           </button>
@@ -3042,45 +3042,45 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               }))
                             }
                             className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                              cmd.enabled ? 'border-emerald-500/40 text-emerald-300' : 'border-[#2a2a35] text-zinc-500'
+                              cmd.enabled ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'border-tc-border text-tc-subtle'
                             }`}
                           >
                             {cmd.enabled ? 'ON' : 'OFF'}
                           </button>
                         </div>
                       </div>
-                      {cmd.description && <div className="mt-1 text-[10px] text-zinc-400">{cmd.description}</div>}
+                      {cmd.description && <div className="mt-1 text-[10px] text-tc-muted">{cmd.description}</div>}
                       {isExpanded && (
-                        <div className="mt-2 space-y-1.5 border-t border-[#222430] pt-1.5 text-[9.5px] text-zinc-400">
+                        <div className="mt-2 space-y-1.5 border-t border-tc-border pt-1.5 text-[9.5px] text-tc-muted">
                           {cmd.sourcePath && (
-                            <div className="truncate font-mono text-[9px] text-zinc-500">
+                            <div className="truncate font-mono text-[9px] text-tc-subtle">
                               Source: {cmd.sourcePath}
                             </div>
                           )}
                           {cmd.allowedTools && cmd.allowedTools.length > 0 && (
-                            <div>Tools: <span className="font-mono text-zinc-200">{cmd.allowedTools.join(', ')}</span></div>
+                            <div>Tools: <span className="font-mono text-tc-text-2">{cmd.allowedTools.join(', ')}</span></div>
                           )}
                           {cmd.supportingFiles && cmd.supportingFiles.length > 0 && (
-                            <div>Refs: <span className="font-mono text-zinc-300">{cmd.supportingFiles.join(', ')}</span></div>
+                            <div>Refs: <span className="font-mono text-tc-text-2">{cmd.supportingFiles.join(', ')}</span></div>
                           )}
                           {cmd.brokenReferences && cmd.brokenReferences.length > 0 && (
-                            <div className="text-amber-300">Broken/Unsafe refs: {cmd.brokenReferences.join(', ')}</div>
+                            <div className="text-amber-700 dark:text-amber-300">Broken/Unsafe refs: {cmd.brokenReferences.join(', ')}</div>
                           )}
                           {cmd.shellSnippets && cmd.shellSnippets.length > 0 && (
-                            <div className="text-amber-300">
+                            <div className="text-amber-700 dark:text-amber-300">
                               Shell snippets detected ({cmd.shellSnippets.length}) — never auto-executed during import.
                             </div>
                           )}
                           {cmd.compatNotes && cmd.compatNotes.length > 0 && (
-                            <div className="text-zinc-400">Notes: {cmd.compatNotes.join(' · ')}</div>
+                            <div className="text-tc-muted">Notes: {cmd.compatNotes.join(' · ')}</div>
                           )}
                           {cmd.unknownKeys && Object.keys(cmd.unknownKeys).length > 0 && (
-                            <div className="font-mono text-[9px] text-zinc-500">
+                            <div className="font-mono text-[9px] text-tc-subtle">
                               Preserved frontmatter keys: {Object.keys(cmd.unknownKeys).join(', ')}
                             </div>
                           )}
                           {cmd.body && (
-                            <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-[#222430] bg-[#0b0c10] p-1.5 font-mono text-[9.5px] text-zinc-300">
+                            <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[9.5px] text-tc-text-2">
                               {cmd.body}
                             </pre>
                           )}
@@ -3098,7 +3098,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                                   cmd.compatStatus === 'invalid' ? 'error' : 'success'
                                 );
                               }}
-                              className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:border-emerald-500/40"
+                              className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-emerald-500/40"
                             >
                               Validate
                             </button>
@@ -3122,7 +3122,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                                 setEditingCommandId(cmd.imported ? cmd.id : null);
                                 setShowImportCommand(true);
                               }}
-                              className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:border-sky-500/40"
+                              className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-sky-500/40"
                             >
                               {cmd.imported ? 'Edit' : 'Edit Copy'}
                             </button>
@@ -3137,7 +3137,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                                   setSelectedCommandId(null);
                                   onToast(`Deleted imported command ${cmd.command}.`, 'info');
                                 }}
-                                className="rounded border border-rose-500/35 px-1.5 py-0.5 text-[9px] text-rose-300 hover:bg-rose-500/10"
+                                className="rounded border border-rose-500/35 px-1.5 py-0.5 text-[9px] text-rose-700 dark:text-rose-300 hover:bg-rose-500/10"
                               >
                                 Delete
                               </button>
@@ -3162,12 +3162,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 onChange={(e) => setNewAgentName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && void handleCreateAgent()}
                 placeholder="new-subagent"
-                className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-emerald-500/50"
+                className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none focus:border-emerald-500/50"
               />
               <button
                 type="button"
                 onClick={() => void handleCreateAgent()}
-                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] font-medium text-emerald-300"
+                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-300"
               >
                 <FilePlus2 className="h-3 w-3" />
                 <span>New</span>
@@ -3175,7 +3175,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               <button
                 type="button"
                 onClick={() => setShowImportAgent((v) => !v)}
-                className="rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-300 hover:border-sky-500/40"
+                className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 hover:border-sky-500/40"
                 title="Import Claude Code agent markdown (.md) into shared runtime"
               >
                 Import
@@ -3184,7 +3184,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
             {showImportAgent && (
               <div className="space-y-1.5 rounded border border-sky-500/30 bg-sky-500/5 p-2">
-                <div className="text-[9.5px] font-medium text-sky-200">
+                <div className="text-[9.5px] font-medium text-sky-800 dark:text-sky-200">
                   Paste agent definition (.md with optional YAML frontmatter)
                 </div>
                 <textarea
@@ -3192,7 +3192,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   value={importAgentDraft}
                   onChange={(e) => setImportAgentDraft(e.target.value)}
                   placeholder={'---\nname: db-auditor\ndescription: Audit SQL queries\ntools: Read, Grep\n---\nInspect queries for injection risks.'}
-                  className="w-full rounded border border-[#2a2a35] bg-[#0b0c10] p-1.5 font-mono text-[10px] text-zinc-200 outline-none focus:border-sky-500/50"
+                  className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[10px] text-tc-text-2 outline-none focus:border-sky-500/50"
                 />
                 <div className="flex justify-end gap-1">
                   <button
@@ -3201,7 +3201,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       setShowImportAgent(false);
                       setImportAgentDraft('');
                     }}
-                    className="rounded border border-[#2a2a35] px-2 py-0.5 text-[9.5px] text-zinc-400"
+                    className="rounded border border-tc-border px-2 py-0.5 text-[9.5px] text-tc-muted"
                   >
                     Cancel
                   </button>
@@ -3236,7 +3236,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       setImportAgentDraft('');
                       onToast(`Imported agent @agent-${importedRec.name} (shared across Terminal & Auto CLI)`, 'success');
                     }}
-                    className="rounded border border-sky-500/40 bg-sky-500/20 px-2 py-0.5 text-[9.5px] font-medium text-sky-200"
+                    className="rounded border border-sky-500/40 bg-sky-500/20 px-2 py-0.5 text-[9.5px] font-medium text-sky-800 dark:text-sky-200"
                   >
                     Save Agent
                   </button>
@@ -3244,33 +3244,33 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 text-[9px] text-zinc-500">
+            <div className="flex items-center justify-between gap-2 text-[9px] text-tc-subtle">
               <span>Shared across Terminal &amp; Auto CLI (no privilege escalation).</span>
               <button
                 type="button"
                 onClick={() => setShowAgentHistory((v) => !v)}
-                className="shrink-0 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 font-mono text-[8.5px] text-zinc-300 hover:border-emerald-500/40"
+                className="shrink-0 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[8.5px] text-tc-text-2 hover:border-emerald-500/40"
               >
                 Log ({unifiedSnap.executionHistory.length})
               </button>
             </div>
 
             {showAgentHistory && (
-              <div className="max-h-40 space-y-1 overflow-y-auto rounded border border-[#262632] bg-[#0b0c10] p-1.5">
+              <div className="max-h-40 space-y-1 overflow-y-auto rounded border border-tc-border bg-tc-panel p-1.5">
                 {unifiedSnap.executionHistory.length === 0 ? (
-                  <div className="p-2 text-center text-[9.5px] text-zinc-500">
+                  <div className="p-2 text-center text-[9.5px] text-tc-subtle">
                     No runtime events recorded yet.
                   </div>
                 ) : (
                   unifiedSnap.executionHistory.slice(0, 20).map((h) => (
-                    <div key={h.id} className="rounded border border-[#22222b] bg-[#121319] px-1.5 py-1 text-[9px]">
+                    <div key={h.id} className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[9px]">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-medium text-zinc-200">{h.title}</span>
-                        <span className="shrink-0 font-mono text-[8px] text-zinc-400">
+                        <span className="truncate font-medium text-tc-text-2">{h.title}</span>
+                        <span className="shrink-0 font-mono text-[8px] text-tc-muted">
                           {h.origin} · {h.status}
                         </span>
                       </div>
-                      {h.detail && <div className="truncate text-[8.5px] text-zinc-500">{h.detail}</div>}
+                      {h.detail && <div className="truncate text-[8.5px] text-tc-subtle">{h.detail}</div>}
                     </div>
                   ))
                 )}
@@ -3278,7 +3278,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             )}
 
             {mergedAgents.length === 0 ? (
-              <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[10px] text-zinc-500">
+              <div className="rounded border border-dashed border-tc-border p-3 text-center text-[10px] text-tc-subtle">
                 No subagents available.
               </div>
             ) : (
@@ -3287,18 +3287,18 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   (e) => e.agentId === a.id && e.status === 'running'
                 );
                 return (
-                  <div key={a.id} className="rounded border border-[#23232e] bg-[#14141c] p-2">
+                  <div key={a.id} className="rounded border border-tc-border bg-tc-surface p-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate font-medium text-sky-300">@agent-{a.name}</span>
+                          <span className="truncate font-medium text-sky-700 dark:text-sky-300">@agent-{a.name}</span>
                           {isRunning && (
-                            <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1 text-[8px] text-sky-200">
+                            <span className="rounded border border-sky-500/40 bg-sky-500/15 px-1 text-[8px] text-sky-800 dark:text-sky-200">
                               running
                             </span>
                           )}
                         </div>
-                        <div className="text-[9px] text-zinc-500">
+                        <div className="text-[9px] text-tc-subtle">
                           {a.scope}
                           {a.model ? ` · model: ${a.model}` : ''}
                           {a.permissionMode ? ` · ${a.permissionMode}` : ''}
@@ -3309,7 +3309,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         <button
                           type="button"
                           onClick={() => onInsertPrompt(`@agent-${a.name} `)}
-                          className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:border-sky-500/40"
+                          className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-sky-500/40"
                         >
                           Invoke
                         </button>
@@ -3324,20 +3324,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             }))
                           }
                           className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                            a.enabled ? 'border-emerald-500/40 text-emerald-300' : 'border-[#2a2a35] text-zinc-500'
+                            a.enabled ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'border-tc-border text-tc-subtle'
                           }`}
                         >
                           {a.enabled ? 'ON' : 'OFF'}
                         </button>
                       </div>
                     </div>
-                    {a.description && <div className="mt-1 text-[10px] text-zinc-400">{a.description}</div>}
-                    {a.tools && <div className="mt-1 text-[9px] text-emerald-300/80">Tools: {a.tools.join(', ')}</div>}
-                    {a.disallowedTools && <div className="text-[9px] text-red-300/80">Denied: {a.disallowedTools.join(', ')}</div>}
+                    {a.description && <div className="mt-1 text-[10px] text-tc-muted">{a.description}</div>}
+                    {a.tools && <div className="mt-1 text-[9px] text-emerald-700 dark:text-emerald-300/80">Tools: {a.tools.join(', ')}</div>}
+                    {a.disallowedTools && <div className="text-[9px] text-red-700 dark:text-red-300/80">Denied: {a.disallowedTools.join(', ')}</div>}
                     {a.missingDependencies && a.missingDependencies.length > 0 && (
-                      <div className="text-[9px] text-amber-300/85">Missing: {a.missingDependencies.join(', ')}</div>
+                      <div className="text-[9px] text-amber-700 dark:text-amber-300/85">Missing: {a.missingDependencies.join(', ')}</div>
                     )}
-                    {a.unknownKeys.length > 0 && <div className="text-[9px] text-sky-300/70">Preserved keys: {a.unknownKeys.join(', ')}</div>}
+                    {a.unknownKeys.length > 0 && <div className="text-[9px] text-sky-700 dark:text-sky-300/70">Preserved keys: {a.unknownKeys.join(', ')}</div>}
                   </div>
                 );
               })
@@ -3488,7 +3488,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
             <div className="space-y-2">
               {/* Header + Actions */}
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[10px] text-zinc-400">Shared lifecycle hooks (Terminal &amp; Auto CLI).</span>
+                <span className="text-[10px] text-tc-muted">Shared lifecycle hooks (Terminal &amp; Auto CLI).</span>
                 <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
@@ -3496,7 +3496,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       setShowImportHooksJson((v) => !v);
                       setImportHooksFeedback(null);
                     }}
-                    className="flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200 hover:bg-amber-500/20"
+                    className="flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                   >
                     <FilePlus2 className="h-2.5 w-2.5" />
                     Import
@@ -3504,14 +3504,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleOpenHooksEditor()}
-                    className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300 hover:bg-emerald-500/20"
+                    className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                   >
                     Edit JSON
                   </button>
                   <button
                     type="button"
                     onClick={handleExportHooks}
-                    className="flex items-center gap-1 rounded border border-[#2a2a35] bg-[#16161f] px-2 py-0.5 text-[10px] text-zinc-300 hover:border-zinc-500"
+                    className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-tc-border-strong"
                   >
                     <Download className="h-2.5 w-2.5" />
                     Export
@@ -3521,8 +3521,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     onClick={() => setShowHookLogPanel((v) => !v)}
                     className={`rounded border px-2 py-0.5 text-[10px] ${
                       showHookLogPanel
-                        ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200'
-                        : 'border-[#2a2a35] bg-[#16161f] text-zinc-300 hover:border-zinc-500'
+                        ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-200'
+                        : 'border-tc-border bg-tc-surface text-tc-text-2 hover:border-tc-border-strong'
                     }`}
                   >
                     Log ({hookLogs.length})
@@ -3531,36 +3531,36 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               </div>
 
               {/* Overview Counters */}
-              <div className="grid grid-cols-4 gap-1 rounded border border-[#23232e] bg-[#12121a] p-1.5 text-[9px] text-zinc-400">
-                <div>Total: <strong className="text-zinc-100">{hookStats.total}</strong></div>
-                <div>User: <strong className="text-zinc-200">{hookStats.user}</strong></div>
-                <div>Proj/Loc: <strong className="text-zinc-200">{hookStats.project}</strong></div>
-                <div>Plugin: <strong className="text-zinc-200">{hookStats.plugin}</strong></div>
-                <div>ON: <strong className="text-emerald-300">{hookStats.enabled}</strong></div>
-                <div>OFF: <strong className="text-zinc-400">{hookStats.disabled}</strong></div>
-                <div>Trusted: <strong className="text-emerald-300">{hookStats.trusted}</strong></div>
-                <div>Await: <strong className="text-amber-300">{hookStats.awaitingTrust}</strong></div>
-                {hookStats.unsupported > 0 && <div>Unsupp: <strong className="text-amber-300">{hookStats.unsupported}</strong></div>}
-                {hookStats.invalid > 0 && <div>Invalid: <strong className="text-red-300">{hookStats.invalid}</strong></div>}
-                {hookStats.failures > 0 && <div>Fail: <strong className="text-red-300">{hookStats.failures}</strong></div>}
+              <div className="grid grid-cols-4 gap-1 rounded border border-tc-border bg-tc-surface p-1.5 text-[9px] text-tc-muted">
+                <div>Total: <strong className="text-tc-text">{hookStats.total}</strong></div>
+                <div>User: <strong className="text-tc-text-2">{hookStats.user}</strong></div>
+                <div>Proj/Loc: <strong className="text-tc-text-2">{hookStats.project}</strong></div>
+                <div>Plugin: <strong className="text-tc-text-2">{hookStats.plugin}</strong></div>
+                <div>ON: <strong className="text-emerald-700 dark:text-emerald-300">{hookStats.enabled}</strong></div>
+                <div>OFF: <strong className="text-tc-muted">{hookStats.disabled}</strong></div>
+                <div>Trusted: <strong className="text-emerald-700 dark:text-emerald-300">{hookStats.trusted}</strong></div>
+                <div>Await: <strong className="text-amber-700 dark:text-amber-300">{hookStats.awaitingTrust}</strong></div>
+                {hookStats.unsupported > 0 && <div>Unsupp: <strong className="text-amber-700 dark:text-amber-300">{hookStats.unsupported}</strong></div>}
+                {hookStats.invalid > 0 && <div>Invalid: <strong className="text-red-700 dark:text-red-300">{hookStats.invalid}</strong></div>}
+                {hookStats.failures > 0 && <div>Fail: <strong className="text-red-700 dark:text-red-300">{hookStats.failures}</strong></div>}
               </div>
 
               {/* Stacked Filter + Search (matches Cmds tab) */}
               <div className="space-y-1">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-tc-subtle" />
                   <input
                     type="text"
                     value={hookSearch}
                     onChange={(e) => setHookSearch(e.target.value)}
                     placeholder="Filter hooks by event, matcher, command, source..."
-                    className="w-full rounded border border-[#262632] bg-[#0f0f16] py-1 pl-6 pr-6 text-[10px] text-zinc-200 placeholder-zinc-500 outline-none focus:border-amber-500/40"
+                    className="w-full rounded border border-tc-border bg-tc-panel py-1 pl-6 pr-6 text-[10px] text-tc-text-2 placeholder-zinc-500 outline-none focus:border-amber-500/40"
                   />
                   {hookSearch && (
                     <button
                       type="button"
                       onClick={() => setHookSearch('')}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-tc-subtle hover:text-tc-text-2"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -3569,7 +3569,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                 <select
                   value={hookEventFilter}
                   onChange={(e) => setHookEventFilter(e.target.value)}
-                  className="w-full rounded border border-[#262632] bg-[#0f0f16] px-2 py-1 text-[10px] text-zinc-200 outline-none focus:border-amber-500/40"
+                  className="w-full rounded border border-tc-border bg-tc-panel px-2 py-1 text-[10px] text-tc-text-2 outline-none focus:border-amber-500/40"
                 >
                   <option value="all">All Lifecycle Events ({ALL_HOOK_EVENTS.length})</option>
                   {ALL_HOOK_EVENTS.map((ev) => (
@@ -3581,9 +3581,9 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               </div>
 
               {importHooksFeedback && (
-                <div className="flex items-start justify-between gap-2 rounded border border-amber-500/30 bg-amber-500/10 p-1.5 text-[9px] text-amber-200">
+                <div className="flex items-start justify-between gap-2 rounded border border-amber-500/30 bg-amber-500/10 p-1.5 text-[9px] text-amber-800 dark:text-amber-200">
                   <span>{importHooksFeedback}</span>
-                  <button type="button" onClick={() => setImportHooksFeedback(null)} className="text-amber-300 hover:text-white">
+                  <button type="button" onClick={() => setImportHooksFeedback(null)} className="text-amber-700 dark:text-amber-300 hover:text-white">
                     <X className="h-2.5 w-2.5" />
                   </button>
                 </div>
@@ -3591,10 +3591,10 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Import JSON Drawer */}
               {showImportHooksJson && (
-                <div className="space-y-1.5 rounded border border-amber-500/30 bg-[#141319] p-2">
-                  <div className="flex items-center justify-between text-[10px] font-medium text-amber-200">
+                <div className="space-y-1.5 rounded border border-amber-500/30 bg-tc-surface p-2">
+                  <div className="flex items-center justify-between text-[10px] font-medium text-amber-800 dark:text-amber-200">
                     <span>Import Claude Code Hooks JSON (never auto-trusted)</span>
-                    <button type="button" onClick={() => setShowImportHooksJson(false)} className="text-zinc-400 hover:text-zinc-200">
+                    <button type="button" onClick={() => setShowImportHooksJson(false)} className="text-tc-muted hover:text-tc-text-2">
                       <X className="h-3 w-3" />
                     </button>
                   </div>
@@ -3602,7 +3602,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <select
                       value={importHooksScope}
                       onChange={(e) => setImportHooksScope(e.target.value as 'project' | 'local' | 'user' | 'plugin')}
-                      className="rounded border border-[#2a2a35] bg-[#0e0e13] px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
+                      className="rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2 outline-none"
                     >
                       <option value="project">Project scope</option>
                       <option value="local">Local scope</option>
@@ -3614,20 +3614,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       value={importHooksLabel}
                       onChange={(e) => setImportHooksLabel(e.target.value)}
                       placeholder="Source label"
-                      className="rounded border border-[#2a2a35] bg-[#0e0e13] px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
+                      className="rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[10px] text-tc-text-2 outline-none"
                     />
                   </div>
                   <textarea
                     value={importHooksDraft}
                     onChange={(e) => setImportHooksDraft(e.target.value)}
                     rows={8}
-                    className="w-full rounded border border-[#2a2a35] bg-[#0e0e13] p-1.5 font-mono text-[10px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[10px] text-tc-text-2 outline-none"
                   />
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={handleImportHooks} className="rounded bg-amber-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-amber-500">
                       Import Untrusted
                     </button>
-                    <button type="button" onClick={() => setShowImportHooksJson(false)} className="rounded border border-[#2a2a35] px-2 py-1 text-[10px] text-zinc-400">
+                    <button type="button" onClick={() => setShowImportHooksJson(false)} className="rounded border border-tc-border px-2 py-1 text-[10px] text-tc-muted">
                       Cancel
                     </button>
                   </div>
@@ -3636,18 +3636,18 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Local settings.local.json Editor */}
               {editingHooksJson && (
-                <div className="space-y-1.5 rounded border border-emerald-500/30 bg-[#121619] p-2">
+                <div className="space-y-1.5 rounded border border-emerald-500/30 bg-tc-surface p-2">
                   <textarea
                     value={hooksDraft}
                     onChange={(e) => setHooksDraft(e.target.value)}
                     rows={8}
-                    className="w-full rounded border border-[#2a2a35] bg-[#0e0e13] p-1.5 font-mono text-[10px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[10px] text-tc-text-2 outline-none"
                   />
                   <div className="flex gap-1">
                     <button type="button" onClick={() => void handleSaveHooksJson()} className="rounded bg-emerald-600 px-2 py-1 text-[10px] font-medium text-white">
                       Save
                     </button>
-                    <button type="button" onClick={() => setEditingHooksJson(false)} className="rounded border border-[#2a2a35] px-2 py-1 text-[10px] text-zinc-400">
+                    <button type="button" onClick={() => setEditingHooksJson(false)} className="rounded border border-tc-border px-2 py-1 text-[10px] text-tc-muted">
                       Cancel
                     </button>
                   </div>
@@ -3656,47 +3656,47 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Cross-Mode Execution Log Panel */}
               {showHookLogPanel && (
-                <div className="space-y-1 rounded border border-indigo-500/25 bg-[#101018] p-2">
+                <div className="space-y-1 rounded border border-indigo-500/25 bg-tc-panel p-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase text-indigo-300">Shared Execution History ({hookLogs.length})</span>
+                    <span className="text-[10px] font-semibold uppercase text-indigo-700 dark:text-indigo-300">Shared Execution History ({hookLogs.length})</span>
                     {hookLogs.length > 0 && (
-                      <button type="button" onClick={onClearHookLogs} className="text-[9px] text-zinc-500 hover:text-zinc-200">
+                      <button type="button" onClick={onClearHookLogs} className="text-[9px] text-tc-subtle hover:text-tc-text-2">
                         Clear
                       </button>
                     )}
                   </div>
                   {hookLogs.length === 0 ? (
-                    <div className="text-[9px] text-zinc-500">No hook executions recorded yet.</div>
+                    <div className="text-[9px] text-tc-subtle">No hook executions recorded yet.</div>
                   ) : (
                     hookLogs.slice(0, 20).map((log) => (
-                      <div key={log.id} className="rounded border border-[#22222b] bg-[#0b0b12] p-1.5 text-[9px]">
+                      <div key={log.id} className="rounded border border-tc-border bg-tc-panel p-1.5 text-[9px]">
                         <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-medium text-zinc-200">
+                          <span className="font-medium text-tc-text-2">
                             {log.event} ·{' '}
                             <span
                               className={
                                 log.status === 'ok'
-                                  ? 'text-emerald-300'
+                                  ? 'text-emerald-700 dark:text-emerald-300'
                                   : log.status === 'blocked' || log.status === 'denied' || log.status === 'error'
-                                  ? 'text-red-300'
-                                  : 'text-amber-300'
+                                  ? 'text-red-700 dark:text-red-300'
+                                  : 'text-amber-700 dark:text-amber-300'
                               }
                             >
                               {log.status}
                             </span>
                           </span>
-                          <span className="text-zinc-500">
+                          <span className="text-tc-subtle">
                             {log.origin ? `${log.origin} · ` : ''}
                             {typeof log.exitCode === 'number' ? `exit ${log.exitCode} · ` : ''}
                             {log.durationMs}ms
                           </span>
                         </div>
-                        {log.reason && <div className="mt-0.5 text-amber-200">{log.reason}</div>}
+                        {log.reason && <div className="mt-0.5 text-amber-800 dark:text-amber-200">{log.reason}</div>}
                         {log.stdout && (
-                          <div className="mt-0.5 truncate font-mono text-[8px] text-zinc-400">out: {log.stdout}</div>
+                          <div className="mt-0.5 truncate font-mono text-[8px] text-tc-muted">out: {log.stdout}</div>
                         )}
                         {log.stderr && (
-                          <div className="mt-0.5 truncate font-mono text-[8px] text-red-300/80">err: {log.stderr}</div>
+                          <div className="mt-0.5 truncate font-mono text-[8px] text-red-700 dark:text-red-300/80">err: {log.stderr}</div>
                         )}
                       </div>
                     ))
@@ -3706,7 +3706,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Hooks List */}
               {filteredHooks.length === 0 ? (
-                <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[10px] text-zinc-500">
+                <div className="rounded border border-dashed border-tc-border p-3 text-center text-[10px] text-tc-subtle">
                   {mergedHooks.length === 0
                     ? 'No hooks configured yet. Use Import to load a Claude Code settings JSON hook safely, or rescan a local workspace.'
                     : 'No hooks match the current filter.'}
@@ -3718,25 +3718,25 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   const isImported = Boolean(h.imported) || (extState.importedHooks || []).some((x) => x.id === h.id);
                   const valInfo = hookValidationById[h.id];
                   return (
-                    <div key={h.id} className="rounded border border-[#23232e] bg-[#14141c] p-2">
+                    <div key={h.id} className="rounded border border-tc-border bg-tc-surface p-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <button
                           type="button"
                           onClick={() => setExpandedHookId(isExpanded ? null : h.id)}
                           className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-left"
                         >
-                          <span className="font-medium text-amber-300">{h.event}</span>
-                          {h.matcher && <span className="rounded bg-[#1e1e29] px-1 text-[9px] text-zinc-300">{h.matcher}</span>}
-                          <span className="rounded border border-[#2a2a35] px-1 text-[8px] uppercase text-zinc-400">{h.scope}</span>
-                          <span className="rounded border border-[#2a2a35] px-1 text-[8px] text-zinc-400">{h.type}</span>
+                          <span className="font-medium text-amber-700 dark:text-amber-300">{h.event}</span>
+                          {h.matcher && <span className="rounded bg-tc-elevated px-1 text-[9px] text-tc-text-2">{h.matcher}</span>}
+                          <span className="rounded border border-tc-border px-1 text-[8px] uppercase text-tc-muted">{h.scope}</span>
+                          <span className="rounded border border-tc-border px-1 text-[8px] text-tc-muted">{h.type}</span>
                           {!h.supported && (
-                            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[8px] text-amber-300">unsupported</span>
+                            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[8px] text-amber-700 dark:text-amber-300">unsupported</span>
                           )}
                           {(h.validationErrors?.length || 0) > 0 && (
-                            <span className="rounded border border-red-500/40 bg-red-500/10 px-1 text-[8px] text-red-300">invalid</span>
+                            <span className="rounded border border-red-500/40 bg-red-500/10 px-1 text-[8px] text-red-700 dark:text-red-300">invalid</span>
                           )}
                           {h.conflictWarning && (
-                            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[8px] text-amber-200">conflict</span>
+                            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[8px] text-amber-800 dark:text-amber-200">conflict</span>
                           )}
                         </button>
                         <div className="flex shrink-0 items-center gap-1">
@@ -3753,8 +3753,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             title={isTrusted ? 'Click to revoke execution trust' : 'Click to trust this hook for execution'}
                             className={`flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9px] ${
                               isTrusted
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                             }`}
                           >
                             {isTrusted ? <Shield className="h-2.5 w-2.5" /> : <ShieldAlert className="h-2.5 w-2.5" />}
@@ -3771,7 +3771,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               }))
                             }
                             className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                              h.enabled ? 'border-emerald-500/40 text-emerald-300' : 'border-[#2a2a35] text-zinc-500'
+                              h.enabled ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'border-tc-border text-tc-subtle'
                             }`}
                           >
                             {h.enabled ? 'ON' : 'OFF'}
@@ -3779,50 +3779,50 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-1 break-all font-mono text-[9px] text-zinc-300">{h.commandOrUrl}</div>
+                      <div className="mt-1 break-all font-mono text-[9px] text-tc-text-2">{h.commandOrUrl}</div>
 
                       {!h.supported && h.unsupportedReason && (
-                        <div className="mt-1 flex items-center gap-1 text-[9px] text-amber-300">
+                        <div className="mt-1 flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-300">
                           <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
                           <span>{h.unsupportedReason}</span>
                         </div>
                       )}
                       {h.conflictWarning && (
-                        <div className="mt-1 text-[9px] text-amber-200">{h.conflictWarning}</div>
+                        <div className="mt-1 text-[9px] text-amber-800 dark:text-amber-200">{h.conflictWarning}</div>
                       )}
                       {valInfo && (
-                        <div className={`mt-1 flex items-start gap-1 text-[9px] ${valInfo.ok ? 'text-emerald-300' : 'text-amber-200'}`}>
+                        <div className={`mt-1 flex items-start gap-1 text-[9px] ${valInfo.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-200'}`}>
                           {valInfo.ok ? <CheckCircle2 className="mt-0.5 h-2.5 w-2.5 shrink-0" /> : <AlertTriangle className="mt-0.5 h-2.5 w-2.5 shrink-0" />}
                           <span>{valInfo.messages.join(' ')}</span>
                         </div>
                       )}
 
                       {isExpanded && (
-                        <div className="mt-2 space-y-1 border-t border-[#23232e] pt-1.5 text-[9px] text-zinc-400">
-                          <div>Source: <span className="font-mono text-zinc-300">{h.sourcePath}</span>{h.sourceLabel ? ` (${h.sourceLabel})` : ''}</div>
-                          <div>Timeout: <span className="text-zinc-200">{h.timeoutMs}ms</span> · Policy: <span className="text-zinc-200">{h.failurePolicy || 'optional'}</span>{h.async ? ' · async' : ''}</div>
-                          <div>Executions: <span className="text-zinc-200">{h.executionCount || 0}</span>{h.lastStatus ? ` · Last: ${h.lastStatus}` : ''}</div>
+                        <div className="mt-2 space-y-1 border-t border-tc-border pt-1.5 text-[9px] text-tc-muted">
+                          <div>Source: <span className="font-mono text-tc-text-2">{h.sourcePath}</span>{h.sourceLabel ? ` (${h.sourceLabel})` : ''}</div>
+                          <div>Timeout: <span className="text-tc-text-2">{h.timeoutMs}ms</span> · Policy: <span className="text-tc-text-2">{h.failurePolicy || 'optional'}</span>{h.async ? ' · async' : ''}</div>
+                          <div>Executions: <span className="text-tc-text-2">{h.executionCount || 0}</span>{h.lastStatus ? ` · Last: ${h.lastStatus}` : ''}</div>
                           {h.envVarNames && h.envVarNames.length > 0 && (
-                            <div>Env Keys (values redacted): <span className="font-mono text-amber-200">{h.envVarNames.join(', ')}</span></div>
+                            <div>Env Keys (values redacted): <span className="font-mono text-amber-800 dark:text-amber-200">{h.envVarNames.join(', ')}</span></div>
                           )}
                           {h.unknownKeys && Object.keys(h.unknownKeys).length > 0 && (
-                            <div>Preserved Unknown Keys: <span className="font-mono text-zinc-300">{Object.keys(h.unknownKeys).join(', ')}</span></div>
+                            <div>Preserved Unknown Keys: <span className="font-mono text-tc-text-2">{Object.keys(h.unknownKeys).join(', ')}</span></div>
                           )}
                           {h.validationErrors && h.validationErrors.length > 0 && (
-                            <div className="text-red-300">Errors: {h.validationErrors.join(' | ')}</div>
+                            <div className="text-red-700 dark:text-red-300">Errors: {h.validationErrors.join(' | ')}</div>
                           )}
                           <div className="flex flex-wrap items-center gap-1 pt-1">
                             <button
                               type="button"
                               onClick={() => handleValidateHook(h)}
-                              className="rounded border border-[#2a2a35] bg-[#1a1a24] px-1.5 py-0.5 text-[9px] text-zinc-200 hover:border-emerald-500/40"
+                              className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-emerald-500/40"
                             >
                               Validate
                             </button>
                             <button
                               type="button"
                               onClick={() => handleEditCopyHook(h)}
-                              className="rounded border border-[#2a2a35] bg-[#1a1a24] px-1.5 py-0.5 text-[9px] text-zinc-200 hover:border-amber-500/40"
+                              className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:border-amber-500/40"
                             >
                               Edit Copy
                             </button>
@@ -3837,7 +3837,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                                     disabledHookIds: prev.disabledHookIds.filter((x) => x !== h.id),
                                   }))
                                 }
-                                className="flex items-center gap-0.5 rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[9px] text-red-300 hover:bg-red-500/20"
+                                className="flex items-center gap-0.5 rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[9px] text-red-700 dark:text-red-300 hover:bg-red-500/20"
                               >
                                 <Trash2 className="h-2.5 w-2.5" />
                                 Delete
@@ -3852,12 +3852,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {scan && scan.redactedEnvKeys.length > 0 && (
-                <div className="rounded border border-amber-500/20 bg-amber-500/5 p-2 text-[9px] text-amber-200">
+                <div className="rounded border border-amber-500/20 bg-amber-500/5 p-2 text-[9px] text-amber-800 dark:text-amber-200">
                   <div className="mb-1 flex items-center gap-1 font-medium">
                     <ShieldAlert className="h-3 w-3" />
                     <span>Redacted Settings Env Keys ({scan.redactedEnvKeys.length})</span>
                   </div>
-                  <div className="font-mono text-zinc-400">{scan.redactedEnvKeys.join(', ')}</div>
+                  <div className="font-mono text-tc-muted">{scan.redactedEnvKeys.join(', ')}</div>
                 </div>
               )}
             </div>
@@ -3905,39 +3905,39 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
           });
           return (
             <div className="space-y-2">
-              <div className="text-[9px] text-zinc-500">
+              <div className="text-[9px] text-tc-subtle">
                 One shared MCP registry powers both <strong>Claude Code Terminal</strong> and <strong>Automatic CLI</strong>. Servers always require explicit <strong>Trust</strong> before connecting; credential values are never stored or shown.
               </div>
 
               {/* KPI Overview Strip */}
-              <div className="grid grid-cols-3 gap-1 rounded border border-[#23232e] bg-[#121219] p-1.5 text-[9px]">
-                <div className="text-zinc-400">Total: <strong className="text-zinc-200">{mcpCounts.total}</strong></div>
-                <div className="text-zinc-400">Trusted: <strong className="text-emerald-300">{mcpCounts.trusted}</strong></div>
-                <div className="text-zinc-400">Untrusted: <strong className="text-amber-300">{mcpCounts.untrusted}</strong></div>
-                <div className="text-zinc-400">Connected: <strong className="text-emerald-300">{mcpCounts.connected}</strong></div>
-                <div className="text-zinc-400">Failed: <strong className="text-red-300">{mcpCounts.failed}</strong></div>
-                <div className="text-zinc-400">Tools: <strong className="text-sky-300">{mcpCounts.tools}</strong></div>
-                <div className="text-zinc-400">Disconn: <strong className="text-zinc-300">{mcpCounts.disconnected}</strong></div>
-                <div className="text-zinc-400">Disabled: <strong className="text-zinc-400">{mcpCounts.disabled}</strong></div>
-                <div className="text-zinc-400">Unsupp: <strong className="text-orange-300">{mcpCounts.unsupported}</strong></div>
+              <div className="grid grid-cols-3 gap-1 rounded border border-tc-border bg-tc-surface p-1.5 text-[9px]">
+                <div className="text-tc-muted">Total: <strong className="text-tc-text-2">{mcpCounts.total}</strong></div>
+                <div className="text-tc-muted">Trusted: <strong className="text-emerald-700 dark:text-emerald-300">{mcpCounts.trusted}</strong></div>
+                <div className="text-tc-muted">Untrusted: <strong className="text-amber-700 dark:text-amber-300">{mcpCounts.untrusted}</strong></div>
+                <div className="text-tc-muted">Connected: <strong className="text-emerald-700 dark:text-emerald-300">{mcpCounts.connected}</strong></div>
+                <div className="text-tc-muted">Failed: <strong className="text-red-700 dark:text-red-300">{mcpCounts.failed}</strong></div>
+                <div className="text-tc-muted">Tools: <strong className="text-sky-700 dark:text-sky-300">{mcpCounts.tools}</strong></div>
+                <div className="text-tc-muted">Disconn: <strong className="text-tc-text-2">{mcpCounts.disconnected}</strong></div>
+                <div className="text-tc-muted">Disabled: <strong className="text-tc-muted">{mcpCounts.disabled}</strong></div>
+                <div className="text-tc-muted">Unsupp: <strong className="text-orange-700 dark:text-orange-300">{mcpCounts.unsupported}</strong></div>
               </div>
 
               {/* Search & Status Filter (stacked compactly) */}
               <div className="space-y-1">
-                <div className="flex items-center gap-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1">
-                  <Search className="h-3 w-3 shrink-0 text-zinc-500" />
+                <div className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2 py-1">
+                  <Search className="h-3 w-3 shrink-0 text-tc-subtle" />
                   <input
                     value={mcpSearch}
                     onChange={(e) => setMcpSearch(e.target.value)}
                     placeholder="Filter MCP servers by name, transport, source..."
-                    className="min-w-0 flex-1 bg-transparent text-[10px] text-zinc-200 outline-none placeholder:text-zinc-500"
+                    className="min-w-0 flex-1 bg-transparent text-[10px] text-tc-text-2 outline-none placeholder:text-tc-subtle"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
                   <select
                     value={mcpStatusFilter}
                     onChange={(e) => setMcpStatusFilter(e.target.value)}
-                    className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-[9px] text-zinc-200 outline-none"
+                    className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9px] text-tc-text-2 outline-none"
                   >
                     <option value="all">All ({mcpCounts.total})</option>
                     <option value="connected">Connected ({mcpCounts.connected})</option>
@@ -3949,7 +3949,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   <button
                     type="button"
                     onClick={() => { setShowImportMcpJson((v) => !v); setShowAddMcp(false); }}
-                    className="flex items-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300 hover:bg-amber-500/20"
+                    className="flex items-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
                   >
                     <FilePlus2 className="h-2.5 w-2.5" />
                     <span>Import</span>
@@ -3957,7 +3957,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   <button
                     type="button"
                     onClick={() => { setShowAddMcp((v) => !v); setShowImportMcpJson(false); }}
-                    className="flex items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300 hover:bg-emerald-500/20"
+                    className="flex items-center gap-0.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
                   >
                     <span>+ Add</span>
                   </button>
@@ -3965,7 +3965,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     type="button"
                     onClick={handleExportMcpJson}
                     disabled={mergedMcp.length === 0}
-                    className="flex items-center gap-0.5 rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:bg-[#1e1e29] disabled:opacity-40"
+                    className="flex items-center gap-0.5 rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:bg-tc-elevated disabled:opacity-40"
                   >
                     <Download className="h-2.5 w-2.5" />
                     <span>Export</span>
@@ -3973,14 +3973,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowMcpTools((v) => !v)}
-                    className={`rounded border px-1.5 py-0.5 text-[9px] ${showMcpTools ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#2a2a35] text-zinc-300'}`}
+                    className={`rounded border px-1.5 py-0.5 text-[9px] ${showMcpTools ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-tc-border text-tc-text-2'}`}
                   >
                     Tools ({allTools.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowMcpLogs((v) => !v)}
-                    className={`rounded border px-1.5 py-0.5 text-[9px] ${showMcpLogs ? 'border-violet-500/40 bg-violet-500/15 text-violet-300' : 'border-[#2a2a35] text-zinc-300'}`}
+                    className={`rounded border px-1.5 py-0.5 text-[9px] ${showMcpLogs ? 'border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300' : 'border-tc-border text-tc-text-2'}`}
                   >
                     Log ({unifiedSnap.mcpLogs.length})
                   </button>
@@ -3989,10 +3989,10 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Import .mcp.json Drawer */}
               {showImportMcpJson && (
-                <div className="space-y-1.5 rounded border border-amber-500/30 bg-[#14141c] p-2">
-                  <div className="flex items-center justify-between text-[10px] font-medium text-amber-300">
+                <div className="space-y-1.5 rounded border border-amber-500/30 bg-tc-surface p-2">
+                  <div className="flex items-center justify-between text-[10px] font-medium text-amber-700 dark:text-amber-300">
                     <span>Import MCP Config (.mcp.json)</span>
-                    <button type="button" onClick={() => setShowImportMcpJson(false)} className="text-zinc-500 hover:text-zinc-300">
+                    <button type="button" onClick={() => setShowImportMcpJson(false)} className="text-tc-subtle hover:text-tc-text-2">
                       <X className="h-3 w-3" />
                     </button>
                   </div>
@@ -4001,12 +4001,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       value={importMcpLabel}
                       onChange={(e) => setImportMcpLabel(e.target.value)}
                       placeholder="Source label"
-                      className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-[9px] text-zinc-200 outline-none"
+                      className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9px] text-tc-text-2 outline-none"
                     />
                     <select
                       value={importMcpScope}
                       onChange={(e) => setImportMcpScope(e.target.value as 'project' | 'user' | 'plugin' | 'custom')}
-                      className="rounded border border-[#2a2a35] bg-[#16161e] px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                      className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-[9px] text-tc-text-2 outline-none"
                     >
                       <option value="project">project</option>
                       <option value="user">user</option>
@@ -4018,17 +4018,17 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     value={importMcpDraft}
                     onChange={(e) => setImportMcpDraft(e.target.value)}
                     rows={6}
-                    className="w-full rounded border border-[#2a2a35] bg-[#0f0f15] p-1.5 font-mono text-[9px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[9px] text-tc-text-2 outline-none"
                   />
                   {importMcpFeedback && (
-                    <div className="text-[9px] text-amber-200">{importMcpFeedback}</div>
+                    <div className="text-[9px] text-amber-800 dark:text-amber-200">{importMcpFeedback}</div>
                   )}
                   <div className="flex items-center justify-between">
-                    <span className="text-[8px] text-zinc-500">Env &amp; header values stripped automatically</span>
+                    <span className="text-[8px] text-tc-subtle">Env &amp; header values stripped automatically</span>
                     <button
                       type="button"
                       onClick={handleImportMcpJson}
-                      className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[9px] font-medium text-amber-200 hover:bg-amber-500/25"
+                      className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[9px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                     >
                       Import Untrusted
                     </button>
@@ -4038,10 +4038,10 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Add MCP Server Form */}
               {showAddMcp && (
-                <div className="space-y-1.5 rounded border border-emerald-500/30 bg-[#14141c] p-2">
-                  <div className="flex items-center justify-between text-[10px] font-medium text-emerald-300">
+                <div className="space-y-1.5 rounded border border-emerald-500/30 bg-tc-surface p-2">
+                  <div className="flex items-center justify-between text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                     <span>Add MCP Server</span>
-                    <button type="button" onClick={() => setShowAddMcp(false)} className="text-zinc-500 hover:text-zinc-300">
+                    <button type="button" onClick={() => setShowAddMcp(false)} className="text-tc-subtle hover:text-tc-text-2">
                       <X className="h-3 w-3" />
                     </button>
                   </div>
@@ -4050,12 +4050,12 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       value={newMcpName}
                       onChange={(e) => setNewMcpName(e.target.value)}
                       placeholder="server-name"
-                      className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 text-[9px] text-zinc-200 outline-none"
+                      className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 text-[9px] text-tc-text-2 outline-none"
                     />
                     <select
                       value={newMcpTransport}
                       onChange={(e) => setNewMcpTransport(e.target.value as 'stdio' | 'http' | 'sse')}
-                      className="rounded border border-[#2a2a35] bg-[#16161e] px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                      className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-[9px] text-tc-text-2 outline-none"
                     >
                       <option value="http">http</option>
                       <option value="stdio">stdio</option>
@@ -4064,7 +4064,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <select
                       value={newMcpScope}
                       onChange={(e) => setNewMcpScope(e.target.value as 'project' | 'user' | 'plugin' | 'custom')}
-                      className="rounded border border-[#2a2a35] bg-[#16161e] px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                      className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-[9px] text-tc-text-2 outline-none"
                     >
                       <option value="custom">custom</option>
                       <option value="project">project</option>
@@ -4075,21 +4075,21 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     value={newMcpCommandOrUrl}
                     onChange={(e) => setNewMcpCommandOrUrl(e.target.value)}
                     placeholder={newMcpTransport === 'stdio' ? 'Command (e.g. npx)' : 'https://mcp.example.com/mcp'}
-                    className="w-full rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 font-mono text-[9px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9px] text-tc-text-2 outline-none"
                   />
                   {newMcpTransport === 'stdio' && (
                     <input
                       value={newMcpArgs}
                       onChange={(e) => setNewMcpArgs(e.target.value)}
                       placeholder="Args (e.g. -y @modelcontextprotocol/server-filesystem .)"
-                      className="w-full rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-0.5 font-mono text-[9px] text-zinc-200 outline-none"
+                      className="w-full rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9px] text-tc-text-2 outline-none"
                     />
                   )}
                   <div className="flex justify-end">
                     <button
                       type="button"
                       onClick={handleAddMcpServer}
-                      className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-200"
+                      className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-800 dark:text-emerald-200"
                     >
                       Add as Untrusted
                     </button>
@@ -4099,15 +4099,15 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Connected Tool Explorer */}
               {showMcpTools && (
-                <div className="space-y-1.5 rounded border border-sky-500/30 bg-[#121219] p-2">
-                  <div className="text-[10px] font-medium text-sky-300">MCP Tool Explorer ({allTools.length})</div>
+                <div className="space-y-1.5 rounded border border-sky-500/30 bg-tc-surface p-2">
+                  <div className="text-[10px] font-medium text-sky-700 dark:text-sky-300">MCP Tool Explorer ({allTools.length})</div>
                   {allTools.length === 0 ? (
-                    <div className="text-[9px] text-zinc-500">No connected MCP tools yet. Trust and connect a server to inspect its tools.</div>
+                    <div className="text-[9px] text-tc-subtle">No connected MCP tools yet. Trust and connect a server to inspect its tools.</div>
                   ) : (
                     allTools.map((t) => (
-                      <div key={t.qualifiedName} className="rounded border border-[#23232e] bg-[#16161e] p-1.5 text-[9px]">
+                      <div key={t.qualifiedName} className="rounded border border-tc-border bg-tc-surface p-1.5 text-[9px]">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-mono text-sky-200">{t.qualifiedName}</span>
+                          <span className="truncate font-mono text-sky-800 dark:text-sky-200">{t.qualifiedName}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -4115,36 +4115,36 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               setMcpTestArgsDraft('{}');
                               setMcpTestResult(null);
                             }}
-                            className="rounded border border-sky-500/30 px-1 py-0.5 text-[8px] text-sky-300"
+                            className="rounded border border-sky-500/30 px-1 py-0.5 text-[8px] text-sky-700 dark:text-sky-300"
                           >
                             Test Tool
                           </button>
                         </div>
-                        <div className="text-zinc-400">{t.serverName} · {t.description || 'No description'}</div>
+                        <div className="text-tc-muted">{t.serverName} · {t.description || 'No description'}</div>
                         {t.requiredFields && t.requiredFields.length > 0 && (
-                          <div className="text-[8px] text-amber-300/80">required: {t.requiredFields.join(', ')}</div>
+                          <div className="text-[8px] text-amber-700 dark:text-amber-300/80">required: {t.requiredFields.join(', ')}</div>
                         )}
                         {t.permissionHint && (
-                          <div className="text-[8px] text-zinc-500">permission: {t.permissionHint}</div>
+                          <div className="text-[8px] text-tc-subtle">permission: {t.permissionHint}</div>
                         )}
                         {mcpTestToolKey === t.qualifiedName && (
-                          <div className="mt-1 space-y-1 border-t border-[#23232e] pt-1">
+                          <div className="mt-1 space-y-1 border-t border-tc-border pt-1">
                             <textarea
                               value={mcpTestArgsDraft}
                               onChange={(e) => setMcpTestArgsDraft(e.target.value)}
                               rows={3}
-                              className="w-full rounded border border-[#2a2a35] bg-[#0f0f15] p-1 font-mono text-[9px] text-zinc-200 outline-none"
+                              className="w-full rounded border border-tc-border bg-tc-panel p-1 font-mono text-[9px] text-tc-text-2 outline-none"
                             />
                             <button
                               type="button"
                               disabled={testingMcpTool}
                               onClick={() => void handleTestMcpTool(t.qualifiedName)}
-                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-200 disabled:opacity-40"
+                              className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] text-emerald-800 dark:text-emerald-200 disabled:opacity-40"
                             >
                               {testingMcpTool ? 'Running…' : 'Run Confirmed Call'}
                             </button>
                             {mcpTestResult && (
-                              <pre className={`max-h-28 overflow-auto whitespace-pre-wrap rounded p-1 font-mono text-[8px] ${mcpTestResult.ok ? 'bg-emerald-950/30 text-emerald-200' : 'bg-red-950/30 text-red-200'}`}>
+                              <pre className={`max-h-28 overflow-auto whitespace-pre-wrap rounded p-1 font-mono text-[8px] ${mcpTestResult.ok ? 'bg-emerald-500/30 text-emerald-800 dark:text-emerald-200' : 'bg-red-500/30 text-red-800 dark:text-red-200'}`}>
                                 {mcpTestResult.text}
                               </pre>
                             )}
@@ -4158,8 +4158,8 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Shared Execution Log */}
               {showMcpLogs && (
-                <div className="space-y-1 rounded border border-violet-500/30 bg-[#121219] p-2">
-                  <div className="flex items-center justify-between text-[10px] font-medium text-violet-300">
+                <div className="space-y-1 rounded border border-violet-500/30 bg-tc-surface p-2">
+                  <div className="flex items-center justify-between text-[10px] font-medium text-violet-700 dark:text-violet-300">
                     <span>Shared MCP Execution Log ({unifiedSnap.mcpLogs.length})</span>
                     {unifiedSnap.mcpLogs.length > 0 && (
                       <button
@@ -4169,23 +4169,23 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           updateUnifiedRuntime(() => ({ mcpLogs: [] }));
                           onToast('Cleared persisted MCP logs.', 'info');
                         }}
-                        className="text-[8px] text-zinc-400 hover:text-zinc-200"
+                        className="text-[8px] text-tc-muted hover:text-tc-text-2"
                       >
                         Clear
                       </button>
                     )}
                   </div>
                   {unifiedSnap.mcpLogs.length === 0 ? (
-                    <div className="text-[9px] text-zinc-500">No MCP calls executed yet.</div>
+                    <div className="text-[9px] text-tc-subtle">No MCP calls executed yet.</div>
                   ) : (
                     unifiedSnap.mcpLogs.slice(0, 25).map((l) => (
-                      <div key={l.id} className="rounded border border-[#23232e] bg-[#16161e] p-1.5 text-[9px]">
+                      <div key={l.id} className="rounded border border-tc-border bg-tc-surface p-1.5 text-[9px]">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-mono text-zinc-200">{l.serverName}.{l.toolName}</span>
-                          <span className="text-[8px] text-zinc-400">{l.origin} · {l.status} · {l.durationMs}ms</span>
+                          <span className="truncate font-mono text-tc-text-2">{l.serverName}.{l.toolName}</span>
+                          <span className="text-[8px] text-tc-muted">{l.origin} · {l.status} · {l.durationMs}ms</span>
                         </div>
                         {(l.error || l.resultSummary) && (
-                          <div className={`mt-0.5 truncate text-[8px] ${l.error ? 'text-red-300' : 'text-emerald-300/80'}`}>
+                          <div className={`mt-0.5 truncate text-[8px] ${l.error ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-emerald-300/80'}`}>
                             {l.error || l.resultSummary}
                           </div>
                         )}
@@ -4197,9 +4197,9 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Server Cards */}
               {visibleMcp.length === 0 ? (
-                <div className="rounded border border-dashed border-[#2a2a35] p-3 text-center text-[10px] text-zinc-500">
+                <div className="rounded border border-dashed border-tc-border p-3 text-center text-[10px] text-tc-subtle">
                   {mergedMcp.length === 0
-                    ? <>No MCP servers registered. Import <code className="text-zinc-300">.mcp.json</code> or click <strong>+ Add</strong>.</>
+                    ? <>No MCP servers registered. Import <code className="text-tc-text-2">.mcp.json</code> or click <strong>+ Add</strong>.</>
                     : 'No MCP servers match the current filter.'}
                 </div>
               ) : (
@@ -4208,55 +4208,55 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   const validation = mcpValidationById[m.id];
                   const isConnected = m.status === 'connected';
                   return (
-                    <div key={m.id} className={`rounded border bg-[#14141c] p-2 ${!m.enabled ? 'border-[#202028] opacity-65' : 'border-[#23232e]'}`}>
+                    <div key={m.id} className={`rounded border bg-tc-surface p-2 ${!m.enabled ? 'border-tc-border opacity-65' : 'border-tc-border'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <button
                             type="button"
                             onClick={() => setExpandedMcpId(isExpanded ? null : m.id)}
-                            className="text-left font-medium text-emerald-300 hover:underline"
+                            className="text-left font-medium text-emerald-700 dark:text-emerald-300 hover:underline"
                           >
                             {m.name}
                           </button>
-                          <div className="text-[9px] text-zinc-500">
+                          <div className="text-[9px] text-tc-subtle">
                             {m.transport} · {m.scope} · {m.source}{m.authMethod ? ` · auth:${m.authMethod}` : ''}
                           </div>
                         </div>
                         <span className={`shrink-0 rounded border px-1 py-0.5 text-[8px] ${
                           m.status === 'connected'
-                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             : m.status === 'untrusted'
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                             : m.status === 'error' || m.status === 'failed' || m.status === 'auth_required'
-                            ? 'border-red-500/30 bg-red-500/10 text-red-300'
+                            ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
                             : m.status === 'unsupported'
-                            ? 'border-orange-500/30 bg-orange-500/10 text-orange-300'
-                            : 'border-[#2a2a35] text-zinc-400'
+                            ? 'border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                            : 'border-tc-border text-tc-muted'
                         }`}>
                           {m.status}
                         </span>
                       </div>
-                      <div className="mt-1 break-all font-mono text-[9px] text-zinc-400">
+                      <div className="mt-1 break-all font-mono text-[9px] text-tc-muted">
                         {m.url || [m.command, ...(m.args || [])].filter(Boolean).join(' ')}
                       </div>
                       {m.conflictWarning && (
-                        <div className="mt-1 text-[9px] text-amber-300">Conflict: {m.conflictWarning}</div>
+                        <div className="mt-1 text-[9px] text-amber-700 dark:text-amber-300">Conflict: {m.conflictWarning}</div>
                       )}
                       {m.validationErrors && m.validationErrors.length > 0 && (
-                        <div className="mt-1 text-[9px] text-orange-300">{m.validationErrors.join(' · ')}</div>
+                        <div className="mt-1 text-[9px] text-orange-700 dark:text-orange-300">{m.validationErrors.join(' · ')}</div>
                       )}
                       {m.envVarNames.length > 0 && (
-                        <div className="mt-1 text-[9px] text-amber-300/80">
+                        <div className="mt-1 text-[9px] text-amber-700 dark:text-amber-300/80">
                           Env keys (redacted): {m.envVarNames.join(', ')}
                         </div>
                       )}
                       {m.headersRedacted && m.headersRedacted.length > 0 && (
-                        <div className="mt-0.5 text-[9px] text-amber-300/80">
+                        <div className="mt-0.5 text-[9px] text-amber-700 dark:text-amber-300/80">
                           Header keys (redacted): {m.headersRedacted.join(', ')}
                         </div>
                       )}
                       {m.lastError && (
-                        <div className="mt-1 text-[9px] text-red-300">{m.lastError}</div>
+                        <div className="mt-1 text-[9px] text-red-700 dark:text-red-300">{m.lastError}</div>
                       )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-1">
                         <button
@@ -4270,7 +4270,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             }))
                           }
                           className={`flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[9px] ${
-                            m.trusted ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-amber-500/30 text-amber-300'
+                            m.trusted ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/30 text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           <Shield className="h-2.5 w-2.5" />
@@ -4287,7 +4287,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             }))
                           }
                           className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                            m.enabled ? 'border-emerald-500/30 text-emerald-300' : 'border-[#2a2a35] text-zinc-400'
+                            m.enabled ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300' : 'border-tc-border text-tc-muted'
                           }`}
                         >
                           {m.enabled ? 'ON' : 'OFF'}
@@ -4297,7 +4297,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleDisconnectMcp(m)}
-                              className="flex items-center gap-0.5 rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[9px] text-red-300"
+                              className="flex items-center gap-0.5 rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[9px] text-red-700 dark:text-red-300"
                             >
                               <Square className="h-2.5 w-2.5" />
                               <span>Disconnect</span>
@@ -4306,7 +4306,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               type="button"
                               disabled={probingMcpId === m.id}
                               onClick={() => void handleProbeMcp(m)}
-                              className="rounded border border-sky-500/30 px-1.5 py-0.5 text-[9px] text-sky-300 disabled:opacity-40"
+                              className="rounded border border-sky-500/30 px-1.5 py-0.5 text-[9px] text-sky-700 dark:text-sky-300 disabled:opacity-40"
                             >
                               {probingMcpId === m.id ? 'Reconnecting…' : 'Reconnect'}
                             </button>
@@ -4316,7 +4316,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             type="button"
                             disabled={!m.trusted || !m.enabled || probingMcpId === m.id}
                             onClick={() => void handleProbeMcp(m)}
-                            className="flex items-center gap-0.5 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300 disabled:opacity-40"
+                            className="flex items-center gap-0.5 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-700 dark:text-sky-300 disabled:opacity-40"
                           >
                             <Play className="h-2.5 w-2.5" />
                             <span>{probingMcpId === m.id ? 'Connecting…' : 'Connect'}</span>
@@ -4325,14 +4325,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         <button
                           type="button"
                           onClick={() => handleValidateMcp(m)}
-                          className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-300 hover:bg-[#1e1e29]"
+                          className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-text-2 hover:bg-tc-elevated"
                         >
                           Validate
                         </button>
                         <button
                           type="button"
                           onClick={() => setExpandedMcpId(isExpanded ? null : m.id)}
-                          className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[9px] text-zinc-400 hover:text-zinc-200"
+                          className="rounded border border-tc-border px-1.5 py-0.5 text-[9px] text-tc-muted hover:text-tc-text-2"
                         >
                           {isExpanded ? 'Hide' : 'Details'}
                         </button>
@@ -4340,7 +4340,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteImportedMcp(m)}
-                            className="rounded border border-red-500/20 px-1.5 py-0.5 text-[9px] text-red-300/80 hover:bg-red-500/10"
+                            className="rounded border border-red-500/20 px-1.5 py-0.5 text-[9px] text-red-700 dark:text-red-300/80 hover:bg-red-500/10"
                             title="Delete imported copy only"
                           >
                             <Trash2 className="h-2.5 w-2.5" />
@@ -4348,29 +4348,29 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         )}
                       </div>
                       {isExpanded && (
-                        <div className="mt-2 space-y-1.5 border-t border-[#22222b] pt-1.5 text-[9px]">
+                        <div className="mt-2 space-y-1.5 border-t border-tc-border pt-1.5 text-[9px]">
                           {(m.protocolVersion || m.serverVersion) && (
-                            <div className="text-zinc-400">
-                              Protocol: <span className="text-zinc-200">{m.protocolVersion || 'n/a'}</span>
-                              {m.serverVersion ? <> · Server: <span className="text-zinc-200">{m.serverVersion}</span></> : null}
+                            <div className="text-tc-muted">
+                              Protocol: <span className="text-tc-text-2">{m.protocolVersion || 'n/a'}</span>
+                              {m.serverVersion ? <> · Server: <span className="text-tc-text-2">{m.serverVersion}</span></> : null}
                             </div>
                           )}
                           {m.capabilities && Object.keys(m.capabilities).length > 0 && (
-                            <div className="text-zinc-400">Capabilities: <span className="font-mono text-zinc-300">{Object.keys(m.capabilities).join(', ')}</span></div>
+                            <div className="text-tc-muted">Capabilities: <span className="font-mono text-tc-text-2">{Object.keys(m.capabilities).join(', ')}</span></div>
                           )}
                           {m.unknownKeys && Object.keys(m.unknownKeys).length > 0 && (
-                            <div className="text-zinc-400">Preserved unknown fields: <span className="font-mono text-zinc-300">{Object.keys(m.unknownKeys).join(', ')}</span></div>
+                            <div className="text-tc-muted">Preserved unknown fields: <span className="font-mono text-tc-text-2">{Object.keys(m.unknownKeys).join(', ')}</span></div>
                           )}
                           {validation && (
-                            <div className={`rounded border p-1 ${validation.ok ? 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200' : 'border-red-500/30 bg-red-950/20 text-red-200'}`}>
+                            <div className={`rounded border p-1 ${validation.ok ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200' : 'border-red-500/30 bg-red-500/20 text-red-800 dark:text-red-200'}`}>
                               {validation.messages.join(' · ')}
                             </div>
                           )}
                           {m.tools.length > 0 && (
                             <div>
-                              <div className="font-medium text-emerald-200">Tools ({m.tools.length})</div>
+                              <div className="font-medium text-emerald-800 dark:text-emerald-200">Tools ({m.tools.length})</div>
                               {m.tools.map((t) => (
-                                <div key={t.qualifiedName} className="ml-1 font-mono text-[8px] text-zinc-300">
+                                <div key={t.qualifiedName} className="ml-1 font-mono text-[8px] text-tc-text-2">
                                   • {t.name}{t.requiredFields?.length ? ` (req: ${t.requiredFields.join(', ')})` : ''}
                                 </div>
                               ))}
@@ -4378,20 +4378,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           )}
                           {(m.resources.length > 0 || (m.resourceTemplates?.length || 0) > 0) && (
                             <div>
-                              <div className="font-medium text-sky-200">Resources ({m.resources.length + (m.resourceTemplates?.length || 0)})</div>
+                              <div className="font-medium text-sky-800 dark:text-sky-200">Resources ({m.resources.length + (m.resourceTemplates?.length || 0)})</div>
                               {m.resources.map((r) => (
-                                <div key={r.uri} className="ml-1 space-y-0.5 text-[8px] text-zinc-300">
+                                <div key={r.uri} className="ml-1 space-y-0.5 text-[8px] text-tc-text-2">
                                   <div className="flex items-center justify-between gap-1">
                                     <span className="truncate font-mono">{r.name}: {r.uri}</span>
-                                    <button type="button" onClick={() => void handleInspectMcpResource(m, r.uri)} className="text-sky-300 hover:underline">Read</button>
+                                    <button type="button" onClick={() => void handleInspectMcpResource(m, r.uri)} className="text-sky-700 dark:text-sky-300 hover:underline">Read</button>
                                   </div>
                                   {mcpResourcePreview[`${m.id}:${r.uri}`] && (
-                                    <pre className="max-h-20 overflow-auto whitespace-pre-wrap rounded bg-[#0f0f15] p-1 text-zinc-300">{mcpResourcePreview[`${m.id}:${r.uri}`]}</pre>
+                                    <pre className="max-h-20 overflow-auto whitespace-pre-wrap rounded bg-tc-panel p-1 text-tc-text-2">{mcpResourcePreview[`${m.id}:${r.uri}`]}</pre>
                                   )}
                                 </div>
                               ))}
                               {(m.resourceTemplates || []).map((rt) => (
-                                <div key={rt.uriTemplate || rt.uri} className="ml-1 font-mono text-[8px] text-zinc-400">
+                                <div key={rt.uriTemplate || rt.uri} className="ml-1 font-mono text-[8px] text-tc-muted">
                                   template: {rt.uriTemplate || rt.uri}
                                 </div>
                               ))}
@@ -4399,15 +4399,15 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           )}
                           {m.prompts.length > 0 && (
                             <div>
-                              <div className="font-medium text-violet-200">Prompts ({m.prompts.length})</div>
+                              <div className="font-medium text-violet-800 dark:text-violet-200">Prompts ({m.prompts.length})</div>
                               {m.prompts.map((p) => (
-                                <div key={p.name} className="ml-1 space-y-0.5 text-[8px] text-zinc-300">
+                                <div key={p.name} className="ml-1 space-y-0.5 text-[8px] text-tc-text-2">
                                   <div className="flex items-center justify-between gap-1">
                                     <span className="truncate font-mono">{p.name}</span>
-                                    <button type="button" onClick={() => void handleInspectMcpPrompt(m, p.name)} className="text-violet-300 hover:underline">Inspect</button>
+                                    <button type="button" onClick={() => void handleInspectMcpPrompt(m, p.name)} className="text-violet-700 dark:text-violet-300 hover:underline">Inspect</button>
                                   </div>
                                   {mcpPromptPreview[`${m.id}:${p.name}`] && (
-                                    <pre className="max-h-20 overflow-auto whitespace-pre-wrap rounded bg-[#0f0f15] p-1 text-zinc-300">{mcpPromptPreview[`${m.id}:${p.name}`]}</pre>
+                                    <pre className="max-h-20 overflow-auto whitespace-pre-wrap rounded bg-tc-panel p-1 text-tc-text-2">{mcpPromptPreview[`${m.id}:${p.name}`]}</pre>
                                   )}
                                 </div>
                               ))}
@@ -4457,35 +4457,35 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               {/* KPI overview strip (balanced 4 + 3 rows for narrow sidebar) */}
               <div className="space-y-1">
                 <div className="grid grid-cols-4 gap-1 text-center">
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-zinc-200">{totalCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Total</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-tc-text-2">{totalCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Total</div>
                   </div>
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-sky-300">{installedCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Inst.</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">{installedCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Inst.</div>
                   </div>
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-emerald-300">{enabledCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">On</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">{enabledCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">On</div>
                   </div>
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-emerald-400">{activeCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Active</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">{activeCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Active</div>
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-1 text-center">
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-amber-300">{untrustedCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Untrusted</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">{untrustedCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Untrusted</div>
                   </div>
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-amber-400">{partialCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Partial</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">{partialCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Partial</div>
                   </div>
-                  <div className="rounded border border-[#23232e] bg-[#14141c] px-0.5 py-1">
-                    <div className="text-[11px] font-semibold text-rose-400">{errorCount}</div>
-                    <div className="text-[8px] uppercase text-zinc-500">Errors</div>
+                  <div className="rounded border border-tc-border bg-tc-surface px-0.5 py-1">
+                    <div className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">{errorCount}</div>
+                    <div className="text-[8px] uppercase text-tc-subtle">Errors</div>
                   </div>
                 </div>
               </div>
@@ -4493,20 +4493,20 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               {/* Search, filter & drawer toggles */}
               <div className="flex flex-wrap items-center gap-1">
                 <div className="relative min-w-[120px] flex-1">
-                  <Search className="pointer-events-none absolute left-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-500" />
+                  <Search className="pointer-events-none absolute left-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-tc-subtle" />
                   <input
                     value={pluginSearch}
                     onChange={(e) => setPluginSearch(e.target.value)}
                     placeholder="Filter plugins..."
                     aria-label="Filter plugins"
-                    className="w-full rounded border border-[#2a2a35] bg-[#16161e] py-1 pl-6 pr-2 text-[10px] text-zinc-200 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-surface py-1 pl-6 pr-2 text-[10px] text-tc-text-2 outline-none"
                   />
                 </div>
                 <select
                   value={pluginStatusFilter}
                   onChange={(e) => setPluginStatusFilter(e.target.value as typeof pluginStatusFilter)}
                   aria-label="Filter plugins by status"
-                  className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[10px] text-zinc-200"
+                  className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[10px] text-tc-text-2"
                 >
                   <option value="all">All</option>
                   <option value="active">Active</option>
@@ -4519,7 +4519,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   type="button"
                   onClick={() => setShowImportPlugin((v) => !v)}
                   className={`rounded border px-2 py-1 text-[9px] ${
-                    showImportPlugin ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#2a2a35] bg-[#1a1a24] text-zinc-300'
+                    showImportPlugin ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-tc-border bg-tc-elevated text-tc-text-2'
                   }`}
                 >
                   Import
@@ -4528,7 +4528,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   type="button"
                   onClick={() => setShowMarketplaces((v) => !v)}
                   className={`rounded border px-2 py-1 text-[9px] ${
-                    showMarketplaces ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#2a2a35] bg-[#1a1a24] text-zinc-300'
+                    showMarketplaces ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-tc-border bg-tc-elevated text-tc-text-2'
                   }`}
                 >
                   Marketplaces ({mergedMarketplaces.length})
@@ -4537,7 +4537,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   type="button"
                   onClick={() => setShowPluginLogs((v) => !v)}
                   className={`rounded border px-2 py-1 text-[9px] ${
-                    showPluginLogs ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#2a2a35] bg-[#1a1a24] text-zinc-300'
+                    showPluginLogs ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-tc-border bg-tc-elevated text-tc-text-2'
                   }`}
                 >
                   Log ({pluginLogs.length})
@@ -4546,14 +4546,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Import Plugin Drawer (JSON / Bundle / ZIP) */}
               {showImportPlugin && (
-                <div className="space-y-1.5 rounded border border-sky-500/30 bg-[#14141c] p-2">
+                <div className="space-y-1.5 rounded border border-sky-500/30 bg-tc-surface p-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-sky-300">Import Plugin (Always Untrusted)</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Import Plugin (Always Untrusted)</span>
                     <button
                       type="button"
                       aria-label="Close import drawer"
                       onClick={() => setShowImportPlugin(false)}
-                      className="text-zinc-500 hover:text-zinc-300"
+                      className="text-tc-subtle hover:text-tc-text-2"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -4563,13 +4563,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                       value={importPluginLabel}
                       onChange={(e) => setImportPluginLabel(e.target.value)}
                       placeholder="Source label"
-                      className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-200 outline-none"
+                      className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 outline-none"
                     />
                     <select
                       value={importPluginScope}
                       onChange={(e) => setImportPluginScope(e.target.value as PluginRecord['scope'])}
                       aria-label="Plugin import scope"
-                      className="rounded border border-[#2a2a35] bg-[#16161e] px-1.5 py-1 text-[10px] text-zinc-200"
+                      className="rounded border border-tc-border bg-tc-surface px-1.5 py-1 text-[10px] text-tc-text-2"
                     >
                       <option value="custom">custom</option>
                       <option value="project">project</option>
@@ -4583,13 +4583,13 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     onChange={(e) => setImportPluginDraft(e.target.value)}
                     rows={6}
                     aria-label="Plugin manifest or bundle JSON"
-                    className="w-full rounded border border-[#2a2a35] bg-[#0c0c12] p-1.5 font-mono text-[9px] text-zinc-300 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[9px] text-tc-text-2 outline-none"
                   />
                   <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={handleImportPluginJson}
-                      className="rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[9px] text-emerald-300"
+                      className="rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[9px] text-emerald-700 dark:text-emerald-300"
                     >
                       Import JSON / Bundle
                     </button>
@@ -4607,14 +4607,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     <button
                       type="button"
                       onClick={() => pluginZipInputRef.current?.click()}
-                      className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[9px] text-sky-300"
+                      className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[9px] text-sky-700 dark:text-sky-300"
                     >
                       Import .ZIP Archive
                     </button>
-                    <span className="text-[8px] text-zinc-500">Zip-slip, symlinks & oversized archives blocked</span>
+                    <span className="text-[8px] text-tc-subtle">Zip-slip, symlinks & oversized archives blocked</span>
                   </div>
                   {importPluginFeedback && (
-                    <div className="rounded border border-[#2a2a35] bg-[#0c0c12] px-2 py-1 text-[9px] text-zinc-300">
+                    <div className="rounded border border-tc-border bg-tc-panel px-2 py-1 text-[9px] text-tc-text-2">
                       {importPluginFeedback}
                     </div>
                   )}
@@ -4623,70 +4623,70 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Marketplaces Drawer */}
               {showMarketplaces && (
-                <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
+                <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-tc-text-2">
                       Marketplace Catalogs ({mergedMarketplaces.length})
                     </span>
                     <button
                       type="button"
                       aria-label="Close marketplaces drawer"
                       onClick={() => setShowMarketplaces(false)}
-                      className="text-zinc-500 hover:text-zinc-300"
+                      className="text-tc-subtle hover:text-tc-text-2"
                     >
                       <X className="h-3 w-3" />
                     </button>
                   </div>
-                  <div className="text-[9px] text-zinc-500">
-                    Load a local or pasted <code className="text-zinc-400">.claude-plugin/marketplace.json</code>. Listings never auto-install or auto-activate.
+                  <div className="text-[9px] text-tc-subtle">
+                    Load a local or pasted <code className="text-tc-muted">.claude-plugin/marketplace.json</code>. Listings never auto-install or auto-activate.
                   </div>
                   <textarea
                     value={importMarketplaceDraft}
                     onChange={(e) => setImportMarketplaceDraft(e.target.value)}
                     rows={5}
                     aria-label="Marketplace JSON"
-                    className="w-full rounded border border-[#2a2a35] bg-[#0c0c12] p-1.5 font-mono text-[9px] text-zinc-300 outline-none"
+                    className="w-full rounded border border-tc-border bg-tc-panel p-1.5 font-mono text-[9px] text-tc-text-2 outline-none"
                   />
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={handleImportMarketplaceJson}
-                      className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[9px] text-sky-300"
+                      className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[9px] text-sky-700 dark:text-sky-300"
                     >
                       Load Marketplace JSON
                     </button>
                   </div>
                   {importMarketplaceFeedback && (
-                    <div className="rounded border border-[#2a2a35] bg-[#0c0c12] px-2 py-1 text-[9px] text-zinc-300">
+                    <div className="rounded border border-tc-border bg-tc-panel px-2 py-1 text-[9px] text-tc-text-2">
                       {importMarketplaceFeedback}
                     </div>
                   )}
                   {mergedMarketplaces.map((mk) => (
-                    <div key={mk.id} className="space-y-1 rounded border border-[#2a2a35] bg-[#101018] p-1.5">
+                    <div key={mk.id} className="space-y-1 rounded border border-tc-border bg-tc-panel p-1.5">
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-medium text-zinc-200">
+                        <span className="font-medium text-tc-text-2">
                           {mk.name}{mk.version ? ` v${mk.version}` : ''}
                         </span>
-                        <span className="text-[9px] text-zinc-500">{mk.plugins.length} listings</span>
+                        <span className="text-[9px] text-tc-subtle">{mk.plugins.length} listings</span>
                       </div>
-                      {mk.owner?.name && <div className="text-[9px] text-zinc-500">Owner: {mk.owner.name}</div>}
-                      {mk.description && <div className="text-[9px] text-zinc-400">{mk.description}</div>}
+                      {mk.owner?.name && <div className="text-[9px] text-tc-subtle">Owner: {mk.owner.name}</div>}
+                      {mk.description && <div className="text-[9px] text-tc-muted">{mk.description}</div>}
                       <div className="space-y-1 pt-0.5">
                         {mk.plugins.map((entry) => (
-                          <div key={`${mk.id}:${entry.name}`} className="flex items-start justify-between gap-2 rounded border border-[#23232e] bg-[#14141c] p-1.5">
+                          <div key={`${mk.id}:${entry.name}`} className="flex items-start justify-between gap-2 rounded border border-tc-border bg-tc-surface p-1.5">
                             <div className="min-w-0">
-                              <div className="text-[9px] font-medium text-zinc-200">
-                                {entry.name} <span className="text-zinc-500">({entry.sourceKind} · {entry.compatStatus})</span>
+                              <div className="text-[9px] font-medium text-tc-text-2">
+                                {entry.name} <span className="text-tc-subtle">({entry.sourceKind} · {entry.compatStatus})</span>
                               </div>
-                              {entry.description && <div className="text-[8px] text-zinc-400">{entry.description}</div>}
+                              {entry.description && <div className="text-[8px] text-tc-muted">{entry.description}</div>}
                               {entry.warnings.length > 0 && (
-                                <div className="text-[8px] text-amber-300">{entry.warnings.join(' ')}</div>
+                                <div className="text-[8px] text-amber-700 dark:text-amber-300">{entry.warnings.join(' ')}</div>
                               )}
                             </div>
                             <button
                               type="button"
                               onClick={() => handleRegisterMarketplaceListing(entry, mk.name)}
-                              className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] text-amber-300"
+                              className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[8px] text-amber-700 dark:text-amber-300"
                             >
                               Stage Untrusted
                             </button>
@@ -4700,16 +4700,16 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Shared Plugin Execution Log */}
               {showPluginLogs && (
-                <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
+                <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-300">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-tc-text-2">
                       Shared Plugin Log ({pluginLogs.length})
                     </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={handleClearPluginLogs}
-                        className="rounded border border-[#2a2a35] px-1.5 py-0.5 text-[8px] text-zinc-400 hover:text-zinc-200"
+                        className="rounded border border-tc-border px-1.5 py-0.5 text-[8px] text-tc-muted hover:text-tc-text-2"
                       >
                         Clear
                       </button>
@@ -4717,27 +4717,27 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         type="button"
                         aria-label="Close plugin log"
                         onClick={() => setShowPluginLogs(false)}
-                        className="text-zinc-500 hover:text-zinc-300"
+                        className="text-tc-subtle hover:text-tc-text-2"
                       >
                         <X className="h-3 w-3" />
                       </button>
                     </div>
                   </div>
                   {pluginLogs.length === 0 ? (
-                    <div className="text-[9px] text-zinc-500">No plugin events recorded yet.</div>
+                    <div className="text-[9px] text-tc-subtle">No plugin events recorded yet.</div>
                   ) : (
                     <div className="max-h-40 space-y-1 overflow-auto">
                       {pluginLogs.map((l) => (
-                        <div key={l.id} className="rounded border border-[#23232e] bg-[#0c0c12] px-1.5 py-1 text-[9px]">
+                        <div key={l.id} className="rounded border border-tc-border bg-tc-panel px-1.5 py-1 text-[9px]">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-zinc-200">
-                              {l.pluginName} · <span className="text-sky-300">{l.action}</span>
+                            <span className="font-medium text-tc-text-2">
+                              {l.pluginName} · <span className="text-sky-700 dark:text-sky-300">{l.action}</span>
                             </span>
-                            <span className={l.status === 'ok' ? 'text-emerald-400' : l.status === 'blocked' ? 'text-amber-400' : 'text-rose-400'}>
+                            <span className={l.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : l.status === 'blocked' ? 'text-amber-700 dark:text-amber-400' : 'text-rose-700 dark:text-rose-400'}>
                               {l.status} · {l.origin}
                             </span>
                           </div>
-                          {l.detail && <div className="text-[8px] text-zinc-400">{l.detail}</div>}
+                          {l.detail && <div className="text-[8px] text-tc-muted">{l.detail}</div>}
                         </div>
                       ))}
                     </div>
@@ -4746,19 +4746,19 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               )}
 
               {/* Scaffold Local Plugin (preserved) */}
-              <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Scaffold Local Plugin</div>
+              <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-tc-muted">Scaffold Local Plugin</div>
                 <div className="flex gap-1">
                   <input
                     value={newPluginName}
                     onChange={(e) => setNewPluginName(e.target.value)}
                     placeholder="my-plugin"
-                    className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[11px] text-zinc-200 outline-none"
+                    className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[11px] text-tc-text-2 outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => void handleScaffoldPlugin()}
-                    className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] text-emerald-300"
+                    className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 text-[10px] text-emerald-700 dark:text-emerald-300"
                   >
                     <FolderPlus className="h-3 w-3" />
                     <span>Create</span>
@@ -4768,11 +4768,11 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
 
               {/* Plugin Registry Cards */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-tc-muted">
                   Plugins ({filteredPlugins.length}/{mergedPlugins.length})
                 </div>
                 {filteredPlugins.length === 0 ? (
-                  <div className="rounded border border-dashed border-[#2a2a35] p-2.5 text-center text-[10px] text-zinc-500">
+                  <div className="rounded border border-dashed border-tc-border p-2.5 text-center text-[10px] text-tc-subtle">
                     {mergedPlugins.length === 0
                       ? 'No plugins discovered or imported yet. Run Deep Scan or click Import.'
                       : 'No plugins match the current filter.'}
@@ -4786,45 +4786,45 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                     const pLogs = pluginLogs.filter((l) => l.pluginId === p.id).slice(0, 6);
                     const unknownKeys = p.manifest?.unknownKeys ? Object.keys(p.manifest.unknownKeys) : [];
                     return (
-                      <div key={p.id} className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
+                      <div key={p.id} className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
                         <div className="space-y-1.5">
                           <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1 font-medium text-zinc-200">
+                            <div className="flex flex-wrap items-center gap-1 font-medium text-tc-text-2">
                               <span className="truncate text-[11px]">{p.name}</span>
                               {p.compatStatus === 'compatible' ? (
-                                <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                                <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-400" />
                               ) : p.compatStatus === 'invalid' ? (
-                                <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
+                                <AlertTriangle className="h-3 w-3 shrink-0 text-rose-700 dark:text-rose-400" />
                               ) : (
-                                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+                                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-700 dark:text-amber-400" />
                               )}
                               <span
                                 className={`rounded border px-1 py-0 text-[8px] uppercase ${
                                   p.lifecycleStatus === 'active'
-                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                     : p.lifecycleStatus === 'error'
-                                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                     : p.lifecycleStatus === 'untrusted'
-                                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                                    : 'border-[#2a2a35] text-zinc-400'
+                                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                    : 'border-tc-border text-tc-muted'
                                 }`}
                               >
                                 {p.lifecycleStatus || (p.trusted ? (p.enabled ? 'enabled' : 'disabled') : 'untrusted')}
                               </span>
                               {p.compatStatus && (
-                                <span className="rounded border border-[#2a2a35] px-1 py-0 text-[8px] text-zinc-400">
+                                <span className="rounded border border-tc-border px-1 py-0 text-[8px] text-tc-muted">
                                   {p.compatStatus}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[9px] text-zinc-500">
+                            <div className="text-[9px] text-tc-subtle">
                               {p.scope}
                               {p.version ? ` · v${p.version}` : ''}
                               {p.author ? ` · ${p.author}` : ''}
                               {p.marketplace ? ` · mkt:${p.marketplace}` : ''}
                               {!p.installed ? ' · not installed' : ''}
                             </div>
-                            <div className="text-[9px] text-zinc-400">
+                            <div className="text-[9px] text-tc-muted">
                               {p.skillCount} skills · {p.commandCount} cmds · {p.agentCount} agents · {p.hookCount} hooks · {p.mcpCount} mcp
                             </div>
                           </div>
@@ -4834,7 +4834,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               aria-label={`${p.trusted ? 'Untrust' : 'Trust'} plugin ${p.name}`}
                               onClick={() => handleTogglePluginTrust(p)}
                               className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                                p.trusted ? 'border-emerald-500/40 text-emerald-300' : 'border-amber-500/30 text-amber-300'
+                                p.trusted ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/30 text-amber-700 dark:text-amber-300'
                               }`}
                             >
                               {p.trusted ? 'Trusted' : 'Trust'}
@@ -4844,7 +4844,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               aria-label={`${p.enabled ? 'Disable' : 'Enable'} plugin ${p.name}`}
                               onClick={() => handleTogglePluginEnabled(p)}
                               className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                                p.enabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' : 'border-[#2a2a35] text-zinc-400'
+                                p.enabled ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'border-tc-border text-tc-muted'
                               }`}
                             >
                               {p.enabled ? 'ON' : 'OFF'}
@@ -4856,10 +4856,10 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               onClick={() => handleTogglePluginActive(p)}
                               className={`rounded border px-1.5 py-0.5 text-[9px] ${
                                 p.active
-                                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                   : canActivate
-                                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                                  : 'cursor-not-allowed border-[#2a2a35] text-zinc-600'
+                                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                  : 'cursor-not-allowed border-tc-border text-tc-subtle'
                               }`}
                             >
                               {p.active ? 'Deactivate' : 'Activate'}
@@ -4869,7 +4869,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                                 type="button"
                                 onClick={() => onTogglePluginDir(p.path!)}
                                 className={`rounded border px-1.5 py-0.5 text-[9px] ${
-                                  isActiveDir ? 'border-sky-500/40 bg-sky-500/15 text-sky-300' : 'border-[#2a2a35] text-zinc-400'
+                                  isActiveDir ? 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'border-tc-border text-tc-muted'
                                 }`}
                                 title="Include via --plugin-dir in Claude CLI"
                               >
@@ -4879,21 +4879,21 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           </div>
                         </div>
 
-                        {p.description && <div className="text-[10px] text-zinc-400">{p.description}</div>}
+                        {p.description && <div className="text-[10px] text-tc-muted">{p.description}</div>}
 
                         {p.conflictWarning && (
-                          <div className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-1 text-[9px] text-amber-300">
+                          <div className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-1 text-[9px] text-amber-700 dark:text-amber-300">
                             {p.conflictWarning}
                           </div>
                         )}
                         {(p.executableWarnings || []).length > 0 && (
-                          <div className="rounded border border-amber-500/20 bg-amber-500/5 px-1.5 py-1 text-[9px] text-amber-300">
+                          <div className="rounded border border-amber-500/20 bg-amber-500/5 px-1.5 py-1 text-[9px] text-amber-700 dark:text-amber-300">
                             <ShieldAlert className="mr-1 inline h-3 w-3" />
                             {p.executableWarnings!.join(' ')}
                           </div>
                         )}
                         {(p.validationErrors || []).length > 0 && (
-                          <div className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-1 text-[9px] text-rose-300">
+                          <div className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-1 text-[9px] text-rose-700 dark:text-rose-300">
                             {p.validationErrors!.join(' ')}
                           </div>
                         )}
@@ -4902,7 +4902,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                           <button
                             type="button"
                             onClick={() => handleValidatePlugin(p)}
-                            className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300"
+                            className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-700 dark:text-sky-300"
                           >
                             Validate
                           </button>
@@ -4910,14 +4910,14 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             type="button"
                             aria-expanded={isExpanded}
                             onClick={() => setExpandedPluginId(isExpanded ? null : p.id)}
-                            className="rounded border border-[#2a2a35] bg-[#1a1a24] px-1.5 py-0.5 text-[9px] text-zinc-300"
+                            className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9px] text-tc-text-2"
                           >
                             {isExpanded ? 'Hide Details' : 'Details'}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleExportPlugin(p)}
-                            className="flex items-center gap-0.5 rounded border border-[#2a2a35] bg-[#1a1a24] px-1.5 py-0.5 text-[9px] text-zinc-300"
+                            className="flex items-center gap-0.5 rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 text-[9px] text-tc-text-2"
                           >
                             <Download className="h-2.5 w-2.5" />
                             <span>Export</span>
@@ -4927,7 +4927,7 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                               type="button"
                               aria-label={`Remove imported plugin ${p.name}`}
                               onClick={() => handleRemoveImportedPlugin(p)}
-                              className="flex items-center gap-0.5 rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-300"
+                              className="flex items-center gap-0.5 rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-700 dark:text-rose-300"
                             >
                               <Trash2 className="h-2.5 w-2.5" />
                               <span>Remove</span>
@@ -4936,32 +4936,32 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                         </div>
 
                         {val && (
-                          <div className={`rounded border px-1.5 py-1 text-[9px] ${val.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}>
+                          <div className={`rounded border px-1.5 py-1 text-[9px] ${val.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
                             {val.messages.join(' · ')}
                           </div>
                         )}
 
                         {isExpanded && (
-                          <div className="space-y-1.5 rounded border border-[#2a2a35] bg-[#0e0e14] p-2 text-[9px] text-zinc-300">
-                            <div><span className="text-zinc-500">Source:</span> {p.source || p.path || 'manual'} ({p.sourceType || 'manual'})</div>
-                            <div><span className="text-zinc-500">Stable ID:</span> <code className="text-zinc-400">{p.id}</code></div>
+                          <div className="space-y-1.5 rounded border border-tc-border bg-tc-panel p-2 text-[9px] text-tc-text-2">
+                            <div><span className="text-tc-subtle">Source:</span> {p.source || p.path || 'manual'} ({p.sourceType || 'manual'})</div>
+                            <div><span className="text-tc-subtle">Stable ID:</span> <code className="text-tc-muted">{p.id}</code></div>
                             {(p.requestedPermissions || []).length > 0 && (
-                              <div><span className="text-zinc-500">Permissions:</span> {p.requestedPermissions!.join(', ')}</div>
+                              <div><span className="text-tc-subtle">Permissions:</span> {p.requestedPermissions!.join(', ')}</div>
                             )}
                             {(p.dependencies || []).length > 0 && (
                               <div>
-                                <span className="text-zinc-500">Dependencies:</span>{' '}
+                                <span className="text-tc-subtle">Dependencies:</span>{' '}
                                 {p.dependencies!.map((d) => `${d} (${p.dependencyStatus?.[d] || 'unknown'})`).join(', ')}
                               </div>
                             )}
                             {(p.unsupportedFeatures || []).length > 0 && (
-                              <div className="text-amber-300"><span className="text-zinc-500">Unsupported:</span> {p.unsupportedFeatures!.join('; ')}</div>
+                              <div className="text-amber-700 dark:text-amber-300"><span className="text-tc-subtle">Unsupported:</span> {p.unsupportedFeatures!.join('; ')}</div>
                             )}
                             {unknownKeys.length > 0 && (
-                              <div><span className="text-zinc-500">Preserved unknown fields:</span> {unknownKeys.join(', ')}</div>
+                              <div><span className="text-tc-subtle">Preserved unknown fields:</span> {unknownKeys.join(', ')}</div>
                             )}
                             {p.registeredComponentIds && p.active && (
-                              <div className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1.5 py-1 text-emerald-300">
+                              <div className="rounded border border-emerald-500/20 bg-emerald-500/5 px-1.5 py-1 text-emerald-700 dark:text-emerald-300">
                                 Registered in shared runtime: {p.registeredComponentIds.skills.length} skills,{' '}
                                 {p.registeredComponentIds.commands.length} cmds, {p.registeredComponentIds.agents.length} agents,{' '}
                                 {p.registeredComponentIds.hooks.length} hooks (untrusted), {p.registeredComponentIds.mcpServers.length} MCP (untrusted)
@@ -4969,16 +4969,16 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                             )}
                             {pLogs.length > 0 && (
                               <div className="space-y-0.5">
-                                <div className="text-zinc-500">Recent plugin events:</div>
+                                <div className="text-tc-subtle">Recent plugin events:</div>
                                 {pLogs.map((l) => (
-                                  <div key={l.id} className="text-[8px] text-zinc-400">
+                                  <div key={l.id} className="text-[8px] text-tc-muted">
                                     [{l.origin}] {l.action} ({l.status}){l.detail ? ` — ${l.detail}` : ''}
                                   </div>
                                 ))}
                               </div>
                             )}
                             {p.manifest?.raw && (
-                              <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-[#09090d] p-1.5 font-mono text-[8px] text-zinc-400">
+                              <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded bg-tc-canvas p-1.5 font-mono text-[8px] text-tc-muted">
                                 {JSON.stringify(p.manifest.raw, null, 2)}
                               </pre>
                             )}
@@ -4991,19 +4991,19 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
               </div>
 
               {/* Existing CLI Plugin Manager (preserved) */}
-              <div className="space-y-1.5 rounded border border-[#23232e] bg-[#14141c] p-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Claude CLI Plugin Actions</div>
+              <div className="space-y-1.5 rounded border border-tc-border bg-tc-surface p-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-tc-muted">Claude CLI Plugin Actions</div>
                 <div className="flex gap-1">
                   <input
                     value={pluginTarget}
                     onChange={(e) => setPluginTarget(e.target.value)}
                     placeholder="plugin@marketplace or path"
-                    className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-200 outline-none"
+                    className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 outline-none"
                   />
                   <select
                     value={pluginScope}
                     onChange={(e) => setPluginScope(e.target.value as 'project' | 'user' | 'local')}
-                    className="rounded border border-[#2a2a35] bg-[#16161e] px-1 text-[10px] text-zinc-200"
+                    className="rounded border border-tc-border bg-tc-surface px-1 text-[10px] text-tc-text-2"
                   >
                     <option value="project">project</option>
                     <option value="user">user</option>
@@ -5011,30 +5011,30 @@ export const ExtensionsPane: React.FC<ExtensionsPaneProps> = ({
                   </select>
                 </div>
                 <div className="grid grid-cols-3 gap-1 text-[9px]">
-                  <button type="button" onClick={() => void runPluginCmd('list')} className="rounded border border-[#2a2a35] bg-[#1a1a24] py-1 hover:border-zinc-500">List</button>
-                  <button type="button" onClick={() => void runPluginCmd('install', { target: pluginTarget })} className="rounded border border-emerald-500/30 bg-emerald-500/10 py-1 text-emerald-300">Install</button>
-                  <button type="button" onClick={() => void runPluginCmd('validate', { target: pluginTarget })} className="rounded border border-sky-500/30 bg-sky-500/10 py-1 text-sky-300">Validate</button>
-                  <button type="button" onClick={() => void runPluginCmd('enable', { target: pluginTarget })} className="rounded border border-[#2a2a35] bg-[#1a1a24] py-1">Enable</button>
-                  <button type="button" onClick={() => void runPluginCmd('disable', { target: pluginTarget })} className="rounded border border-[#2a2a35] bg-[#1a1a24] py-1">Disable</button>
-                  <button type="button" onClick={() => void runPluginCmd('update', { target: pluginTarget })} className="rounded border border-[#2a2a35] bg-[#1a1a24] py-1">Update</button>
+                  <button type="button" onClick={() => void runPluginCmd('list')} className="rounded border border-tc-border bg-tc-elevated py-1 hover:border-tc-border-strong">List</button>
+                  <button type="button" onClick={() => void runPluginCmd('install', { target: pluginTarget })} className="rounded border border-emerald-500/30 bg-emerald-500/10 py-1 text-emerald-700 dark:text-emerald-300">Install</button>
+                  <button type="button" onClick={() => void runPluginCmd('validate', { target: pluginTarget })} className="rounded border border-sky-500/30 bg-sky-500/10 py-1 text-sky-700 dark:text-sky-300">Validate</button>
+                  <button type="button" onClick={() => void runPluginCmd('enable', { target: pluginTarget })} className="rounded border border-tc-border bg-tc-elevated py-1">Enable</button>
+                  <button type="button" onClick={() => void runPluginCmd('disable', { target: pluginTarget })} className="rounded border border-tc-border bg-tc-elevated py-1">Disable</button>
+                  <button type="button" onClick={() => void runPluginCmd('update', { target: pluginTarget })} className="rounded border border-tc-border bg-tc-elevated py-1">Update</button>
                 </div>
                 <div className="flex gap-1 pt-1">
                   <input
                     value={marketplaceTarget}
                     onChange={(e) => setMarketplaceTarget(e.target.value)}
                     placeholder="marketplace repo/name"
-                    className="min-w-0 flex-1 rounded border border-[#2a2a35] bg-[#16161e] px-2 py-1 text-[10px] text-zinc-200 outline-none"
+                    className="min-w-0 flex-1 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10px] text-tc-text-2 outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => void runPluginCmd('marketplace', { subAction: 'add', target: marketplaceTarget })}
-                    className="rounded border border-[#2a2a35] bg-[#1a1a24] px-2 py-1 text-[9px] text-zinc-300"
+                    className="rounded border border-tc-border bg-tc-elevated px-2 py-1 text-[9px] text-tc-text-2"
                   >
                     + Mkt
                   </button>
                 </div>
                 {pluginOutput && (
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-[#0c0c12] p-1.5 font-mono text-[9px] text-zinc-400">
+                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-tc-panel p-1.5 font-mono text-[9px] text-tc-muted">
                     {pluginOutput}
                   </pre>
                 )}

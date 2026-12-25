@@ -122,43 +122,43 @@ const FREE_BRAIN_PROVIDERS: ProviderId[] = ['router', 'gemini', 'freellmapi', 'o
 const PHASE_META: Record<AutoCliCycleRecord['phase'], { label: string; cls: string }> = {
   generating_prompt: {
     label: '1. Generating Prompt',
-    cls: 'border-sky-500/40 bg-sky-500/12 text-sky-200',
+    cls: 'border-sky-500/40 bg-sky-500/12 text-sky-800 dark:text-sky-200',
   },
   awaiting_confirm: {
     label: 'Confirm Prompt',
-    cls: 'border-amber-500/40 bg-amber-500/12 text-amber-200',
+    cls: 'border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200',
   },
   running_cli: {
     label: '2. Running in CLI',
-    cls: 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200',
+    cls: 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200',
   },
   awaiting_approval: {
     label: 'Awaiting Approval',
-    cls: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+    cls: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200',
   },
   reviewing: {
     label: '3. Reviewing Output',
-    cls: 'border-violet-500/40 bg-violet-500/12 text-violet-200',
+    cls: 'border-violet-500/40 bg-violet-500/12 text-violet-800 dark:text-violet-200',
   },
   next_fix: {
     label: 'Next Fix',
-    cls: 'border-cyan-500/40 bg-cyan-500/12 text-cyan-200',
+    cls: 'border-cyan-500/40 bg-cyan-500/12 text-cyan-800 dark:text-cyan-200',
   },
   done: {
     label: 'DONE',
-    cls: 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200',
+    cls: 'border-emerald-500/50 bg-emerald-500/20 text-emerald-800 dark:text-emerald-200',
   },
   interrupted: {
     label: 'Interrupted',
-    cls: 'border-amber-500/45 bg-amber-500/15 text-amber-200',
+    cls: 'border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-200',
   },
   error: {
     label: 'Error',
-    cls: 'border-red-500/40 bg-red-500/12 text-red-200',
+    cls: 'border-red-500/40 bg-red-500/12 text-red-800 dark:text-red-200',
   },
   stopped: {
     label: 'Stopped',
-    cls: 'border-zinc-600 bg-zinc-800 text-zinc-300',
+    cls: 'border-tc-border-strong bg-tc-elevated text-tc-text-2',
   },
 };
 
@@ -1353,12 +1353,12 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full min-w-0 min-h-0 overflow-hidden bg-[#09090b]">
+    <div className="flex flex-col h-full w-full min-w-0 min-h-0 overflow-hidden bg-tc-canvas">
       {/* Mode Sub-View Switcher: Orchestrator | Pipelines */}
       <div
         role="tablist"
         aria-label="Automatic CLI modes"
-        className="flex items-center justify-between border-b border-[#26262e] bg-[#0e0f14] px-3 py-1 shrink-0"
+        className="flex items-center justify-between border-b border-tc-border bg-tc-panel px-3 py-1 shrink-0"
       >
         <div className="flex items-center gap-1">
           <button
@@ -1368,8 +1368,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('orchestrator')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'orchestrator'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <Brain className="h-3.5 w-3.5" />
@@ -1382,8 +1382,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('brain')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'brain'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -1396,14 +1396,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('mission-control')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'mission-control'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <Zap className="h-3.5 w-3.5" />
             <span>Mission Control</span>
             {runtimeReadiness.operatorPendingApprovals > 0 && (
-              <span className="rounded bg-amber-500/20 px-1 font-mono text-[9.5px] text-amber-200 tabular-nums">
+              <span className="rounded bg-amber-500/20 px-1 font-mono text-[9.5px] text-amber-800 dark:text-amber-200 tabular-nums">
                 {runtimeReadiness.operatorPendingApprovals}
               </span>
             )}
@@ -1415,14 +1415,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('pipelines')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'pipelines'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <Workflow className="h-3.5 w-3.5" />
             <span>Pipelines</span>
             {runtimeReadiness.pipelineRunsCount > 0 && (
-              <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+              <span className="font-mono text-[10px] text-tc-muted tabular-nums">
                 {runtimeReadiness.pipelineRunsCount}
               </span>
             )}
@@ -1434,14 +1434,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('research')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'research'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <Globe className="h-3.5 w-3.5" />
             <span>Research</span>
             {(runtimeReadiness.webSourcesCount + runtimeReadiness.webActiveBrowserSessions) > 0 && (
-              <span className="font-mono text-[10px] text-sky-300 tabular-nums">
+              <span className="font-mono text-[10px] text-sky-700 dark:text-sky-300 tabular-nums">
                 {runtimeReadiness.webSourcesCount + runtimeReadiness.webActiveBrowserSessions}
               </span>
             )}
@@ -1453,21 +1453,21 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onClick={() => setSubView('delivery')}
             className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
               subView === 'delivery'
-                ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-500/35'
-                : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-500/35'
+                : 'text-tc-muted hover:text-tc-text-2 border border-transparent'
             }`}
           >
             <Package className="h-3.5 w-3.5" />
             <span>Delivery</span>
             {runtimeReadiness.deliveryPendingApprovals > 0 && (
-              <span className="rounded bg-amber-500/20 px-1 font-mono text-[9.5px] text-amber-200 tabular-nums">
+              <span className="rounded bg-amber-500/20 px-1 font-mono text-[9.5px] text-amber-800 dark:text-amber-200 tabular-nums">
                 {runtimeReadiness.deliveryPendingApprovals}
               </span>
             )}
           </button>
         </div>
-        <div className="hidden sm:flex items-center gap-2 font-mono text-[10px] text-zinc-500 tabular-nums">
-          <span className="text-emerald-300/90">
+        <div className="hidden sm:flex items-center gap-2 font-mono text-[10px] text-tc-subtle tabular-nums">
+          <span className="text-emerald-700 dark:text-emerald-300/90">
             {resolveBrainProfile(unifiedSnap.brainConfig.behaviorProfileId, unifiedSnap.customBrainProfiles).profile.shortLabel}
           </span>
           <span>·</span>
@@ -1564,14 +1564,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       {leftOpen ? (
         <>
           <aside
-            className="flex w-full lg:w-[var(--brain-w,370px)] xl:w-[var(--brain-w,390px)] max-h-[42vh] lg:max-h-none shrink-0 flex-col border-b lg:border-b-0 lg:border-r border-[#26262e] bg-[#0c0d11] min-h-0 overflow-y-auto"
+            className="flex w-full lg:w-[var(--brain-w,370px)] xl:w-[var(--brain-w,390px)] max-h-[42vh] lg:max-h-none shrink-0 flex-col border-b lg:border-b-0 lg:border-r border-tc-border bg-tc-panel min-h-0 overflow-y-auto"
             style={{ ['--brain-w' as string]: `${leftWidth}px` }}
           >
             {/* Brain Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#26262e] bg-[#101116] px-3 py-2">
+            <div className="flex items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-3 py-2">
               <div className="flex min-w-0 items-center gap-1.5">
-                <Brain className="h-4 w-4 shrink-0 text-emerald-400" />
-                <span className="truncate text-xs font-semibold text-zinc-100">
+                <Brain className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                <span className="truncate text-xs font-semibold text-tc-text">
                   Brain / Orchestrator
                 </span>
               </div>
@@ -1580,7 +1580,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowHistory((v) => !v)}
-                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                    className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2"
                     title="Past Automatic CLI runs"
                   >
                     <History className="h-3.5 w-3.5" />
@@ -1589,7 +1589,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setLeftOpen(false)}
-                  className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                  className="rounded p-1 text-tc-muted hover:bg-tc-elevated hover:text-tc-text-2"
                   title="Collapse Brain panel"
                 >
                   <PanelLeftClose className="h-3.5 w-3.5" />
@@ -1598,8 +1598,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             </div>
 
             {showHistory && (
-              <div className="max-h-40 overflow-y-auto border-b border-[#26262e] bg-[#0a0b0f] p-2 space-y-1">
-                <div className="px-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              <div className="max-h-40 overflow-y-auto border-b border-tc-border bg-tc-panel p-2 space-y-1">
+                <div className="px-1 text-[10px] font-mono uppercase tracking-wider text-tc-subtle">
                   Recent Auto Runs
                 </div>
                 {runLogs.slice(0, 12).map((log) => (
@@ -1607,15 +1607,15 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     key={log.id}
                     type="button"
                     onClick={() => loadRunFromHistory(log)}
-                    className="w-full rounded border border-white/[0.06] bg-[#121319] px-2 py-1.5 text-left hover:border-emerald-500/40"
+                    className="w-full rounded border border-tc-border bg-tc-surface px-2 py-1.5 text-left hover:border-emerald-500/40"
                   >
                     <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                      <span className="truncate font-medium text-zinc-200">{log.goal || 'Untitled'}</span>
-                      <span className="shrink-0 font-mono text-[9.5px] text-emerald-300">
+                      <span className="truncate font-medium text-tc-text-2">{log.goal || 'Untitled'}</span>
+                      <span className="shrink-0 font-mono text-[9.5px] text-emerald-700 dark:text-emerald-300">
                         {log.cycles.length}c · {log.status}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[9.5px] text-zinc-500">
+                    <div className="mt-0.5 truncate font-mono text-[9.5px] text-tc-subtle">
                       {log.workspaceName} · {log.brainProvider}:{log.brainModel}
                     </div>
                   </button>
@@ -1624,10 +1624,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             )}
 
             {/* Brain Controls & Composer */}
-            <div className="border-b border-[#26262e] p-3 space-y-2.5">
+            <div className="border-b border-tc-border p-3 space-y-2.5">
               {/* Brain Provider Switcher */}
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 font-mono text-[10px] text-violet-200 truncate">
+                <span className="rounded border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 font-mono text-[10px] text-violet-800 dark:text-violet-200 truncate">
                   Brain: {brainProviderId}:{brainModel}
                 </span>
                 <ModelSwitcher
@@ -1666,9 +1666,9 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
               {/* Task / Goal Composer */}
               <div>
-                <label className="mb-1 flex items-center justify-between text-[10.5px] font-medium text-zinc-300">
+                <label className="mb-1 flex items-center justify-between text-[10.5px] font-medium text-tc-text-2">
                   <span>Task / Master Goal</span>
-                  <span className="font-mono text-[10px] text-zinc-500">
+                  <span className="font-mono text-[10px] text-tc-subtle">
                     Cycle {Math.max(0, currentCycle)} / {maxCycles}
                   </span>
                 </label>
@@ -1679,7 +1679,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   disabled={isBusy}
                   placeholder="Describe what to build, fix, or refactor. The Brain will plan prompts, dispatch them to the CLI, inspect outputs & errors, and iterate until DONE."
                   aria-label="Automatic CLI Master Goal"
-                  className="w-full resize-none rounded border border-[#2f2f3d] bg-[#09090b] px-2.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500/70 disabled:opacity-60"
+                  className="w-full resize-none rounded border border-tc-border bg-tc-canvas px-2.5 py-2 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500/70 disabled:opacity-60"
                 />
                 {matchedPipelineTemplate && (
                   <button
@@ -1688,7 +1688,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                       setPipelineLaunchTemplateId(matchedPipelineTemplate.id);
                       setSubView('pipelines');
                     }}
-                    className="mt-1.5 flex w-full items-center justify-between gap-2 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[10.5px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                    className="mt-1.5 flex w-full items-center justify-between gap-2 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20"
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       <Workflow className="h-3 w-3 shrink-0" />
@@ -1700,28 +1700,28 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
               </div>
 
               {/* Mid-Loop Steering Note */}
-              <div className="flex items-center gap-1.5 rounded border border-[#262632] bg-[#09090b] px-2 py-1">
-                <Compass className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+              <div className="flex items-center gap-1.5 rounded border border-tc-border bg-tc-canvas px-2 py-1">
+                <Compass className="h-3.5 w-3.5 shrink-0 text-cyan-700 dark:text-cyan-400" />
                 <input
                   type="text"
                   value={steeringNote}
                   onChange={(e) => setSteeringNote(e.target.value)}
                   placeholder="Mid-loop steering note (applied on next cycle)…"
                   aria-label="Mid-loop steering note"
-                  className="min-w-0 flex-1 bg-transparent text-[11px] text-zinc-200 placeholder:text-zinc-600 outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[11px] text-tc-text-2 placeholder:text-tc-subtle outline-none"
                 />
               </div>
 
               {/* Mode + Max Cycles Row */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-                <div className="flex items-center rounded border border-[#2b2b38] bg-[#121218] p-0.5">
+                <div className="flex items-center rounded border border-tc-border bg-tc-surface p-0.5">
                   <button
                     type="button"
                     onClick={() => setLoopMode('full-auto')}
                     className={`rounded px-2 py-0.5 font-medium transition-colors ${
                       loopMode === 'full-auto'
-                        ? 'bg-emerald-500/20 text-emerald-200'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                        : 'text-tc-muted hover:text-tc-text-2'
                     }`}
                   >
                     Full Auto
@@ -1731,15 +1731,15 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     onClick={() => setLoopMode('confirm-prompt')}
                     className={`rounded px-2 py-0.5 font-medium transition-colors ${
                       loopMode === 'confirm-prompt'
-                        ? 'bg-amber-500/20 text-amber-200'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                        : 'text-tc-muted hover:text-tc-text-2'
                     }`}
                   >
                     Confirm Prompt
                   </button>
                 </div>
 
-                <label className="flex items-center gap-1.5 text-zinc-400">
+                <label className="flex items-center gap-1.5 text-tc-muted">
                   <span>Max</span>
                   <input
                     type="number"
@@ -1748,7 +1748,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     value={maxCycles}
                     onChange={(e) => setMaxCycles(Math.max(1, Math.min(20, Number(e.target.value) || 5)))}
                     aria-label="Max cycles"
-                    className="w-12 rounded border border-[#2b2b38] bg-[#09090b] px-1.5 py-0.5 text-center font-mono text-[11px] text-zinc-100 outline-none focus:border-emerald-500/60"
+                    className="w-12 rounded border border-tc-border bg-tc-canvas px-1.5 py-0.5 text-center font-mono text-[11px] text-tc-text outline-none focus:border-emerald-500/60"
                   />
                   <span>cycles</span>
                 </label>
@@ -1770,7 +1770,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={handlePause}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11.5px] font-semibold text-amber-200 hover:bg-amber-500/25"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/25"
                   >
                     <Pause className="h-3.5 w-3.5" />
                     <span>Pause</span>
@@ -1779,7 +1779,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResume}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-[11.5px] font-semibold text-amber-100 hover:bg-amber-500/30"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     <span>
@@ -1802,12 +1802,12 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
               </div>
 
               {/* Status Strip */}
-              <div className="flex items-center justify-between text-[10.5px] text-zinc-400">
+              <div className="flex items-center justify-between text-[10.5px] text-tc-muted">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  {isBusy && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-400" />}
+                  {isBusy && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-700 dark:text-emerald-400" />}
                   <span className="truncate font-mono">{statusBadgeText}</span>
                 </span>
-                <span className="font-mono text-[10px] text-zinc-500 truncate max-w-[140px]">
+                <span className="font-mono text-[10px] text-tc-subtle truncate max-w-[140px]">
                   {workspace.source === 'local' ? `LOCAL · ${workspace.name}` : `VIRTUAL · ${workspace.name}`}
                 </span>
               </div>
@@ -1815,9 +1815,9 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
             {/* 60s Brain Stall Watchdog Banner */}
             {(status === 'generating_prompt' || status === 'reviewing') && brainStalled && (
-              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/45 bg-amber-500/12 p-2.5 text-[11px] text-amber-100 space-y-2">
+              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/45 bg-amber-500/12 p-2.5 text-[11px] text-amber-800 dark:text-amber-100 space-y-2">
                 <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                   <span>No Brain response for 60s. Wait longer, retry this step, or stop cleanly.</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1827,7 +1827,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                       brainLastEventAtRef.current = Date.now();
                       setBrainStalled(false);
                     }}
-                    className="rounded border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-100 hover:bg-amber-500/30"
+                    className="rounded border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
                   >
                     Wait (+60s)
                   </button>
@@ -1838,7 +1838,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                       brainAbortRef.current?.abort();
                       setBrainStalled(false);
                     }}
-                    className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-500/30"
+                    className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:text-sky-100 hover:bg-sky-500/30"
                   >
                     Retry Step
                   </button>
@@ -1855,9 +1855,9 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
             {/* Interrupted Run Recovery Banner */}
             {status === 'interrupted' && (
-              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-100 space-y-2">
+              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-100 space-y-2">
                 <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                   <span>
                     This run was interrupted before finishing (page reload or session closed). All previous cycle logs were preserved.
                   </span>
@@ -1866,14 +1866,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResume}
-                    className="rounded bg-amber-500/25 border border-amber-400/50 px-2.5 py-1 text-[10.5px] font-semibold text-amber-100 hover:bg-amber-500/35"
+                    className="rounded bg-amber-500/25 border border-amber-400/50 px-2.5 py-1 text-[10.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/35"
                   >
                     Resume from Cycle #{Math.max(1, currentCycle)}
                   </button>
                   <button
                     type="button"
                     onClick={handleStartLoop}
-                    className="rounded border border-white/15 bg-zinc-900 px-2.5 py-1 text-[10.5px] text-zinc-200 hover:bg-zinc-800"
+                    className="rounded border border-tc-border-strong bg-tc-surface px-2.5 py-1 text-[10.5px] text-tc-text-2 hover:bg-tc-elevated"
                   >
                     Start Fresh
                   </button>
@@ -1883,12 +1883,12 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
             {/* Banners: Completed / Confirm Prompt / Warning */}
             {status === 'completed' && (
-              <div className="mx-3 mt-2.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 p-2.5 text-[11.5px] text-emerald-100">
-                <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
+              <div className="mx-3 mt-2.5 rounded-md border border-emerald-500/45 bg-emerald-500/12 p-2.5 text-[11.5px] text-emerald-800 dark:text-emerald-100">
+                <div className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-4 w-4" />
                   <span>Task Completed</span>
                 </div>
-                {finalSummary && <p className="mt-1 text-[11px] text-emerald-100/90">{finalSummary}</p>}
+                {finalSummary && <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-100/90">{finalSummary}</p>}
               </div>
             )}
 
@@ -1907,18 +1907,18 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
               const firstAltGemini = altGeminiModels[0];
 
               return (
-                <div className="mx-3 mt-2.5 rounded-md border border-red-500/45 bg-red-500/[0.09] p-2.5 text-[11px] text-red-100 space-y-2">
+                <div className="mx-3 mt-2.5 rounded-md border border-red-500/45 bg-red-500/[0.09] p-2.5 text-[11px] text-red-800 dark:text-red-100 space-y-2">
                   <div className="flex items-start gap-1.5">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-400" />
                     <div className="min-w-0 space-y-1">
-                      <div className="font-semibold text-red-200">
+                      <div className="font-semibold text-red-800 dark:text-red-200">
                         Paused on fatal error (Cycle #{cycleNum}) — Brain retry skipped
                       </div>
-                      <p className="break-words text-[10.5px] text-red-100/90">
+                      <p className="break-words text-[10.5px] text-red-800 dark:text-red-100/90">
                         {info?.message || statusWarning || 'Executor encountered a fatal error.'}
                       </p>
                       {kind === 'conn_refused' && usedClaudeCli && (
-                        <p className="text-[10.5px] text-amber-200/90">
+                        <p className="text-[10.5px] text-amber-800 dark:text-amber-200/90">
                           Hint: Check <code className="font-mono">ANTHROPIC_BASE_URL</code> in{' '}
                           <code className="font-mono">~/.claude/settings.json</code> and any{' '}
                           <code className="font-mono">HTTP_PROXY</code> / <code className="font-mono">HTTPS_PROXY</code> env vars.
@@ -1935,7 +1935,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                           onSelectProviderModel('freellmapi', 'auto');
                           onToast('Switched Executor to TriCode Agent (FreeLLMAPI · auto).', 'success');
                         }}
-                        className="rounded border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 hover:bg-emerald-500/30"
+                        className="rounded border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-100 hover:bg-emerald-500/30"
                       >
                         Switch Executor to TriCode Agent (FreeLLMAPI)
                       </button>
@@ -1950,7 +1950,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                           onSelectProviderModel('freellmapi', 'auto');
                           onToast('Switched Executor to FreeLLMAPI (auto).', 'success');
                         }}
-                        className="rounded border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 hover:bg-emerald-500/30"
+                        className="rounded border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-100 hover:bg-emerald-500/30"
                       >
                         Switch Executor to FreeLLMAPI (auto)
                       </button>
@@ -1962,7 +1962,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                           onSelectProviderModel('gemini', firstAltGemini);
                           onToast(`Switched Executor to gemini:${firstAltGemini}.`, 'info');
                         }}
-                        className="rounded border border-sky-400/45 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-sky-100 hover:bg-sky-500/25"
+                        className="rounded border border-sky-400/45 bg-sky-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-sky-800 dark:text-sky-100 hover:bg-sky-500/25"
                       >
                         Switch Gemini Model ({firstAltGemini})
                       </button>
@@ -1971,7 +1971,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenSettings(activeProviderId)}
-                        className="rounded border border-amber-400/45 bg-amber-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-amber-100 hover:bg-amber-500/25"
+                        className="rounded border border-amber-400/45 bg-amber-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/25"
                       >
                         Open Connected Accounts
                       </button>
@@ -1979,7 +1979,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     <button
                       type="button"
                       onClick={handleResume}
-                      className="rounded border border-white/20 bg-zinc-900 px-2.5 py-1 text-[10.5px] font-semibold text-zinc-100 hover:bg-zinc-800"
+                      className="rounded border border-tc-border-strong bg-tc-surface px-2.5 py-1 text-[10.5px] font-semibold text-tc-text hover:bg-tc-elevated"
                     >
                       Resume Cycle #{cycleNum}
                     </button>
@@ -1989,16 +1989,16 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             })()}
 
             {statusWarning && status !== 'completed' && status !== 'paused_error' && (
-              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-100 space-y-2">
+              <div className="mx-3 mt-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-100 space-y-2">
                 <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                   <span>{statusWarning}</span>
                 </div>
                 {pauseReason === 'max_cycles' && (
                   <button
                     type="button"
                     onClick={handleAddMoreCycles}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/25"
                   >
                     <Plus className="h-3 w-3" />
                     <span>+3 More Cycles</span>
@@ -2010,7 +2010,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             {(status === 'awaiting_confirm' ||
               (status === 'paused' && pauseReason === 'duplicate_prompt' && pendingConfirmPrompt)) && (
               <div className="mx-3 mt-2.5 rounded-md border border-sky-500/40 bg-sky-500/10 p-2.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-200">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   <span>Review Next CLI Prompt (Cycle #{currentCycle})</span>
                 </div>
@@ -2018,7 +2018,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   rows={4}
                   value={pendingConfirmPrompt}
                   onChange={(e) => setPendingConfirmPrompt(e.target.value)}
-                  className="w-full resize-none rounded border border-sky-500/30 bg-[#09090b] p-2 font-mono text-[11px] text-zinc-100 outline-none focus:border-sky-400"
+                  className="w-full resize-none rounded border border-sky-500/30 bg-tc-canvas p-2 font-mono text-[11px] text-tc-text outline-none focus:border-sky-400"
                 />
                 <div className="flex items-center gap-2">
                   <button
@@ -2037,7 +2037,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={handleStop}
-                    className="rounded border border-[#2f2f3d] px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                    className="rounded border border-tc-border px-2 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated"
                   >
                     Cancel
                   </button>
@@ -2048,40 +2048,40 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             {/* Live Brain Stream Preview */}
             {brainStreamPreview && (
               <div className="mx-3 mt-2 rounded border border-violet-500/30 bg-violet-500/[0.06] p-2">
-                <div className="mb-1 text-[9.5px] font-mono uppercase tracking-wider text-violet-300">
+                <div className="mb-1 text-[9.5px] font-mono uppercase tracking-wider text-violet-700 dark:text-violet-300">
                   Brain Thinking (live)…
                 </div>
-                <pre className="max-h-20 overflow-y-auto whitespace-pre-wrap font-mono text-[10px] text-zinc-300">
+                <pre className="max-h-20 overflow-y-auto whitespace-pre-wrap font-mono text-[10px] text-tc-text-2">
                   {brainStreamPreview}
                 </pre>
               </div>
             )}
 
             {/* Shared Unified Runtime Task Plan Card */}
-            <div className="mx-3 mt-2.5 rounded-md border border-[#262632] bg-[#101118] p-2.5 space-y-1.5 text-[10.5px]">
+            <div className="mx-3 mt-2.5 rounded-md border border-tc-border bg-tc-panel p-2.5 space-y-1.5 text-[10.5px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300">
+                <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                   AUTOMATIC CLI — TASK PLAN
                 </span>
-                <span className="font-mono text-[9px] text-zinc-500">
+                <span className="font-mono text-[9px] text-tc-subtle">
                   origin: auto-cli
                 </span>
               </div>
-              <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[9.5px] text-zinc-400">
+              <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[9.5px] text-tc-muted">
                 <span>
-                  Skills: <strong className="text-zinc-200">{runtimeReadiness.skillsAvailable}</strong>
+                  Skills: <strong className="text-tc-text-2">{runtimeReadiness.skillsAvailable}</strong>
                   {runtimeReadiness.skillsActive > 0 ? ` (${runtimeReadiness.skillsActive} active)` : ''}
                 </span>
                 <span>
-                  Agents: <strong className="text-zinc-200">{runtimeReadiness.agentsAvailable}</strong>
+                  Agents: <strong className="text-tc-text-2">{runtimeReadiness.agentsAvailable}</strong>
                   {runtimeReadiness.agentsExecuting > 0 ? ` (${runtimeReadiness.agentsExecuting} running)` : ''}
                 </span>
-                <span>Cmds: <strong className="text-zinc-200">{runtimeReadiness.commandsRegistered}</strong></span>
-                <span>Hooks: <strong className="text-zinc-200">{runtimeReadiness.hooksEnabled}</strong></span>
-                <span>MCP: <strong className="text-zinc-200">{runtimeReadiness.mcpConnected}/{runtimeReadiness.mcpTotal}</strong></span>
-                <span>Plugins: <strong className="text-zinc-200">{runtimeReadiness.pluginsActive}/{runtimeReadiness.pluginsTotal}</strong></span>
+                <span>Cmds: <strong className="text-tc-text-2">{runtimeReadiness.commandsRegistered}</strong></span>
+                <span>Hooks: <strong className="text-tc-text-2">{runtimeReadiness.hooksEnabled}</strong></span>
+                <span>MCP: <strong className="text-tc-text-2">{runtimeReadiness.mcpConnected}/{runtimeReadiness.mcpTotal}</strong></span>
+                <span>Plugins: <strong className="text-tc-text-2">{runtimeReadiness.pluginsActive}/{runtimeReadiness.pluginsTotal}</strong></span>
                 <span>
-                  Mem: <strong className="text-zinc-200">{runtimeReadiness.memoryTotal}</strong>
+                  Mem: <strong className="text-tc-text-2">{runtimeReadiness.memoryTotal}</strong>
                   {runtimeReadiness.memoryPendingCandidates > 0 ? ` (${runtimeReadiness.memoryPendingCandidates} pending)` : ''}
                 </span>
               </div>
@@ -2093,8 +2093,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                         activeTargetCommand.status === 'blocked' ||
                         activeTargetCommand.status === 'denied' ||
                         activeTargetCommand.status === 'error'
-                          ? 'border-rose-500/35 bg-rose-500/12 text-rose-200'
-                          : 'border-amber-500/35 bg-amber-500/12 text-amber-200'
+                          ? 'border-rose-500/35 bg-rose-500/12 text-rose-800 dark:text-rose-200'
+                          : 'border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-200'
                       }`}
                     >
                       {activeTargetCommand.command}
@@ -2102,14 +2102,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     </span>
                   )}
                   {activeTargetAgent && (
-                    <span className="rounded border border-sky-500/35 bg-sky-500/12 px-1.5 py-0.5 text-sky-200">
+                    <span className="rounded border border-sky-500/35 bg-sky-500/12 px-1.5 py-0.5 text-sky-800 dark:text-sky-200">
                       @agent-{activeTargetAgent}
                     </span>
                   )}
                   {lastRoutedSkills.map((sk) => (
                     <span
                       key={sk}
-                      className="rounded border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-violet-200"
+                      className="rounded border border-violet-500/35 bg-violet-500/12 px-1.5 py-0.5 text-violet-800 dark:text-violet-200"
                     >
                       {sk}
                     </span>
@@ -2117,14 +2117,14 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                 </div>
               )}
               {taskPlanSteps.length > 0 && (
-                <div className="space-y-1 border-t border-[#222430] pt-1.5">
+                <div className="space-y-1 border-t border-tc-border pt-1.5">
                   {taskPlanSteps.map((step, idx) => (
                     <div key={step.id} className="flex items-center justify-between gap-2 text-[10px]">
-                      <span className="truncate text-zinc-200">
+                      <span className="truncate text-tc-text-2">
                         {idx + 1}. {step.title}
-                        {step.agentName ? <span className="ml-1 font-mono text-[9px] text-sky-300">@{step.agentName}</span> : null}
+                        {step.agentName ? <span className="ml-1 font-mono text-[9px] text-sky-700 dark:text-sky-300">@{step.agentName}</span> : null}
                       </span>
-                      <span className="shrink-0 font-mono text-[9px] text-zinc-400">
+                      <span className="shrink-0 font-mono text-[9px] text-tc-muted">
                         {step.status}
                       </span>
                     </div>
@@ -2135,17 +2135,17 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
             {/* Live Orchestration Timeline */}
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
-              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-tc-subtle">
                 <span>Live Orchestration Timeline</span>
                 <span>{cycles.length} cycle{cycles.length === 1 ? '' : 's'}</span>
               </div>
 
               {cycles.length === 0 ? (
-                <div className="rounded-md border border-dashed border-[#262632] bg-[#0e0f14] p-4 text-center text-[11px] text-zinc-500">
-                  <Workflow className="mx-auto mb-2 h-5 w-5 text-zinc-600" />
-                  <p className="text-zinc-400 font-medium">Autonomous Brain ↔ CLI Loop</p>
+                <div className="rounded-md border border-dashed border-tc-border bg-tc-panel p-4 text-center text-[11px] text-tc-subtle">
+                  <Workflow className="mx-auto mb-2 h-5 w-5 text-tc-subtle" />
+                  <p className="text-tc-muted font-medium">Autonomous Brain ↔ CLI Loop</p>
                   <p className="mt-1 leading-relaxed">
-                    Enter your goal above and click <strong className="text-emerald-400">Start Auto Loop</strong>. The Brain will draft prompts, execute them in the CLI pane on the right, inspect real outputs &amp; errors, and iterate until DONE.
+                    Enter your goal above and click <strong className="text-emerald-700 dark:text-emerald-400">Start Auto Loop</strong>. The Brain will draft prompts, execute them in the CLI pane on the right, inspect real outputs &amp; errors, and iterate until DONE.
                   </p>
                 </div>
               ) : (
@@ -2155,22 +2155,22 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   return (
                     <div
                       key={c.cycle}
-                      className="rounded-md border border-[#262632] bg-[#111218] overflow-hidden"
+                      className="rounded-md border border-tc-border bg-tc-surface overflow-hidden"
                     >
                       <button
                         type="button"
                         onClick={() =>
                           setExpandedCycles((prev) => ({ ...prev, [c.cycle]: !open }))
                         }
-                        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-[#161820]"
+                        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-tc-surface"
                       >
                         <div className="flex min-w-0 items-center gap-1.5">
                           {open ? (
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-tc-subtle" />
                           ) : (
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-tc-subtle" />
                           )}
-                          <span className="font-mono text-[11px] font-semibold text-zinc-200">
+                          <span className="font-mono text-[11px] font-semibold text-tc-text-2">
                             Cycle #{c.cycle}
                           </span>
                         </div>
@@ -2182,13 +2182,13 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                       </button>
 
                       {open && (
-                        <div className="border-t border-[#222430] px-2.5 py-2 space-y-2 text-[11px]">
+                        <div className="border-t border-tc-border px-2.5 py-2 space-y-2 text-[11px]">
                           {c.livePhaseLabel && (
-                            <div className="flex items-center gap-1.5 rounded border border-emerald-500/25 bg-emerald-500/[0.08] px-2 py-1 font-mono text-[10px] text-emerald-200">
-                              <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-400" />
+                            <div className="flex items-center gap-1.5 rounded border border-emerald-500/25 bg-emerald-500/[0.08] px-2 py-1 font-mono text-[10px] text-emerald-800 dark:text-emerald-200">
+                              <Loader2 className="h-3 w-3 shrink-0 animate-spin text-emerald-700 dark:text-emerald-400" />
                               <span className="truncate">{c.livePhaseLabel}</span>
                               {cliHeartbeat?.isRunning && (
-                                <span className="ml-auto shrink-0 tabular-nums text-emerald-300/80">
+                                <span className="ml-auto shrink-0 tabular-nums text-emerald-700 dark:text-emerald-300/80">
                                   {cliHeartbeat.elapsedSec}s
                                 </span>
                               )}
@@ -2197,10 +2197,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
                           {c.generatedPrompt && (
                             <div>
-                              <div className="mb-0.5 font-mono text-[9.5px] uppercase text-sky-400">
+                              <div className="mb-0.5 font-mono text-[9.5px] uppercase text-sky-700 dark:text-sky-400">
                                 Brain Prompt
                               </div>
-                              <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-[#09090b] p-2 font-mono text-[10.5px] text-zinc-200">
+                              <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-tc-canvas p-2 font-mono text-[10.5px] text-tc-text-2">
                                 {c.generatedPrompt}
                               </pre>
                             </div>
@@ -2208,13 +2208,13 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
                           {c.executionReport && (
                             <div>
-                              <div className="mb-0.5 font-mono text-[9.5px] uppercase text-emerald-400">
+                              <div className="mb-0.5 font-mono text-[9.5px] uppercase text-emerald-700 dark:text-emerald-400">
                                 CLI Execution Summary
                               </div>
-                              <div className="rounded bg-[#09090b] p-2 font-mono text-[10px] text-zinc-300 space-y-1">
+                              <div className="rounded bg-tc-canvas p-2 font-mono text-[10px] text-tc-text-2 space-y-1">
                                 <div>
                                   Files modified:{' '}
-                                  <span className="text-zinc-100">
+                                  <span className="text-tc-text">
                                     {c.executionReport.modifiedFiles.length > 0
                                       ? `${c.executionReport.modifiedFiles.join(', ')} (+${c.executionReport.diffStats.additions}/-${c.executionReport.diffStats.deletions})`
                                       : 'none'}
@@ -2222,11 +2222,11 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                                 </div>
                                 <div>
                                   Commands run:{' '}
-                                  <span className="text-zinc-100">
+                                  <span className="text-tc-text">
                                     {c.executionReport.commandsRun.length}
                                   </span>
                                   {c.executionReport.commandsRun.length > 0 && (
-                                    <span className="ml-1 text-zinc-500">
+                                    <span className="ml-1 text-tc-subtle">
                                       (exit:{' '}
                                       {c.executionReport.commandsRun
                                         .map((cmd) => cmd.exitCode ?? '?')
@@ -2236,11 +2236,11 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                                   )}
                                 </div>
                                 {c.executionReport.toolErrors.length > 0 && (
-                                  <div className="text-red-300">
+                                  <div className="text-red-700 dark:text-red-300">
                                     Errors: {c.executionReport.toolErrors.length}
                                   </div>
                                 )}
-                                <div className="text-zinc-500">
+                                <div className="text-tc-subtle">
                                   {(c.executionReport.durationMs / 1000).toFixed(1)}s ·{' '}
                                   {c.executionReport.provider}:{c.executionReport.model}
                                 </div>
@@ -2250,23 +2250,23 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
                           {c.reviewDecision && (
                             <div>
-                              <div className="mb-0.5 flex items-center justify-between font-mono text-[9.5px] uppercase text-violet-300">
+                              <div className="mb-0.5 flex items-center justify-between font-mono text-[9.5px] uppercase text-violet-700 dark:text-violet-300">
                                 <span>Brain Review</span>
                                 <span
                                   className={
                                     c.reviewDecision.status === 'DONE'
-                                      ? 'text-emerald-300'
-                                      : 'text-amber-300'
+                                      ? 'text-emerald-700 dark:text-emerald-300'
+                                      : 'text-amber-700 dark:text-amber-300'
                                   }
                                 >
                                   {c.reviewDecision.status}
                                 </span>
                               </div>
-                              <p className="rounded bg-[#09090b] p-2 text-[10.5px] text-zinc-200 leading-relaxed">
+                              <p className="rounded bg-tc-canvas p-2 text-[10.5px] text-tc-text-2 leading-relaxed">
                                 {c.reviewDecision.summary}
                               </p>
                               {c.reviewDecision.issues_found.length > 0 && (
-                                <ul className="mt-1 list-disc pl-4 text-[10px] text-amber-200/90 space-y-0.5">
+                                <ul className="mt-1 list-disc pl-4 text-[10px] text-amber-800 dark:text-amber-200/90 space-y-0.5">
                                   {c.reviewDecision.issues_found.map((iss, idx) => (
                                     <li key={idx}>{iss}</li>
                                   ))}
@@ -2280,7 +2280,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                               {c.keySwitchEvents.map((evLine, idx) => (
                                 <div
                                   key={idx}
-                                  className="rounded border border-amber-500/25 bg-amber-500/[0.08] px-2 py-1 font-mono text-[9.5px] text-amber-200"
+                                  className="rounded border border-amber-500/25 bg-amber-500/[0.08] px-2 py-1 font-mono text-[9.5px] text-amber-800 dark:text-amber-200"
                                 >
                                   {evLine}
                                 </div>
@@ -2289,7 +2289,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                           )}
 
                           {c.error && (
-                            <div className="rounded border border-red-500/30 bg-red-500/10 p-2 font-mono text-[10px] text-red-200">
+                            <div className="rounded border border-red-500/30 bg-red-500/10 p-2 font-mono text-[10px] text-red-800 dark:text-red-200">
                               {c.error}
                             </div>
                           )}
@@ -2310,20 +2310,20 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             onMouseDown={() => {
               draggingRef.current = true;
             }}
-            className="hidden lg:block w-1 shrink-0 cursor-col-resize bg-[#18181f] hover:bg-emerald-500/50 transition-colors"
+            className="hidden lg:block w-1 shrink-0 cursor-col-resize bg-tc-elevated hover:bg-emerald-500/50 transition-colors"
           />
         </>
       ) : (
-        <div className="flex flex-row lg:flex-col w-full lg:w-9 shrink-0 items-center border-b lg:border-b-0 lg:border-r border-[#26262e] bg-[#0c0d11] px-2 lg:px-0 py-1.5 lg:py-2 gap-2">
+        <div className="flex flex-row lg:flex-col w-full lg:w-9 shrink-0 items-center border-b lg:border-b-0 lg:border-r border-tc-border bg-tc-panel px-2 lg:px-0 py-1.5 lg:py-2 gap-2">
           <button
             type="button"
             onClick={() => setLeftOpen(true)}
-            className="rounded p-1.5 text-emerald-400 hover:bg-zinc-800"
+            className="rounded p-1.5 text-emerald-700 dark:text-emerald-400 hover:bg-tc-elevated"
             title="Expand Brain / Orchestrator panel"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
-          <Brain className="h-4 w-4 text-zinc-500" />
+          <Brain className="h-4 w-4 text-tc-subtle" />
         </div>
       )}
 

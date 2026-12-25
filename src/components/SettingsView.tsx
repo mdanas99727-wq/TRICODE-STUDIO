@@ -60,6 +60,8 @@ import { LocalToolsPanel } from './LocalToolsPanel';
 import { IntegrationManagerPanel } from './IntegrationManagerPanel';
 import { MagpieConnectionsPanel } from './MagpieConnectionsPanel';
 import { ModelEcosystemPanel } from './ModelEcosystemPanel';
+import { ThemeToggle } from './ui/ThemeToggle';
+import type { ThemeMode } from '../lib/theme';
 import type { MagpieDiscoveredModel } from '../lib/localAi';
 
 interface HealthCheckRow {
@@ -87,6 +89,9 @@ interface SettingsViewProps {
   highlightProvider?: ProviderId;
   userEmail?: string | null;
   cloudSyncProps?: CloudSyncPanelProps;
+  theme?: ThemeMode;
+  onSetTheme?: (next: ThemeMode) => void;
+  onToggleTheme?: () => void;
   onToast: (msg: string, kind?: 'info' | 'success' | 'error') => void;
 }
 
@@ -109,6 +114,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   highlightProvider,
   userEmail,
   cloudSyncProps,
+  theme = 'dark',
+  onSetTheme,
+  onToggleTheme,
   onToast,
 }) => {
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -573,16 +581,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#09090b] p-6">
+    <div className="h-full overflow-y-auto bg-tc-canvas p-6">
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4 border-b border-[#26262e] pb-4">
+        <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4 border-b border-tc-border pb-4">
           <div className="min-w-0">
-            <h1 className="text-lg font-semibold text-zinc-100">Settings &amp; Providers</h1>
-            <p className="mt-1 text-xs text-zinc-400">
-              Unified transport routing, FreeLLMAPI Desktop (127.0.0.1:31415), Claude CLI, ChatGPT PKCE, Ollama, and Local Companion Bridge.
+            <h1 className="text-xl font-semibold tracking-tight text-tc-text">Settings &amp; Providers</h1>
+            <p className="mt-1 text-xs text-tc-muted">
+              Appearance, transport routing, FreeLLMAPI Desktop (127.0.0.1:31415), Claude CLI, ChatGPT PKCE, Ollama, and Local Companion Bridge.
             </p>
           </div>
-          <label className="flex shrink-0 items-center gap-2 rounded-md border border-[#2b2b36] bg-[#111116] px-3 py-2 text-[11px] text-zinc-300 cursor-pointer whitespace-nowrap">
+          <label className="flex shrink-0 items-center gap-2 rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[11px] text-tc-text-2 cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
               checked={syncKeysOptIn}
@@ -593,8 +601,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </label>
         </div>
 
-        <div className="flex items-start gap-2.5 rounded-md border border-white/[0.08] bg-[#0f1014] p-3.5 text-xs text-zinc-400">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-tc-border bg-tc-surface p-4 tc-shadow-sm">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-tc-text">Appearance</h2>
+            <p className="mt-0.5 text-xs text-tc-muted">
+              Choose between Midnight Graphite (dark) and Alabaster Slate (light). Saved automatically on this device.
+            </p>
+          </div>
+          <ThemeToggle
+            theme={theme}
+            onToggle={() => onToggleTheme?.()}
+            onSelect={onSetTheme}
+            variant="segmented"
+          />
+        </section>
+
+        <div className="flex items-start gap-2.5 rounded-xl border border-tc-border bg-tc-panel p-3.5 text-xs text-tc-muted">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-tc-accent-text" />
           <span>
             API keys belong strictly to you, are AES-GCM encrypted locally (optional encrypted cloud vault sync below), never logged, and routed exclusively through your selected Transport. Google Sign-In authenticates into TriCode Studio only.
           </span>
@@ -607,8 +630,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <section id="accounts-hub" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">Connected Accounts</h2>
-              <p className="text-[11px] text-zinc-500">
+              <h2 className="text-sm font-semibold text-tc-text">Connected Accounts</h2>
+              <p className="text-[11px] text-tc-subtle">
                 Every card clearly distinguishes <strong>Free (No Card)</strong>, <strong>Local Gateway</strong>, and <strong>Paid Subscription</strong> access. Owner Gemini keys are disabled on this public app.
               </p>
             </div>
@@ -616,19 +639,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="grid gap-3 md:grid-cols-2">
             {/* 1. Google / TriCode App Login */}
-            <div className="rounded-lg border border-white/[0.08] bg-[#0f1014] p-3.5 space-y-2">
+            <div className="rounded-lg border border-tc-border bg-tc-panel p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-zinc-100">Google / TriCode App Login</span>
-                  <span className="rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                  <span className="text-xs font-semibold text-tc-text">Google / TriCode App Login</span>
+                  <span className="rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
                     Free
                   </span>
                 </div>
-                <span className="font-mono text-[10px] text-emerald-400">
+                <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
                   {userEmail ? 'Signed In' : 'Local Only'}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[11px] text-tc-muted">
                 {userEmail
                   ? `${userEmail} — saves your own workspaces, chats, votes, and prompt library.`
                   : 'Saves your own workspaces, chats, votes, and prompt library. Separate from Model Access.'}
@@ -654,33 +677,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (!pr) return null;
               const isFreeLlm = pid === 'freellmapi';
               return (
-                <div key={pid} className="rounded-lg border border-white/[0.08] bg-[#0f1014] p-3.5 space-y-2">
+                <div key={pid} className="rounded-lg border border-tc-border bg-tc-panel p-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-zinc-100">
+                      <span className="text-xs font-semibold text-tc-text">
                         {isFreeLlm ? 'FreeLLMAPI Gateway' : 'Ollama Local'}
                       </span>
-                      <span className="rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                      <span className="rounded border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-300">
                         {isFreeLlm ? 'Free · Recommended' : 'Free · Offline'}
                       </span>
                     </div>
-                    <span className={`font-mono text-[10px] ${st?.healthy ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                    <span className={`font-mono text-[10px] ${st?.healthy ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-subtle'}`}>
                       {st?.healthy
                         ? `Connected${pr.models.length ? ` · ${pr.models.length} models` : ''}`
                         : 'Configure'}
                     </span>
                   </div>
-                  <p className="text-[10.5px] text-zinc-400">
+                  <p className="text-[10.5px] text-tc-muted">
                     {isFreeLlm
                       ? '#1 zero-cost option alongside your own Gemini key. Routes through Companion Bridge.'
                       : 'Runs open-weight models completely offline on your own machine.'}
                   </p>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-[10px] text-zinc-500">{pr.baseUrl}</span>
+                    <span className="truncate font-mono text-[10px] text-tc-subtle">{pr.baseUrl}</span>
                     <button
                       type="button"
                       onClick={() => handleAutoDetect(pr)}
-                      className="shrink-0 rounded border border-white/[0.09] bg-[#16181f] px-2 py-1 text-[10.5px] text-zinc-200 hover:border-emerald-500/40"
+                      className="shrink-0 rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-text-2 hover:border-emerald-500/40"
                     >
                       {detectingId === pid ? 'Detecting…' : 'Test / Detect'}
                     </button>
@@ -696,18 +719,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               const cliConnected = Boolean(bridge.connected && bridge.claudeCliAvailable);
               const isApiMode = claudeProv?.authMode === 'api-key';
               return (
-                <div className="rounded-lg border border-amber-500/20 bg-[#0f1014] p-3.5 space-y-2.5 md:col-span-2">
+                <div className="rounded-lg border border-amber-500/20 bg-tc-panel p-3.5 space-y-2.5 md:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-zinc-100">Claude (Anthropic)</span>
-                      <span className="rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] text-amber-200">
+                      <span className="text-xs font-semibold text-tc-text">Claude (Anthropic)</span>
+                      <span className="rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] text-amber-800 dark:text-amber-200">
                         Paid Plan Only (CLI)
                       </span>
-                      <span className="rounded border border-white/[0.09] bg-[#16181f] px-1.5 py-0.5 font-mono text-[9px] text-zinc-300">
+                      <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9px] text-tc-text-2">
                         API Key Option
                       </span>
                     </div>
-                    <span className={`font-mono text-[10px] ${cliConnected || claudeProv?.apiKey ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    <span className={`font-mono text-[10px] ${cliConnected || claudeProv?.apiKey ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
                       {cliConnected
                         ? bridge.claudeAuthStatus === 'logged_in'
                           ? `Connected${bridge.claudeAuthEmail ? ` · ${bridge.claudeAuthEmail}` : ''}`
@@ -718,8 +741,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </span>
                   </div>
 
-                  <p className="text-[10.5px] leading-relaxed text-zinc-400">
-                    <strong className="text-amber-200">Requires Claude Pro, Max, or Ultra.</strong> Free Claude accounts hit &ldquo;Choose a plan to use Claude Code&rdquo;, and Anthropic&apos;s AUP prohibits routing consumer OAuth tokens through third-party apps without the official <code className="text-zinc-200">claude</code> CLI.
+                  <p className="text-[10.5px] leading-relaxed text-tc-muted">
+                    <strong className="text-amber-800 dark:text-amber-200">Requires Claude Pro, Max, or Ultra.</strong> Free Claude accounts hit &ldquo;Choose a plan to use Claude Code&rdquo;, and Anthropic&apos;s AUP prohibits routing consumer OAuth tokens through third-party apps without the official <code className="text-tc-text-2">claude</code> CLI.
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -728,8 +751,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onClick={() => updateAndClearError('claude', { authMode: 'claude-cli', transport: 'bridge', requiresKey: false })}
                       className={`rounded border px-2.5 py-1 text-[10.5px] font-medium ${
                         !isApiMode
-                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-100'
-                          : 'border-white/[0.09] bg-[#16181f] text-zinc-400 hover:text-zinc-200'
+                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:text-amber-100'
+                          : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
                       }`}
                     >
                       Claude Code CLI (Paid Pro / Max / Ultra)
@@ -739,8 +762,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onClick={() => updateAndClearError('claude', { authMode: 'api-key', transport: 'proxy', requiresKey: true })}
                       className={`rounded border px-2.5 py-1 text-[10.5px] font-medium ${
                         isApiMode
-                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-100'
-                          : 'border-white/[0.09] bg-[#16181f] text-zinc-400 hover:text-zinc-200'
+                          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-100'
+                          : 'border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text-2'
                       }`}
                     >
                       Anthropic API Key (BYOK)
@@ -751,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         const free = providers.find((x) => x.id === 'freellmapi');
                         if (free) void handleAutoDetect(free);
                       }}
-                      className="ml-auto rounded border border-emerald-500/25 bg-emerald-500/[0.07] px-2 py-0.5 text-[10px] text-emerald-300 hover:bg-emerald-500/15"
+                      className="ml-auto rounded border border-emerald-500/25 bg-emerald-500/[0.07] px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
                     >
                       No paid Claude plan? Use FreeLLMAPI instead.
                     </button>
@@ -775,7 +798,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               res.ok ? 'success' : 'error'
                             );
                           }}
-                          className="flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+                          className="flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                         >
                           <Terminal className="h-3 w-3" />
                           <span>Launch `claude auth login` (Requires Claude Pro, Max, or Ultra)</span>
@@ -784,7 +807,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           aria-label="Active Claude CLI config profile"
                           value={claudeProv?.claudeConfigDir || ''}
                           onChange={(e) => updateAndClearError('claude', { claudeConfigDir: e.target.value, authMode: 'claude-cli' })}
-                          className="rounded border border-white/[0.09] bg-[#16181f] px-2 py-1 font-mono text-[10.5px] text-zinc-200 outline-none"
+                          className="rounded border border-tc-border bg-tc-surface px-2 py-1 font-mono text-[10.5px] text-tc-text-2 outline-none"
                         >
                           <option value="">Default (~/.claude)</option>
                           {profiles.map((prof) => (
@@ -799,13 +822,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           value={newProfileLabel}
                           onChange={(e) => setNewProfileLabel(e.target.value)}
                           placeholder="Profile label (e.g. Work)"
-                          className="w-36 rounded border border-white/[0.08] bg-[#09090b] px-2 py-1 text-[10.5px] text-zinc-200 placeholder:text-zinc-600 outline-none"
+                          className="w-36 rounded border border-tc-border bg-tc-canvas px-2 py-1 text-[10.5px] text-tc-text-2 placeholder:text-tc-subtle outline-none"
                         />
                         <input
                           value={newProfileDir}
                           onChange={(e) => setNewProfileDir(e.target.value)}
                           placeholder="CLAUDE_CONFIG_DIR path"
-                          className="min-w-[160px] flex-1 rounded border border-white/[0.08] bg-[#09090b] px-2 py-1 font-mono text-[10.5px] text-zinc-200 placeholder:text-zinc-600 outline-none"
+                          className="min-w-[160px] flex-1 rounded border border-tc-border bg-tc-canvas px-2 py-1 font-mono text-[10.5px] text-tc-text-2 placeholder:text-tc-subtle outline-none"
                         />
                         <button
                           type="button"
@@ -824,14 +847,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             setNewProfileDir('');
                             onToast('Added CLAUDE_CONFIG_DIR profile.', 'success');
                           }}
-                          className="rounded border border-white/[0.09] bg-[#16181f] px-2 py-1 text-[10.5px] text-zinc-200 hover:border-emerald-500/40"
+                          className="rounded border border-tc-border bg-tc-surface px-2 py-1 text-[10.5px] text-tc-text-2 hover:border-emerald-500/40"
                         >
                           + Save Profile
                         </button>
                       </div>
                     </>
                   ) : (
-                    <p className="text-[10.5px] text-zinc-400">
+                    <p className="text-[10.5px] text-tc-muted">
                       Paste your Anthropic API key inside the Claude provider card below (AES-GCM encrypted locally).
                     </p>
                   )}
@@ -845,24 +868,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               const pkceConnected = Boolean(oa?.pkce?.connected);
               const hasKey = Boolean(oa?.apiKey?.trim());
               return (
-                <div className="rounded-lg border border-amber-500/20 bg-[#0f1014] p-3.5 space-y-2.5 md:col-span-2">
+                <div className="rounded-lg border border-amber-500/20 bg-tc-panel p-3.5 space-y-2.5 md:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-semibold text-zinc-100">OpenAI / ChatGPT</span>
-                      <span className="rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] text-amber-200">
+                      <span className="text-xs font-semibold text-tc-text">OpenAI / ChatGPT</span>
+                      <span className="rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] text-amber-800 dark:text-amber-200">
                         Paid Plan Only (PKCE)
                       </span>
-                      <span className="rounded border border-white/[0.09] bg-[#16181f] px-1.5 py-0.5 font-mono text-[9px] text-zinc-300">
+                      <span className="rounded border border-tc-border bg-tc-surface px-1.5 py-0.5 font-mono text-[9px] text-tc-text-2">
                         API Key Option
                       </span>
                     </div>
-                    <span className={`font-mono text-[10px] ${pkceConnected || hasKey ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                    <span className={`font-mono text-[10px] ${pkceConnected || hasKey ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-muted'}`}>
                       {pkceConnected ? 'PKCE Connected' : hasKey ? 'API Key Saved' : 'Not Connected'}
                     </span>
                   </div>
-                  <p className="text-[10.5px] leading-relaxed text-zinc-400">
-                    <strong className="text-amber-200">Go · Plus · Pro · Business (Not Free) · Local/Self-Hosted Only.</strong>{' '}
-                    Loopback callback <code className="font-mono text-zinc-300">127.0.0.1:1455</code> only completes when running TriCode Studio locally/self-hosted (not on <code className="font-mono text-zinc-300">tricode-studio.ai.studio</code>). Or paste your own OpenAI API key below.
+                  <p className="text-[10.5px] leading-relaxed text-tc-muted">
+                    <strong className="text-amber-800 dark:text-amber-200">Go · Plus · Pro · Business (Not Free) · Local/Self-Hosted Only.</strong>{' '}
+                    Loopback callback <code className="font-mono text-tc-text-2">127.0.0.1:1455</code> only completes when running TriCode Studio locally/self-hosted (not on <code className="font-mono text-tc-text-2">tricode-studio.ai.studio</code>). Or paste your own OpenAI API key below.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -872,14 +895,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         updateAndClearError('openai', { authMode: 'chatgpt-pkce' });
                         void handleStartPkce(oa);
                       }}
-                      className="rounded border border-amber-500/40 bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20"
+                      className="rounded border border-amber-500/40 bg-amber-500/12 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/20"
                     >
                       Sign in with ChatGPT (PKCE · Local Only)
                     </button>
                     <button
                       type="button"
                       onClick={() => updateAndClearError('openai', { authMode: 'api-key', requiresKey: true })}
-                      className="rounded border border-white/[0.09] bg-[#16181f] px-2.5 py-1 text-[11px] text-zinc-200 hover:border-emerald-500/40"
+                      className="rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] text-tc-text-2 hover:border-emerald-500/40"
                     >
                       OpenAI API Key (BYOK)
                     </button>
@@ -889,7 +912,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         const free = providers.find((x) => x.id === 'freellmapi');
                         if (free) void handleAutoDetect(free);
                       }}
-                      className="ml-auto rounded border border-emerald-500/25 bg-emerald-500/[0.07] px-2 py-0.5 text-[10px] text-emerald-300 hover:bg-emerald-500/15"
+                      className="ml-auto rounded border border-emerald-500/25 bg-emerald-500/[0.07] px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15"
                     >
                       No paid ChatGPT plan? Use FreeLLMAPI or your own Free Gemini Key instead.
                     </button>
@@ -899,8 +922,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             })()}
           </div>
 
-          <p className="text-[10.5px] text-zinc-500 leading-relaxed">
-            Compliance note: Anthropic&apos;s Nov 12, 2026 AUP prohibits routing consumer Claude Free/Pro/Max OAuth tokens directly through third-party apps without the official <code className="text-zinc-300">claude</code> CLI; TriCode uses only the official local <code className="text-zinc-300">claude</code> CLI or your own API key.
+          <p className="text-[10.5px] text-tc-subtle leading-relaxed">
+            Compliance note: Anthropic&apos;s Nov 12, 2026 AUP prohibits routing consumer Claude Free/Pro/Max OAuth tokens directly through third-party apps without the official <code className="text-tc-text-2">claude</code> CLI; TriCode uses only the official local <code className="text-tc-text-2">claude</code> CLI or your own API key.
           </p>
         </section>
 
@@ -920,30 +943,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={p.id}
                 className={`rounded-lg border p-5 transition-colors ${
                   isHighlighted
-                    ? 'border-amber-500/60 bg-[#131319]'
-                    : 'border-[#26262e] bg-[#0f0f14]'
+                    ? 'border-amber-500/60 bg-tc-surface'
+                    : 'border-tc-border bg-tc-panel'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-semibold text-zinc-100">{p.label}</h2>
+                    <h2 className="text-sm font-semibold text-tc-text">{p.label}</h2>
                     <span
                       className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
                         isFreeWeb
-                          ? 'border-amber-500/40 bg-amber-500/12 text-amber-200'
-                          : 'border-[#2f2f39] bg-[#16161d] text-zinc-300'
+                          ? 'border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200'
+                          : 'border-tc-border bg-tc-surface text-tc-text-2'
                       }`}
                     >
                       {authBadge}
                     </span>
                     {isFreeWeb ? (
-                      <span className="font-mono text-[10px] text-emerald-400">
+                      <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
                         ready · no API key needed
                       </span>
                     ) : st ? (
                       <span
                         className={`font-mono text-[10px] tabular-nums ${
-                          st.healthy ? 'text-emerald-400' : 'text-red-400'
+                          st.healthy ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                         }`}
                       >
                         {st.healthy
@@ -958,7 +981,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => handleAutoDetect(p)}
                         disabled={detectingId === p.id}
-                        className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
+                        className="flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
                       >
                         {detectingId === p.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -973,7 +996,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => handleFetchModels(p)}
                         disabled={fetchingId === p.id}
-                        className="flex items-center gap-1 rounded border border-[#2f2f39] bg-[#16161d] px-2.5 py-1.5 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+                        className="flex items-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 hover:border-tc-border-strong disabled:opacity-50"
                       >
                         {fetchingId === p.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -988,7 +1011,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => handleTestProvider(p)}
                         disabled={testingId === p.id}
-                        className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                        className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
                       >
                         {testingId === p.id ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1003,9 +1026,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Gemini BYOK */}
                 {p.id === 'gemini' ? (
-                  <div className="mt-3 space-y-2.5 rounded-md border border-[#22222b] bg-[#0b0b0f] px-3.5 py-3 text-xs">
+                  <div className="mt-3 space-y-2.5 rounded-md border border-tc-border bg-tc-panel px-3.5 py-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className={p.apiKey?.trim() ? 'text-emerald-300' : 'text-amber-300'}>
+                      <span className={p.apiKey?.trim() ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
                         {p.apiKey?.trim()
                           ? 'Using your own encrypted Gemini API key (sent strictly via x-gemini-api-key header).'
                           : 'Owner Gemini key is disabled. Paste your own Free Tier key in Connected Accounts above.'}
@@ -1014,7 +1037,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         aria-label="Default Gemini model"
                         value={p.defaultModel}
                         onChange={(e) => onUpdateProvider('gemini', { defaultModel: e.target.value })}
-                        className="rounded border border-[#2f2f39] bg-[#141418] px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+                        className="rounded border border-tc-border bg-tc-surface px-2.5 py-1 font-mono text-[11px] text-tc-text"
                       >
                         {p.models.map((m) => (
                           <option key={m} value={m}>
@@ -1029,14 +1052,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {/* Claude Auth Mode + Compliance Note */}
                     {p.id === 'claude' && (
                       <div className="space-y-2.5">
-                        <div className="flex items-start gap-2 rounded-md border border-zinc-700/60 bg-[#121218] px-3 py-2 text-[11px] text-zinc-400">
-                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <div className="flex items-start gap-2 rounded-md border border-tc-border/60 bg-tc-surface px-3 py-2 text-[11px] text-tc-muted">
+                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                           <span>
-                            Anthropic forbids routing consumer Claude OAuth tokens through third-party apps. Free Web Account mode uses your own Google-signed-in <code className="font-mono text-zinc-200">claude.ai</code> account safely via Launch &amp; Paste Back — no API key or token extraction required.
+                            Anthropic forbids routing consumer Claude OAuth tokens through third-party apps. Free Web Account mode uses your own Google-signed-in <code className="font-mono text-tc-text-2">claude.ai</code> account safely via Launch &amp; Paste Back — no API key or token extraction required.
                           </span>
                         </div>
                         <label className="block text-[11px]">
-                          <span className="mb-1 block text-zinc-400">Claude Auth Mode</span>
+                          <span className="mb-1 block text-tc-muted">Claude Auth Mode</span>
                           <select
                             value={(p.authMode as ClaudeAuthMode) || 'free-web'}
                             onChange={(e) => {
@@ -1062,7 +1085,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     : 'https://api.anthropic.com',
                               });
                             }}
-                            className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100"
+                            className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text"
                           >
                             <option value="free-web">Free Web Account (No API Key — Launch &amp; Paste Back)</option>
                             <option value="claude-cli">Official Local Claude CLI (via Companion Bridge)</option>
@@ -1076,14 +1099,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {/* OpenAI Auth Mode + Compliance Note */}
                     {p.id === 'openai' && (
                       <div className="space-y-2.5">
-                        <div className="flex items-start gap-2 rounded-md border border-zinc-700/60 bg-[#121218] px-3 py-2 text-[11px] text-zinc-400">
-                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <div className="flex items-start gap-2 rounded-md border border-tc-border/60 bg-tc-surface px-3 py-2 text-[11px] text-tc-muted">
+                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                           <span>
-                            OpenAI plan-sharing and paid API keys are separate from free ChatGPT web chat. Free Web Account mode uses your own Google-signed-in <code className="font-mono text-zinc-200">chatgpt.com</code> account safely via Launch &amp; Paste Back — no API key required.
+                            OpenAI plan-sharing and paid API keys are separate from free ChatGPT web chat. Free Web Account mode uses your own Google-signed-in <code className="font-mono text-tc-text-2">chatgpt.com</code> account safely via Launch &amp; Paste Back — no API key required.
                           </span>
                         </div>
                         <label className="block text-[11px]">
-                          <span className="mb-1 block text-zinc-400">OpenAI / ChatGPT Auth Mode</span>
+                          <span className="mb-1 block text-tc-muted">OpenAI / ChatGPT Auth Mode</span>
                           <select
                             value={(p.authMode as OpenAIAuthMode) || 'free-web'}
                             onChange={(e) => {
@@ -1106,7 +1129,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     : 'https://api.openai.com/v1',
                               });
                             }}
-                            className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100"
+                            className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text"
                           >
                             <option value="free-web">Free Web Account (No API Key — Launch &amp; Paste Back)</option>
                             <option value="chatgpt-pkce">Sign in with ChatGPT (Open-Source PKCE — Eligible Plus/Pro, Local/Self-Hosted)</option>
@@ -1120,8 +1143,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {/* Free Web Account Panel */}
                     {isFreeWeb ? (
                       <div className="space-y-2.5 rounded-md border border-amber-500/25 bg-amber-500/[0.05] p-3.5 text-xs">
-                        <div className="flex items-start gap-2 text-[11px] text-zinc-200">
-                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <div className="flex items-start gap-2 text-[11px] text-tc-text-2">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                           <span>
                             {p.id === 'openai'
                               ? 'Ready for Compare Arena, Multi-AI Chat, and Prompt Library. Clicking "Copy & Open ChatGPT" copies your prompt and opens chatgpt.com (uses ?q= prefill up to 4,500 chars; longer prompts open cleanly for Ctrl+V).'
@@ -1129,7 +1152,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </span>
                         </div>
                         {p.id === 'claude' && (
-                          <label className="flex items-center gap-2 pt-1 text-[11px] text-zinc-300 cursor-pointer">
+                          <label className="flex items-center gap-2 pt-1 text-[11px] text-tc-text-2 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={Boolean(p.tryClaudePrefill)}
@@ -1143,15 +1166,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         )}
                       </div>
                     ) : showClaudeCli ? (
-                      <div className="space-y-3 rounded-md border border-[#24242f] bg-[#0b0b10] p-3.5 text-xs">
+                      <div className="space-y-3 rounded-md border border-tc-border bg-tc-panel p-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <span className="text-zinc-300">
+                          <span className="text-tc-text-2">
                             Bridge status:{' '}
-                            <strong className={bridge.connected ? 'text-emerald-400' : 'text-amber-300'}>
+                            <strong className={bridge.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}>
                               {bridge.connected ? 'Connected' : 'Disconnected'}
                             </strong>
                             {bridge.connected && (
-                              <span className="ml-2 font-mono text-zinc-400">
+                              <span className="ml-2 font-mono text-tc-muted">
                                 {bridge.claudeCliAvailable
                                   ? `claude ${bridge.claudeVersion || 'detected'}`
                                   : 'claude binary not found on PATH'}
@@ -1164,10 +1187,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               <span
                                 className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
                                   backend.isCustom
-                                    ? 'border-amber-500/40 bg-amber-500/12 text-amber-200'
+                                    ? 'border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200'
                                     : backend.isPaidLogin
-                                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
-                                    : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                                    : 'border-tc-border bg-tc-surface text-tc-text-2'
                                 }`}
                               >
                                 Active Backend: {backend.label}
@@ -1177,16 +1200,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">Optional CLAUDE_CONFIG_DIR</span>
+                            <span className="mb-1 block text-tc-muted">Optional CLAUDE_CONFIG_DIR</span>
                             <input
                               value={p.claudeConfigDir || ''}
                               onChange={(e) => updateAndClearError('claude', { claudeConfigDir: e.target.value })}
                               placeholder="~/.claude (default)"
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text"
                             />
                           </label>
                           <div className="text-[11px]">
-                            <span className="mb-1 block text-zinc-400">Optional Model Override</span>
+                            <span className="mb-1 block text-tc-muted">Optional Model Override</span>
                             <ModelCombobox
                               value={p.defaultModel}
                               onChange={(m) => updateAndClearError('claude', { defaultModel: m })}
@@ -1199,17 +1222,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </div>
                     ) : showPkce && p.pkce ? (
-                      <div className="space-y-3 rounded-md border border-[#24242f] bg-[#0b0b10] p-3.5 text-xs">
+                      <div className="space-y-3 rounded-md border border-tc-border bg-tc-panel p-3.5 text-xs">
                         {remoteHosted && (
-                          <div className="flex items-start gap-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <div className="flex items-start gap-2 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                             <span>
                               Cloud preview mode: loopback OAuth callbacks (<code className="font-mono">http://127.0.0.1:{p.pkce.callbackPort}/auth/openai/callback</code>) require running TriCode Studio locally/self-hosted. No mock login tokens are issued.
                             </span>
                           </div>
                         )}
-                        <div className="flex items-start gap-2 rounded border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-200">
-                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+                        <div className="flex items-start gap-2 rounded border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-800 dark:text-sky-200">
+                          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
                           <span>
                             Uses dynamic client registration (<code className="font-mono">{OPENAI_DYNAMIC_CLIENT_ID}</code>) with{' '}
                             <code className="font-mono">agent_name_hint: TriCode Studio</code>.{' '}
@@ -1218,7 +1241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">
+                            <span className="mb-1 block text-tc-muted">
                               OIDC Client ID (optional — defaults to {OPENAI_DYNAMIC_CLIENT_ID})
                             </span>
                             <input
@@ -1229,11 +1252,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 })
                               }
                               placeholder={OPENAI_DYNAMIC_CLIENT_ID}
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text"
                             />
                           </label>
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">OIDC Issuer</span>
+                            <span className="mb-1 block text-tc-muted">OIDC Issuer</span>
                             <input
                               value={p.pkce.issuer}
                               onChange={(e) =>
@@ -1241,11 +1264,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   pkce: { ...p.pkce!, issuer: e.target.value },
                                 })
                               }
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text"
                             />
                           </label>
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">Loopback Callback Port</span>
+                            <span className="mb-1 block text-tc-muted">Loopback Callback Port</span>
                             <input
                               type="number"
                               value={p.pkce.callbackPort}
@@ -1254,20 +1277,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   pkce: { ...p.pkce!, callbackPort: Number(e.target.value) || 1455 },
                                 })
                               }
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text"
                             />
                           </label>
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">Persisted ext_agent_host_id</span>
+                            <span className="mb-1 block text-tc-muted">Persisted ext_agent_host_id</span>
                             <input
                               readOnly
                               value={p.pkce.extAgentHostId}
-                              className="w-full rounded border border-[#26262e] bg-[#121218] px-2.5 py-1.5 font-mono text-[11px] text-zinc-400"
+                              className="w-full rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 font-mono text-[11px] text-tc-muted"
                             />
                           </label>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <span className="font-mono text-[10px] text-zinc-500">
+                          <span className="font-mono text-[10px] text-tc-subtle">
                             Callback: {buildLoopbackCallbackUrl(p.pkce.callbackPort)}
                           </span>
                           <button
@@ -1280,7 +1303,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </button>
                         </div>
                         {pkceAuthUrl && (
-                          <div className="rounded border border-[#26262e] bg-[#09090b] p-2 font-mono text-[10px] text-emerald-300 break-all">
+                          <div className="rounded border border-tc-border bg-tc-canvas p-2 font-mono text-[10px] text-emerald-700 dark:text-emerald-300 break-all">
                             {pkceAuthUrl}
                           </div>
                         )}
@@ -1298,8 +1321,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   onClick={() => updateAndClearError('freellmapi', { baseUrl: preset.url })}
                                   className={`rounded border px-2.5 py-1 text-[11px] transition-colors ${
                                     p.baseUrl === preset.url
-                                      ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-300'
-                                      : 'border-[#2f2f39] bg-[#16161d] text-zinc-300 hover:border-zinc-500'
+                                      ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-tc-border bg-tc-surface text-tc-text-2 hover:border-tc-border-strong'
                                   }`}
                                 >
                                   {preset.label}:{' '}
@@ -1309,8 +1332,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 </button>
                               ))}
                             </div>
-                            <div className="flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/8 px-3 py-2 text-[11px] text-amber-200/90">
-                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                            <div className="flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/8 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200/90">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
                               <span>{p.privacyWarning}</span>
                             </div>
                           </>
@@ -1324,7 +1347,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 key={preset.label}
                                 type="button"
                                 onClick={() => updateAndClearError('openai', { baseUrl: preset.url })}
-                                className="rounded border border-[#2f2f39] bg-[#16161d] px-2.5 py-1 text-[11px] text-zinc-300 hover:border-emerald-500/40"
+                                className="rounded border border-tc-border bg-tc-surface px-2.5 py-1 text-[11px] text-tc-text-2 hover:border-emerald-500/40"
                               >
                                 {preset.label}
                               </button>
@@ -1334,7 +1357,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                         <div className="grid gap-3 sm:grid-cols-2">
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">
+                            <span className="mb-1 block text-tc-muted">
                               Base URL{' '}
                               {p.protocol === 'anthropic'
                                 ? '(bare origin, /v1 stripped)'
@@ -1343,11 +1366,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <input
                               value={p.baseUrl}
                               onChange={(e) => updateAndClearError(p.id, { baseUrl: e.target.value })}
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text outline-none focus:border-emerald-500"
                             />
                           </label>
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">
+                            <span className="mb-1 block text-tc-muted">
                               {p.id === 'freellmapi'
                                 ? 'Unified API Key (freellmapi-..., or open-loopback)'
                                 : p.id === 'ollama'
@@ -1359,15 +1382,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               value={p.apiKey || ''}
                               onChange={(e) => updateAndClearError(p.id, { apiKey: e.target.value })}
                               placeholder="Paste key without quotes or brackets"
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text outline-none focus:border-emerald-500"
                             />
                           </label>
                         </div>
 
                         <div className="grid gap-3 sm:grid-cols-3">
                           <div className="text-[11px]">
-                            <span className="mb-1 block text-zinc-400">
-                              Default Model {!p.modelsSynced && <span className="text-amber-300">(unsynced)</span>}
+                            <span className="mb-1 block text-tc-muted">
+                              Default Model {!p.modelsSynced && <span className="text-amber-700 dark:text-amber-300">(unsynced)</span>}
                             </span>
                             <ModelCombobox
                               value={p.defaultModel}
@@ -1381,7 +1404,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                           {p.id === 'freellmapi' && (
                             <label className="block text-[11px]">
-                              <span className="mb-1 block text-zinc-400">Protocol</span>
+                              <span className="mb-1 block text-tc-muted">Protocol</span>
                               <select
                                 value={p.protocol}
                                 onChange={(e) =>
@@ -1389,7 +1412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     protocol: e.target.value as 'openai' | 'anthropic',
                                   })
                                 }
-                                className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100"
+                                className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text"
                               >
                                 <option value="openai">OpenAI-compatible (/v1/chat/completions)</option>
                                 <option value="anthropic">Anthropic Messages (/v1/messages)</option>
@@ -1398,7 +1421,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           )}
 
                           <label className="block text-[11px]">
-                            <span className="mb-1 block text-zinc-400">Transport</span>
+                            <span className="mb-1 block text-tc-muted">Transport</span>
                             <select
                               value={p.transport}
                               onChange={(e) =>
@@ -1406,7 +1429,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   transport: e.target.value as TransportMode,
                                 })
                               }
-                              className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 text-xs text-zinc-100"
+                              className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text"
                             >
                               <option value="bridge">Local Companion Bridge (recommended)</option>
                               <option value="direct">Browser Direct Fetch</option>
@@ -1418,12 +1441,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
 
                     {st?.error && (
-                      <div className="rounded border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-[11px] leading-relaxed text-red-200">
+                      <div className="rounded border border-red-500/30 bg-red-500/10 px-3 py-2 font-mono text-[11px] leading-relaxed text-red-800 dark:text-red-200">
                         {st.error}
                       </div>
                     )}
                     {!st?.error && st?.healthy && st?.diagnostic && (
-                      <div className="rounded border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-200">
+                      <div className="rounded border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-800 dark:text-emerald-200">
                         {st.diagnostic}
                       </div>
                     )}
@@ -1435,14 +1458,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Local Companion Bridge Card */}
-        <section className="rounded-lg border border-[#26262e] bg-[#0f0f14] p-5 space-y-4">
+        <section className="rounded-lg border border-tc-border bg-tc-panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Terminal className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold text-zinc-100">
+              <Terminal className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-tc-text">
                 Local Companion Bridge (Windows 11 / macOS / Linux)
               </h2>
-              <span className={`font-mono text-[10px] ${bridge.connected ? 'text-emerald-400' : 'text-zinc-500'}`}>
+              <span className={`font-mono text-[10px] ${bridge.connected ? 'text-emerald-700 dark:text-emerald-400' : 'text-tc-subtle'}`}>
                 {bridge.connected
                   ? `connected · ${bridge.os}${bridge.nodeVersion ? ` · ${bridge.nodeVersion}` : ''}`
                   : 'disconnected'}
@@ -1452,7 +1475,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyQuickstart}
-                className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
               >
                 {copiedQuickstart ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedQuickstart ? 'Copied' : 'Copy PowerShell Cmd'}</span>
@@ -1460,15 +1483,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyBridgeScript}
-                className="flex items-center gap-1.5 rounded border border-[#2f2f39] bg-[#16161d] px-3 py-1.5 text-xs font-medium text-zinc-100 hover:border-emerald-500/50"
+                className="flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text hover:border-emerald-500/50"
               >
-                {copiedScript ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedScript ? <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedScript ? 'Copied Script' : 'Copy Bridge Script'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleDownloadBridgeScript}
-                className="flex items-center gap-1.5 rounded border border-[#2f2f39] bg-[#16161d] px-3 py-1.5 text-xs font-medium text-zinc-100 hover:border-emerald-500/50"
+                className="flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text hover:border-emerald-500/50"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Download companion-bridge.mjs</span>
@@ -1476,32 +1499,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <p className="text-xs leading-relaxed text-zinc-400">
-            Zero-dependency Node 20+ bridge binding strictly to <code className="font-mono text-zinc-300">127.0.0.1:4321</code>. Strips upstream CORP/CSP/COOP headers so FreeLLMAPI Desktop (<code className="font-mono text-zinc-300">127.0.0.1:31415</code>) and Ollama (<code className="font-mono text-zinc-300">127.0.0.1:11434</code>) stream cleanly into TriCode Studio, and unlocks workspace-jailed file/shell tools plus official local <code className="font-mono text-zinc-300">claude</code> CLI.
+          <p className="text-xs leading-relaxed text-tc-muted">
+            Zero-dependency Node 20+ bridge binding strictly to <code className="font-mono text-tc-text-2">127.0.0.1:4321</code>. Strips upstream CORP/CSP/COOP headers so FreeLLMAPI Desktop (<code className="font-mono text-tc-text-2">127.0.0.1:31415</code>) and Ollama (<code className="font-mono text-tc-text-2">127.0.0.1:11434</code>) stream cleanly into TriCode Studio, and unlocks workspace-jailed file/shell tools plus official local <code className="font-mono text-tc-text-2">claude</code> CLI.
           </p>
 
-          <pre className="overflow-x-auto rounded-md border border-[#22222b] bg-[#09090b] p-3 font-mono text-[11px] text-emerald-300">
+          <pre className="overflow-x-auto rounded-md border border-tc-border bg-tc-canvas p-3 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
             {powershellCmd}
           </pre>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
             <label className="block text-[11px]">
-              <span className="mb-1 block text-zinc-400">Bridge URL</span>
+              <span className="mb-1 block text-tc-muted">Bridge URL</span>
               <input
                 value={bridge.url}
                 onChange={(e) => onUpdateBridge({ ...bridge, url: e.target.value, connected: false })}
-                className="w-full rounded border border-[#2f2f39] bg-[#09090b] px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 font-mono text-xs text-tc-text"
               />
             </label>
             <div className="block text-[11px]">
-              <div className="mb-1 flex items-center justify-between text-zinc-400">
+              <div className="mb-1 flex items-center justify-between text-tc-muted">
                 <label htmlFor="bridge-pairing-token">Pairing Token (auto-generated)</label>
                 <button
                   type="button"
                   onClick={() =>
                     onUpdateBridge({ ...bridge, token: generateBridgePairingToken(), connected: false })
                   }
-                  className="text-[10px] text-emerald-400 hover:underline"
+                  className="text-[10px] text-emerald-700 dark:text-emerald-400 hover:underline"
                 >
                   Regenerate
                 </button>
@@ -1513,12 +1536,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={bridge.token}
                   onChange={(e) => onUpdateBridge({ ...bridge, token: e.target.value, connected: false })}
                   placeholder="Auto-generated pairing token"
-                  className="w-full rounded border border-[#2f2f39] bg-[#09090b] py-1.5 pl-2.5 pr-8 font-mono text-xs text-zinc-100"
+                  className="w-full rounded border border-tc-border bg-tc-canvas py-1.5 pl-2.5 pr-8 font-mono text-xs text-tc-text"
                 />
                 <button
                   type="button"
                   onClick={() => setShowBridgeToken((v) => !v)}
-                  className="absolute right-2 text-zinc-500 hover:text-zinc-300"
+                  className="absolute right-2 text-tc-subtle hover:text-tc-text-2"
                   aria-label="Toggle token visibility"
                 >
                   {showBridgeToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -1541,30 +1564,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={handleFullHealthCheck}
               disabled={runningHealthCheck}
-              className="inline-flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
             >
               {runningHealthCheck ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
               <span>Run Full Health Check</span>
             </button>
-            <span className="text-[11px] text-zinc-500">
+            <span className="text-[11px] text-tc-subtle">
               Checks bridge auth, approved roots, Claude CLI backend, FreeLLMAPI, Ollama &amp; browser loopback access.
             </span>
           </div>
 
           {healthRows && (
-            <div className="rounded-md border border-white/[0.08] bg-[#09090b] divide-y divide-white/[0.05] text-[11px]">
+            <div className="rounded-md border border-tc-border bg-tc-canvas divide-y divide-tc-border text-[11px]">
               {healthRows.map((row) => (
                 <div key={row.label} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                  <span className="font-medium text-zinc-200">{row.label}</span>
+                  <span className="font-medium text-tc-text-2">{row.label}</span>
                   <span
                     className={`font-mono text-[10.5px] ${
                       row.status === 'ok'
-                        ? 'text-emerald-400'
+                        ? 'text-emerald-700 dark:text-emerald-400'
                         : row.status === 'fail'
-                        ? 'text-red-400'
+                        ? 'text-red-700 dark:text-red-400'
                         : row.status === 'warn'
-                        ? 'text-amber-300'
-                        : 'text-zinc-400'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-tc-muted'
                     }`}
                   >
                     {row.detail}
@@ -1575,7 +1598,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {bridge.connected && (
-            <div className="grid gap-2 rounded border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 font-mono text-[11px] text-zinc-300 sm:grid-cols-2">
+            <div className="grid gap-2 rounded border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 font-mono text-[11px] text-tc-text-2 sm:grid-cols-2">
               <div>cwd: {bridge.cwd}</div>
               <div>
                 Claude CLI:{' '}
@@ -1626,24 +1649,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         />
 
         {/* Privacy & Data Section */}
-        <section className="rounded-xl border border-white/[0.08] bg-[#0f1014] p-5 space-y-3">
+        <section className="rounded-xl border border-tc-border bg-tc-panel p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <h2 className="text-sm font-semibold text-zinc-100">Privacy &amp; Data</h2>
+              <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-tc-text">Privacy &amp; Data</h2>
             </div>
-            <span className="rounded border border-white/[0.08] bg-[#16181f] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+            <span className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-muted">
               BYOK AES-GCM Encrypted
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-zinc-400">
+          <p className="text-xs leading-relaxed text-tc-muted">
             All API keys are encrypted in your browser before storage and are never included in exported settings or shared with the app owner. Use these controls to back up non-secret preferences, clear rate-limit cooldowns, or wipe all stored credentials.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
               onClick={onExportSettings}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#16181f] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/[0.22]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-tc-border-strong bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong"
             >
               <Download className="h-3.5 w-3.5" />
               Export App Settings (No Keys)
@@ -1657,7 +1680,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }
                 onToast('Reset cooldowns across all AI Router routes.', 'info');
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-[#16181f] px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/[0.2]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-tc-text-2 transition hover:border-tc-border-strong"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Reset All Cooldowns
@@ -1665,13 +1688,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setConfirmClearKeysOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+              className="inline-flex items-center gap-1.5 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-300 transition hover:bg-red-500/20"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               Clear All Stored Keys
             </button>
           </div>
-          <p className="pt-1 text-[10.5px] leading-relaxed text-zinc-500">
+          <p className="pt-1 text-[10.5px] leading-relaxed text-tc-subtle">
             Optional post-publish hardening: enable <strong>Firebase App Check (reCAPTCHA Enterprise)</strong> in your Firebase Console to protect Firestore reads/writes against automated abuse. Enforcement is intentionally left optional here so local previews continue working smoothly.
           </p>
         </section>
