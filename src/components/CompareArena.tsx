@@ -850,13 +850,13 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
             }}
             placeholder="Send one prompt to stream live side-by-side across Gemini, FreeLLMAPI, Local Claude CLI, and Ollama/OpenAI (Ctrl+Enter)…"
             aria-label="Compare Arena prompt input"
-            className="flex-1 resize-none rounded-md border border-tc-border bg-tc-canvas px-3 py-2 text-xs text-tc-text placeholder:text-tc-subtle outline-none focus:border-emerald-500/70"
+            className="flex-1 resize-none rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2.5 text-xs text-tc-text placeholder:text-tc-subtle outline-none transition-colors focus:border-tc-accent/65 tc-shadow-sm"
           />
           {isRunning ? (
             <button
               type="button"
               onClick={() => abortRef.current?.abort()}
-              className="flex items-center gap-1.5 rounded-md bg-red-500 px-4 py-2.5 text-xs font-semibold text-white"
+              className="flex items-center gap-1.5 rounded-xl bg-red-500 px-4 py-2.5 text-xs font-semibold text-white"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               <span>Stop</span>
@@ -866,7 +866,7 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
               type="button"
               onClick={handleRunArena}
               disabled={!prompt.trim()}
-              className="flex items-center gap-1.5 rounded-md bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 whitespace-nowrap"
+              className="tc-accent-gradient flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition-all hover:brightness-110 disabled:opacity-40 whitespace-nowrap tc-shadow-sm"
             >
               <Play className="h-3.5 w-3.5" />
               <span>Compare Live</span>

@@ -4363,14 +4363,16 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         {/* Scrollback Stream */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 py-4 space-y-3.5" data-testid="terminal-stream">
           {visibleEntries.length === 0 ? (
-            <div className="mx-auto w-full max-w-2xl py-6 sm:py-8 font-mono text-xs text-tc-muted space-y-5">
+            <div className="mx-auto w-full max-w-2xl py-6 sm:py-10 font-mono text-xs text-tc-muted space-y-6">
               <div>
-                <h2 className="font-sans text-lg font-semibold text-tc-text">Claude Code Terminal</h2>
-                <p className="mt-1 font-sans text-xs text-tc-muted break-words">
-                  Real multi-turn agentic coding loop using <span className="font-mono text-emerald-700 dark:text-emerald-400">{activeProviderId}:{activeModel}</span>.
+                <p className="font-sans text-[11.5px] font-medium text-tc-accent-text">Agentic Workbench</p>
+                <h2 className="mt-1 font-sans text-xl font-bold tracking-tight text-tc-text">Claude Code Terminal</h2>
+                <p className="mt-1.5 font-sans text-[13px] text-tc-muted break-words">
+                  Multi-turn agentic coding loop powered by{' '}
+                  <span className="font-mono text-tc-accent-text">{activeProviderId}:{activeModel}</span>.
                 </p>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {[
                   { label: 'Init CLAUDE.md', cmd: '/init' },
                   { label: 'Inspect Folder', cmd: 'Glob the workspace files and summarize the project structure and entrypoints.' },
@@ -4381,18 +4383,18 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                     key={q.label}
                     type="button"
                     onClick={() => handleSubmit(q.cmd)}
-                    className="min-w-0 overflow-hidden rounded-md border border-tc-border bg-tc-surface px-3 py-2.5 text-left transition-colors hover:border-emerald-500/40 hover:bg-tc-hover"
+                    className="tc-card-lift min-w-0 overflow-hidden rounded-xl border border-tc-border bg-tc-panel px-4 py-3 text-left hover:bg-tc-surface hover:border-tc-accent/45"
                   >
-                    <div className="font-sans text-xs font-medium text-tc-text-2">{q.label}</div>
+                    <div className="font-sans text-[12.5px] font-semibold text-tc-text">{q.label}</div>
                     <div className="mt-1 truncate text-[11px] text-tc-subtle">{q.cmd}</div>
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] leading-relaxed text-tc-subtle">
-                Type <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">/</kbd> for commands,{' '}
-                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">@</kbd> to attach files,{' '}
-                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">!</kbd> for direct shell,{' '}
-                <kbd className="rounded border border-tc-border bg-tc-surface px-1 py-0.5 text-tc-text-2">Shift+Tab</kbd> to cycle modes.
+              <p className="font-sans text-[12px] leading-relaxed text-tc-subtle">
+                Type <kbd className="tc-keycap">/</kbd> for commands,{' '}
+                <kbd className="tc-keycap">@</kbd> to attach files,{' '}
+                <kbd className="tc-keycap">!</kbd> for direct shell,{' '}
+                <kbd className="tc-keycap">Shift+Tab</kbd> to cycle modes.
               </p>
             </div>
           ) : (

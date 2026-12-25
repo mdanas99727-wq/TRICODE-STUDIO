@@ -376,81 +376,181 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
     [searchQuery, unifiedSnap.universalProjects, unifiedSnap.memoryEntries, unifiedSnap.animeProjects, userId, searchScope, activeProject?.id, searchKind]
   );
 
-  // ---------- Empty State (Zero Fake Projects) ----------
+  // ---------- Empty State (Zero Fake Projects — Studio Dashboard) ----------
   if (liveProjects.length === 0 && !showNewModal) {
+    const categories = Array.from(new Set(allPacks.map((p) => p.category)));
+    const visiblePacks =
+      domainFilter === 'all' ? allPacks : allPacks.filter((p) => p.category === domainFilter);
+    const featuredIds = ['software-dev', 'web-app-dev', 'ai-automation', 'anime-production'];
+    const featuredPacks = featuredIds
+      .map((fid) => allPacks.find((p) => p.id === fid))
+      .filter((p): p is DomainPackDefinition => Boolean(p));
+
     return (
-      <div className="flex h-full flex-col overflow-y-auto bg-tc-canvas p-6 text-tc-text">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-tc-border pb-5">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-tc-text">
-                Universal Project Workspace
+      <div className="h-full overflow-y-auto bg-tc-canvas text-tc-text">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 py-7 sm:px-7 sm:py-9">
+          {/* Studio Hero Header */}
+          <div className="tc-hero-ambient flex flex-wrap items-end justify-between gap-6 rounded-2xl border border-tc-border p-6 sm:p-8 tc-shadow-sm">
+            <div className="max-w-2xl">
+              <p className="text-[12px] font-medium text-tc-accent-text">
+                Universal Project Studio
+              </p>
+              <h1 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-tc-text [text-wrap:balance]">
+                Start a project tailored to your workflow.
               </h1>
-              <p className="mt-1 max-w-2xl text-xs text-tc-muted">
-                One shared engine for software, web apps, AI automation, video, anime, graphic design, 3D, animation, audio, research, business, education, data analysis, and custom projects. Zero fake demo projects — choose a Domain Pack to begin.
+              <p className="mt-2 text-[13.5px] leading-relaxed text-tc-muted">
+                One shared workspace for engineering, automation, design, video, and anime production. No demo clutter—pick a domain pack to create your first project.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               {unifiedSnap.animeProjects.length > 0 && (
                 <button
                   type="button"
                   onClick={handleLinkAnimeProjects}
-                  className="flex items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-tc-elevated"
+                  className="flex items-center gap-1.5 rounded-xl border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-[12.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated whitespace-nowrap"
                 >
-                  <Film className="h-3.5 w-3.5" />
-                  Link Phase 12 Anime ({unifiedSnap.animeProjects.length})
+                  <Film className="h-3.5 w-3.5 text-tc-violet-text" />
+                  Link Anime ({unifiedSnap.animeProjects.length})
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setShowNewModal(true)}
-                className="flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                className="tc-accent-gradient flex items-center gap-1.5 rounded-xl px-4 py-2 text-[12.5px] font-semibold text-white transition-all hover:brightness-110 tc-shadow-sm whitespace-nowrap"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4" />
                 New Project
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {allPacks.map((pack) => (
-              <button
-                key={pack.id}
-                type="button"
-                onClick={() => {
-                  setNewDomain(pack.id);
-                  setShowNewModal(true);
-                }}
-                className="flex flex-col items-start gap-1.5 rounded-lg border border-tc-border bg-tc-panel p-3.5 text-left transition-colors hover:border-emerald-500/50 hover:bg-tc-surface"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-tc-text">{pack.name}</span>
-                  <span className="rounded border border-tc-border bg-tc-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-tc-muted">
-                    {pack.category}
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-[11px] leading-relaxed text-tc-muted">
-                  {pack.description}
-                </p>
-                <span className="mt-auto pt-1 font-mono text-[10px] text-emerald-700 dark:text-emerald-400/90">
-                  {pack.workflowStages.join(' → ')}
+          {/* Quick Start Tracks */}
+          {featuredPacks.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[13px] font-semibold tracking-tight text-tc-text">
+                  Quick start
+                </h2>
+                <span className="text-[12px] text-tc-subtle">
+                  {allPacks.length} domain packs available
                 </span>
-              </button>
-            ))}
-          </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {featuredPacks.map((pack, idx) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => {
+                      setNewDomain(pack.id);
+                      setShowNewModal(true);
+                    }}
+                    className="tc-card-lift group flex flex-col items-start gap-2 rounded-xl border border-tc-border bg-tc-surface p-4 text-left"
+                  >
+                    <div className="flex w-full items-center justify-between">
+                      <span
+                        className={`flex h-8 w-8 items-center justify-center rounded-lg border border-tc-border bg-tc-panel ${
+                          idx % 2 === 0 ? 'text-tc-accent-text' : 'text-tc-violet-text'
+                        }`}
+                      >
+                        {pack.id === 'anime-production' ? (
+                          <Film className="h-4 w-4" />
+                        ) : pack.id === 'ai-automation' ? (
+                          <Workflow className="h-4 w-4" />
+                        ) : (
+                          <FolderKanban className="h-4 w-4" />
+                        )}
+                      </span>
+                      <Plus className="h-3.5 w-3.5 text-tc-subtle opacity-0 transition-opacity group-hover:opacity-100" />
+                    </div>
+                    <div>
+                      <div className="text-[13px] font-semibold text-tc-text">{pack.name}</div>
+                      <div className="mt-0.5 text-[11px] text-tc-subtle">
+                        {pack.workflowStages.length} stages · {pack.category}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              Preserved Verification Status (Phases 9–12)
+          {/* All Domain Packs with Category Filter */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-tc-border-subtle pb-3">
+              <h2 className="text-[13px] font-semibold tracking-tight text-tc-text">
+                Explore domain packs
+              </h2>
+              <div className="flex items-center gap-1 overflow-x-auto rounded-lg border border-tc-border bg-tc-panel p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setDomainFilter('all')}
+                  className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
+                    domainFilter === 'all'
+                      ? 'bg-tc-surface text-tc-text tc-shadow-sm'
+                      : 'text-tc-muted hover:text-tc-text'
+                  }`}
+                >
+                  All
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setDomainFilter(cat)}
+                    className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium capitalize transition-colors whitespace-nowrap ${
+                      domainFilter === cat
+                        ? 'bg-tc-surface text-tc-text tc-shadow-sm'
+                        : 'text-tc-muted hover:text-tc-text'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
-            <ul className="mt-1.5 space-y-1 text-[11px] text-amber-800 dark:text-amber-100/80">
-              <li>• <strong>Phase 10 (Windows):</strong> Local tool discovery & execution tests reported passed; evidence retained.</li>
-              <li>• <strong>Phase 11 (Windows):</strong> Actual Windows Blender → FFmpeg → FFprobe → Git execution pending.</li>
-              <li>• <strong>Phase 12 (Anime):</strong> Real production asset & Blender integration verification pending.</li>
-              <li>• <strong>Phase 9 (Vault):</strong> Live authenticated credential round-trip & real second-device unlock pending.</li>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {visiblePacks.map((pack) => (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={() => {
+                    setNewDomain(pack.id);
+                    setShowNewModal(true);
+                  }}
+                  className="tc-card-lift flex flex-col items-start gap-2 rounded-xl border border-tc-border bg-tc-panel p-4 text-left hover:bg-tc-surface"
+                >
+                  <div className="flex w-full items-baseline justify-between gap-2">
+                    <span className="text-[13px] font-semibold text-tc-text">{pack.name}</span>
+                    <span className="shrink-0 text-[11px] text-tc-subtle capitalize">
+                      {pack.category}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-[12px] leading-relaxed text-tc-muted">
+                    {pack.description}
+                  </p>
+                  <div className="mt-auto pt-2 text-[11px] font-mono text-tc-accent-text/90">
+                    {pack.workflowStages.slice(0, 4).join(' → ')}
+                    {pack.workflowStages.length > 4 ? ' …' : ''}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Compact Collapsible Verification Disclosure */}
+          <details className="rounded-xl border border-tc-border bg-tc-panel px-4 py-3 text-[12px]">
+            <summary className="flex cursor-pointer items-center gap-2 font-medium text-tc-muted hover:text-tc-text">
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>Preserved verification status notes (Phases 9–12)</span>
+            </summary>
+            <ul className="mt-3 space-y-1.5 border-t border-tc-border-subtle pt-3 text-[11.5px] leading-relaxed text-tc-muted">
+              <li><strong className="text-tc-text-2">Phase 10 (Windows):</strong> Local tool discovery &amp; execution tests reported passed; evidence retained.</li>
+              <li><strong className="text-tc-text-2">Phase 11 (Windows):</strong> Actual Windows Blender → FFmpeg → FFprobe → Git execution pending.</li>
+              <li><strong className="text-tc-text-2">Phase 12 (Anime):</strong> Real production asset &amp; Blender integration verification pending.</li>
+              <li><strong className="text-tc-text-2">Phase 9 (Vault):</strong> Live authenticated credential round-trip &amp; real second-device unlock pending.</li>
             </ul>
-          </div>
+          </details>
         </div>
       </div>
     );
@@ -537,7 +637,7 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+            className="tc-accent-gradient flex items-center gap-1 rounded-lg px-3 py-1 text-[11px] font-semibold text-white hover:brightness-110 transition-all whitespace-nowrap"
           >
             <Plus className="h-3 w-3" />
             New Project
@@ -562,7 +662,7 @@ export const ProjectsWorkspaceView: React.FC<ProjectsWorkspaceViewProps> = ({
               onClick={() => setTab(id)}
               className={`flex shrink-0 items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
                 active
-                  ? 'border-emerald-400 text-tc-text'
+                  ? 'border-tc-accent text-tc-text'
                   : 'border-transparent text-tc-muted hover:text-tc-text-2'
               }`}
             >

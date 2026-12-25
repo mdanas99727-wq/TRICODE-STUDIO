@@ -4,6 +4,8 @@ import {
   ClipboardPaste,
   ExternalLink,
   GitFork,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Plus,
   RefreshCw,
@@ -98,6 +100,7 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(2048);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showParams, setShowParams] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
@@ -652,18 +655,28 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-tc-canvas">
-      {/* Thread Sidebar */}
-      <aside className="hidden md:flex w-60 flex-col border-r border-tc-border bg-tc-panel">
-        <div className="border-b border-tc-border p-2.5">
-          <button
-            type="button"
-            onClick={handleCreateThread}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-tc-border bg-tc-surface py-1.5 text-xs font-medium text-tc-text hover:border-emerald-500/50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Chat</span>
-          </button>
-        </div>
+      {/* Collapsible Thread Sidebar */}
+      {sidebarOpen && (
+        <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-tc-border bg-tc-panel">
+          <div className="flex items-center gap-1.5 border-b border-tc-border-subtle p-2.5">
+            <button
+              type="button"
+              onClick={handleCreateThread}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-tc-border bg-tc-surface py-1.5 text-xs font-medium text-tc-text transition-colors hover:border-tc-accent/50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Hide chat history"
+              title="Hide chat history"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-tc-subtle transition-colors hover:bg-tc-hover hover:text-tc-text"
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </button>
+          </div>
         <div className="flex-1 overflow-auto p-2 space-y-1">
           {threads.map((t) => (
             <div
@@ -706,11 +719,23 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
           ))}
         </div>
       </aside>
+      )}
 
       {/* Main Chat Area */}
       <div className="flex flex-1 min-w-0 min-h-0 flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-tc-border bg-tc-panel px-4 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
+            {!sidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Show chat history"
+                title="Show chat history"
+                className="hidden md:flex h-7 w-7 items-center justify-center rounded-lg border border-tc-border bg-tc-surface text-tc-muted transition-colors hover:text-tc-text"
+              >
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+              </button>
+            )}
             <ModelSwitcher
               providers={providers}
               statuses={statuses}
@@ -837,19 +862,19 @@ export const MultiAIChat: React.FC<MultiAIChatProps> = ({
                 )}
               </div>
             ) : (
-              <div ref={messagesInnerRef} className="mx-auto max-w-3xl space-y-4">
+              <div ref={messagesInnerRef} className="mx-auto max-w-3xl space-y-6">
                 {activeThread.messages.map((m, idx) => (
                 <div
                   key={m.id}
-                  className={`rounded-md border px-4 py-3 ${
+                  className={
                     m.role === 'user'
-                      ? 'border-tc-border bg-tc-surface'
-                      : 'border-tc-border bg-tc-panel'
-                  }`}
+                      ? 'ml-auto max-w-[88%] rounded-2xl rounded-br-sm border border-tc-border bg-tc-surface px-4 py-3 tc-shadow-sm'
+                      : 'border-b border-tc-border-subtle pb-5'
+                  }
                 >
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-tc-subtle">
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-tc-subtle">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono font-medium text-tc-text-2">
+                      <span className={`font-mono font-medium ${m.role === 'assistant' ? 'text-tc-accent-text' : 'text-tc-text-2'}`}>
                         {m.role === 'user' ? 'You' : `${m.provider || activeThread.provider}:${m.model || activeThread.model}`}
                       </span>
                       {m.role === 'assistant' && m.authBadge && (

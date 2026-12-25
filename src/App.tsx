@@ -1,25 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BookMarked,
   Clock,
-  Cloud,
-  CloudOff,
-  Columns2,
-  Film,
-  FolderKanban,
-  FolderOpen,
   LogOut,
-  MessageSquareCode,
-  Plus,
+  Menu,
   RefreshCw,
   Search,
-  Settings,
-  Terminal,
-  UserCheck,
-  Workflow,
   X,
 } from 'lucide-react';
+import { StudioSidebar, STUDIO_NAV_ITEMS } from './components/shell/StudioSidebar';
 import {
   AiRouterConfig,
   AppMode,
@@ -272,9 +261,29 @@ function StudioApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [geminiReady, setGeminiReady] = useState(false);
 
-  const [mode, setMode] = useState<AppMode>('terminal');
+  const [mode, setMode] = useState<AppMode>('projects');
   const [highlightProvider, setHighlightProvider] = useState<ProviderId | undefined>(undefined);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('tricode_sidebar_collapsed_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { theme, setTheme, toggleTheme } = useTheme();
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('tricode_sidebar_collapsed_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   // One-time cleanup of obsolete native Codex client preferences (Phase 27 removal).
   // Intentionally leaves all unrelated workspaces, chats, sessions, and provider data intact.
@@ -1843,262 +1852,125 @@ function StudioApp() {
     );
   }
 
-  const navItems: Array<{ id: AppMode; label: string; Icon: React.ElementType }> = [
-    { id: 'projects', label: 'Projects', Icon: FolderKanban },
-    { id: 'terminal', label: 'Terminal', Icon: Terminal },
-    { id: 'auto-cli', label: 'Auto CLI', Icon: Workflow },
-    { id: 'anime-studio', label: 'Anime', Icon: Film },
-    { id: 'chat', label: 'Chat', Icon: MessageSquareCode },
-    { id: 'arena', label: 'Arena', Icon: Columns2 },
-    { id: 'library', label: 'Prompts', Icon: BookMarked },
-    { id: 'settings', label: 'Settings', Icon: Settings },
-  ];
+  const activeNavItem = STUDIO_NAV_ITEMS.find((it) => it.id === mode) || STUDIO_NAV_ITEMS[0];
+  const ActiveNavIcon = activeNavItem.Icon;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-tc-canvas text-tc-text">
-      {/* Persistent Top Command Bar */}
-      <header className="tc-chrome-bar flex h-12 shrink-0 items-center gap-1.5 px-2.5 sm:px-3 xl:gap-2 overflow-visible z-20">
-        {/* Left: Brand + Workspace Switcher */}
-        <div className="flex shrink-0 items-center gap-2 min-w-0 max-w-[250px] xl:max-w-[285px]">
+    <div className="flex h-screen overflow-hidden bg-tc-canvas text-tc-text">
+      {/* Primary Vertical Navigation Sidebar (Collapsible on desktop, drawer on mobile) */}
+      <StudioSidebar
+        mode={mode}
+        onSelectMode={setMode}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        workspaces={workspaces}
+        activeWorkspace={activeWorkspace}
+        onSelectWorkspace={setActiveWorkspaceId}
+        onOpenLocalFolder={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
+        onCreateWorkspace={handleCreateWorkspace}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onOpenCloudSync={() => {
+          setMode('settings');
+          setTimeout(() => {
+            document.getElementById('cloud-sync-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        }}
+        onOpenAccounts={() => setMode('settings')}
+        syncState={syncState}
+        lastSyncedAt={lastSyncedAt}
+        autoCliBadge={autoCliBadge}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        userLabel={user?.displayName || null}
+        userEmail={user?.email || null}
+        onSignIn={handleGoogleSignIn}
+        onSignOut={() => signOutUser()}
+      />
+
+      {/* Right Column: Slim Contextual Header + Main Canvas */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="tc-chrome-bar flex h-12 shrink-0 items-center justify-between gap-3 px-3 sm:px-4 z-20">
+          {/* Left: Mobile drawer trigger + Breadcrumb */}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="flex md:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-tc-border bg-tc-surface text-tc-text-2 transition-colors hover:bg-tc-hover hover:text-tc-text"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <div className="flex md:hidden shrink-0 items-center gap-2">
+              <BrandMark size={20} />
+            </div>
+
+            <div className="flex min-w-0 items-center gap-2 text-[13px]">
+              <ActiveNavIcon className="hidden md:block h-4 w-4 shrink-0 text-tc-accent-text" />
+              <span className="truncate font-semibold tracking-tight text-tc-text">
+                {activeNavItem.label}
+              </span>
+              <span aria-hidden="true" className="hidden sm:inline text-tc-subtle">/</span>
+              <span className="hidden sm:inline truncate max-w-[180px] font-mono text-[11px] text-tc-muted">
+                {activeWorkspace.name}
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Active Global Model + Mobile Utility Actions */}
           <div className="flex shrink-0 items-center gap-2">
-            <BrandMark size={22} />
-            <span className="hidden sm:inline text-[13px] font-bold tracking-tight text-tc-text whitespace-nowrap shrink-0">
-              TriCode Studio
-            </span>
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              className="flex md:hidden h-8 w-8 items-center justify-center rounded-lg border border-tc-border bg-tc-surface text-tc-muted transition-colors hover:text-tc-text"
+              aria-label="Open command palette"
+              title="Command palette (Ctrl+K)"
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+
+            <div className="hidden sm:block shrink-0">
+              <ModelSwitcher
+                providers={providers}
+                statuses={statuses}
+                bridge={bridge}
+                activeProviderId={activeProviderId}
+                activeModel={activeModel}
+                onSelect={handleSelectProviderModel}
+                onSyncProvider={(pid) => handleSyncProviderModels(pid)}
+                syncingProviderId={syncingProviderId}
+                onOpenSettings={openSettingsFor}
+                latencyMs={activeProviderStatus?.latencyMs}
+                placement="bottom-end"
+                ariaLabel="Switch global active model"
+              />
+            </div>
+
+            <div className="flex md:hidden items-center gap-1.5">
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => signOutUser()}
+                  aria-label="Sign out"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="tc-accent-gradient rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-white whitespace-nowrap"
+                >
+                  Sign in
+                </button>
+              )}
+            </div>
           </div>
-          <div className="hidden sm:flex min-w-0 max-w-[145px] shrink-0 items-center gap-1 overflow-hidden rounded-lg border border-tc-border bg-tc-inset px-1.5 py-0.5 transition-colors hover:border-tc-border-strong">
-            <span
-              className={`shrink-0 font-mono text-[8.5px] font-semibold uppercase tracking-wide ${
-                activeWorkspace.source === 'local'
-                  ? 'text-tc-accent-text'
-                  : 'text-tc-muted'
-              }`}
-              title={
-                activeWorkspace.source === 'local'
-                  ? `Real disk folder: ${activeWorkspace.localPath}`
-                  : 'In-browser virtual workspace'
-              }
-            >
-              {activeWorkspace.source === 'local' ? 'LOCAL' : 'VIRT'}
-            </span>
-            <span aria-hidden="true" className="text-tc-subtle text-[9px]">·</span>
-            <select
-              aria-label="Switch workspace project"
-              value={activeWorkspace.id}
-              onChange={(e) => setActiveWorkspaceId(e.target.value)}
-              className="min-w-0 flex-1 truncate bg-transparent font-mono text-[10.5px] text-tc-text outline-none max-w-[70px] xl:max-w-[82px]"
-            >
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id} className="bg-tc-surface text-tc-text">
-                  {w.source === 'local' ? `[Local] ${w.name}` : w.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
-              className="shrink-0 rounded p-0.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-accent-text"
-              aria-label="Open local folder"
-              title="Open Local Folder (Windows / Bridge)"
-            >
-              <FolderOpen className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={handleCreateWorkspace}
-              className="shrink-0 rounded p-0.5 text-tc-muted transition-colors hover:bg-tc-hover hover:text-tc-accent-text"
-              aria-label="Create new virtual workspace"
-              title="New virtual workspace"
-            >
-              <Plus className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        {/* Center: Global 8 Mode Tabs */}
-        <nav
-          className="flex min-w-0 flex-1 items-center justify-start md:justify-center gap-0.5 overflow-x-auto px-1"
-          aria-label="Studio modes"
-        >
-          {navItems.map(({ id, label, Icon }) => {
-            const active = mode === id;
-            const autoBusy =
-              id === 'auto-cli' &&
-              (autoCliBadge.status === 'generating_prompt' ||
-                autoCliBadge.status === 'running_cli' ||
-                autoCliBadge.status === 'reviewing');
-            const autoApproval = id === 'auto-cli' && autoCliBadge.waitingApproval;
-            const autoStalled = id === 'auto-cli' && Boolean(autoCliBadge.isStalled);
-            const autoPausedErr = id === 'auto-cli' && autoCliBadge.status === 'paused_error';
-            const autoUnseenDone = id === 'auto-cli' && autoCliBadge.unseenDone;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setMode(id)}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium transition-all whitespace-nowrap ${
-                  active
-                    ? 'bg-tc-accent-soft text-tc-text'
-                    : 'text-tc-muted hover:bg-tc-hover hover:text-tc-text'
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 shrink-0 transition-colors ${active ? 'text-tc-accent-text' : ''}`} />
-                <span className="hidden lg:inline">{label}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="tc-accent-gradient absolute bottom-0 left-2 right-2 h-[2px] rounded-full"
-                  />
-                )}
-                {autoPausedErr ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-red-500/45 bg-red-500/15 px-1 py-0.5 font-mono text-[9px] text-red-700 dark:text-red-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-500 dark:bg-red-400" />
-                    Paused
-                  </span>
-                ) : autoStalled ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] text-amber-700 dark:text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-pulse" />
-                    Stalled
-                  </span>
-                ) : autoApproval ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-amber-500/45 bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] text-amber-700 dark:text-amber-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400 animate-ping" />
-                    Approval
-                  </span>
-                ) : autoBusy ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-1 py-0.5 font-mono text-[9px] tabular-nums text-cyan-800 dark:text-cyan-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-pulse" />
-                    {Math.max(1, autoCliBadge.cycle)}/{autoCliBadge.maxCycles}
-                  </span>
-                ) : autoUnseenDone ? (
-                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/50 bg-emerald-500/15 px-1 py-0.5 font-mono text-[9px] text-emerald-700 dark:text-emerald-200">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                    DONE
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right: Theme + Command Palette + Sync + Accounts + Active Model + User */}
-        <div className="flex items-center gap-1 xl:gap-1.5 shrink-0">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            className="flex shrink-0 items-center gap-1.5 rounded-md border border-tc-border bg-tc-surface p-1.5 xl:px-2 xl:py-1 text-[10.5px] text-tc-muted transition-all hover:border-tc-border-strong hover:bg-tc-elevated hover:text-tc-text whitespace-nowrap"
-            title="Open Command Palette (Ctrl+K)"
-            aria-label="Open command palette"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden 2xl:inline">Search</span>
-            <kbd className="hidden xl:inline rounded bg-tc-inset px-1 font-mono text-[9px] text-tc-subtle border border-tc-border-subtle">⌘K</kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setMode('settings');
-              setTimeout(() => {
-                document.getElementById('cloud-sync-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 120);
-            }}
-            className={`hidden md:flex shrink-0 items-center gap-1 rounded-md border px-1.5 xl:px-2 py-1 text-[10.5px] whitespace-nowrap transition-colors ${
-              syncState === 'synced'
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : syncState === 'syncing'
-                ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-700 dark:text-cyan-200'
-                : syncState === 'error' || syncState === 'revoked'
-                ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-200'
-                : syncState === 'offline'
-                ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-200'
-                : 'border-tc-border bg-tc-surface text-tc-muted hover:bg-tc-elevated hover:text-tc-text'
-            }`}
-            title={
-              syncState === 'synced'
-                ? `Cloud Synced${lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString()}` : ''}`
-                : syncState === 'syncing'
-                ? 'Syncing account data…'
-                : syncState === 'offline'
-                ? 'Offline — changes queued safely'
-                : syncState === 'revoked'
-                ? 'This device was revoked'
-                : 'Open Cloud Sync & Accounts'
-            }
-            aria-label="Cloud sync status"
-          >
-            {syncState === 'offline' || syncState === 'signed_out' ? (
-              <CloudOff className="h-3 w-3 shrink-0" />
-            ) : syncState === 'syncing' ? (
-              <RefreshCw className="h-3 w-3 shrink-0 animate-spin" />
-            ) : (
-              <Cloud className="h-3 w-3 shrink-0" />
-            )}
-            <span className="hidden 2xl:inline">
-              {syncState === 'synced'
-                ? 'Synced'
-                : syncState === 'syncing'
-                ? 'Syncing'
-                : syncState === 'offline'
-                ? 'Offline'
-                : syncState === 'revoked'
-                ? 'Revoked'
-                : syncState === 'error'
-                ? 'Error'
-                : 'Local'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode('settings')}
-            className="hidden md:flex shrink-0 items-center gap-1 rounded-md border border-tc-border bg-tc-surface px-1.5 xl:px-2 py-1 text-[10.5px] text-tc-text-2 transition-colors hover:border-tc-border-strong hover:bg-tc-elevated hover:text-tc-accent-text whitespace-nowrap"
-            title="Open Connected Accounts Hub"
-          >
-            <UserCheck className="h-3 w-3 shrink-0 text-tc-accent-text" />
-            <span className="hidden 2xl:inline">Accounts</span>
-          </button>
-
-          <div className="hidden lg:block shrink-0">
-            <ModelSwitcher
-              providers={providers}
-              statuses={statuses}
-              bridge={bridge}
-              activeProviderId={activeProviderId}
-              activeModel={activeModel}
-              onSelect={handleSelectProviderModel}
-              onSyncProvider={(pid) => handleSyncProviderModels(pid)}
-              syncingProviderId={syncingProviderId}
-              onOpenSettings={openSettingsFor}
-              latencyMs={activeProviderStatus?.latencyMs}
-              placement="bottom-end"
-              ariaLabel="Switch global active model"
-            />
-          </div>
-
-          {user ? (
-            <button
-              type="button"
-              onClick={() => signOutUser()}
-              className="flex items-center gap-1.5 rounded border border-tc-border px-2 py-1 text-[11px] text-tc-text-2 hover:bg-tc-elevated whitespace-nowrap"
-              title={`Signed in as ${user.email || user.displayName}. Click to sign out.`}
-            >
-              <span className="hidden xl:inline max-w-[110px] truncate">{user.displayName || user.email}</span>
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              className="tc-accent-gradient rounded-lg px-3 py-1 text-[11px] font-semibold text-white transition-all hover:brightness-110 whitespace-nowrap"
-            >
-              Sign in
-            </button>
-          )}
-        </div>
-      </header>
+        </header>
 
       {/* All-Keys-Exhausted Gemini Pool Banner (scoped to active model via shared selector) */}
       {poolExhaustedBanner && (() => {
@@ -2563,6 +2435,7 @@ function StudioApp() {
           </ErrorBoundary>
         )}
       </main>
+      </div>
 
       {localFolderModal.open && (
         <React.Suspense fallback={null}>

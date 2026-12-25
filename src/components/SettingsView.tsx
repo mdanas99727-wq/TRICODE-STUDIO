@@ -580,28 +580,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const readyProvidersCount = providers.filter((p) => isProviderReady(p, bridge.connected)).length;
+  const settingsSections = [
+    { id: 'settings-appearance', label: 'Appearance' },
+    { id: 'accounts-hub', label: 'Accounts & Providers' },
+    { id: 'settings-bridge', label: 'Local Bridge' },
+    { id: 'settings-extensions', label: 'Integrations & Tools' },
+    { id: 'settings-diagnostics', label: 'Diagnostics' },
+    { id: 'settings-privacy', label: 'Privacy & Data' },
+  ];
+  const scrollToSettingsSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="h-full overflow-y-auto bg-tc-canvas p-6">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-4 border-b border-tc-border pb-4">
+    <div className="h-full overflow-y-auto bg-tc-canvas px-4 py-6 sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex flex-wrap sm:flex-nowrap items-end justify-between gap-4 border-b border-tc-border pb-5">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-tc-text">Settings &amp; Providers</h1>
-            <p className="mt-1 text-xs text-tc-muted">
-              Appearance, transport routing, FreeLLMAPI Desktop (127.0.0.1:31415), Claude CLI, ChatGPT PKCE, Ollama, and Local Companion Bridge.
+            <p className="text-[12px] font-medium text-tc-accent-text">Studio Configuration</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-tc-text">Settings &amp; Providers</h1>
+            <p className="mt-1 text-[13px] text-tc-muted">
+              Appearance, provider routing, FreeLLMAPI Desktop, Claude CLI, Ollama, and Local Companion Bridge.
             </p>
           </div>
-          <label className="flex shrink-0 items-center gap-2 rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[11px] text-tc-text-2 cursor-pointer whitespace-nowrap">
+          <label className="flex shrink-0 items-center gap-2 rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-[11.5px] text-tc-text-2 cursor-pointer whitespace-nowrap tc-shadow-sm">
             <input
               type="checkbox"
               checked={syncKeysOptIn}
               onChange={(e) => onToggleSyncKeys(e.target.checked)}
-              className="accent-emerald-500"
+              className="accent-cyan-500"
             />
-            <span>Encrypt &amp; sync BYOK keys to Firestore</span>
+            <span>Encrypt &amp; sync BYOK keys</span>
           </label>
         </div>
 
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-tc-border bg-tc-surface p-4 tc-shadow-sm">
+        <div className="grid gap-6 lg:grid-cols-[204px_minmax(0,1fr)] lg:items-start">
+          {/* Sticky Section Navigation Rail */}
+          <nav
+            aria-label="Settings sections"
+            className="flex lg:flex-col gap-1 overflow-x-auto lg:sticky lg:top-0 pb-1 lg:pb-0"
+          >
+            {settingsSections.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => scrollToSettingsSection(sec.id)}
+                className="shrink-0 rounded-lg px-3 py-1.5 text-left text-[12.5px] font-medium text-tc-muted transition-colors hover:bg-tc-hover/70 hover:text-tc-text whitespace-nowrap"
+              >
+                {sec.label}
+              </button>
+            ))}
+            <div className="hidden lg:block mt-4 rounded-xl border border-tc-border bg-tc-panel p-3 text-[11.5px] space-y-1.5">
+              <div className="text-tc-subtle font-medium">Readiness</div>
+              <div className="font-mono text-[12px] text-tc-text tabular-nums">
+                {readyProvidersCount}/{providers.length} providers ready
+              </div>
+              <div className="text-[11px] text-tc-muted">
+                Bridge: {bridge.connected ? 'connected' : 'disconnected'}
+              </div>
+            </div>
+          </nav>
+
+          {/* Main Settings Content Column */}
+          <div className="min-w-0 space-y-6">
+        <section id="settings-appearance" className="scroll-mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-tc-border bg-tc-surface p-5 tc-shadow-sm">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-tc-text">Appearance</h2>
             <p className="mt-0.5 text-xs text-tc-muted">
@@ -1458,7 +1501,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Local Companion Bridge Card */}
-        <section className="rounded-lg border border-tc-border bg-tc-panel p-5 space-y-4">
+        <section id="settings-bridge" className="scroll-mt-4 rounded-xl border border-tc-border bg-tc-panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Terminal className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -1611,6 +1654,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
 
         {/* Phase 20 — Unified Integration Manager */}
+        <div id="settings-extensions" className="scroll-mt-4 space-y-6">
         <IntegrationManagerPanel
           providers={providers}
           statuses={statuses}
@@ -1637,8 +1681,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Phase 10 — Unified Local Execution & Toolchain Engine */}
         <LocalToolsPanel bridge={bridge} onToast={onToast} />
+        </div>
 
         {/* Phase 15 — Unified Diagnostics Center */}
+        <div id="settings-diagnostics" className="scroll-mt-4">
         <DiagnosticsCenter
           providers={providers}
           statuses={statuses}
@@ -1647,9 +1693,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           cloudSyncProps={cloudSyncProps}
           onToast={onToast}
         />
+        </div>
 
         {/* Privacy & Data Section */}
-        <section className="rounded-xl border border-tc-border bg-tc-panel p-5 space-y-3">
+        <section id="settings-privacy" className="scroll-mt-4 rounded-xl border border-tc-border bg-tc-panel p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -1698,6 +1745,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Optional post-publish hardening: enable <strong>Firebase App Check (reCAPTCHA Enterprise)</strong> in your Firebase Console to protect Firestore reads/writes against automated abuse. Enforcement is intentionally left optional here so local previews continue working smoothly.
           </p>
         </section>
+          </div>
+        </div>
       </div>
 
       <ConfirmModal

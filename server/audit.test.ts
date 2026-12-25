@@ -1300,20 +1300,21 @@ test('dispatchProviderRequest sends x-gemini-api-key header only (never body.api
   assert.equal(capturedBody.apiKey, undefined, 'Gemini key must NOT be duplicated in JSON body');
 });
 
-test('App top bar renders all 8 tabs with min-w-0, shrink-0, truncate, and workspace pill constraints', () => {
+test('App shell renders collapsible StudioSidebar with all 8 modes and workspace switcher constraints', () => {
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
-  assert.match(appSrc, /label:\s*'Projects'/);
-  assert.match(appSrc, /label:\s*'Terminal'/);
-  assert.match(appSrc, /label:\s*'Auto CLI'/);
-  assert.match(appSrc, /label:\s*'Anime'/);
-  assert.match(appSrc, /label:\s*'Chat'/);
-  assert.match(appSrc, /label:\s*'Arena'/);
-  assert.match(appSrc, /label:\s*'Prompts'/);
-  assert.match(appSrc, /label:\s*'Settings'/);
-  assert.match(appSrc, /max-w-\[145px\]\s+shrink-0/);
-  assert.match(appSrc, /min-w-0\s+flex-1\s+truncate\s+bg-transparent\s+font-mono\s+text-\[10(?:\.5)?px\]\s+text-tc-text\s+outline-none\s+max-w-\[70px\]\s+xl:max-w-\[82px\]/);
-  assert.match(appSrc, /flex\s+min-w-0\s+flex-1\s+items-center\s+(?:justify-start\s+md:)?justify-center\s+gap-0\.5\s+overflow-x-auto/);
-  assert.match(appSrc, /<span className="hidden lg:inline">\{label\}<\/span>/);
+  const sidebarSrc = fs.readFileSync(path.resolve('src/components/shell/StudioSidebar.tsx'), 'utf8');
+  assert.match(appSrc, /<StudioSidebar/);
+  assert.match(sidebarSrc, /label:\s*'Projects'/);
+  assert.match(sidebarSrc, /label:\s*'Terminal'/);
+  assert.match(sidebarSrc, /label:\s*'Auto CLI'/);
+  assert.match(sidebarSrc, /label:\s*'Anime'/);
+  assert.match(sidebarSrc, /label:\s*'Chat'/);
+  assert.match(sidebarSrc, /label:\s*'Arena'/);
+  assert.match(sidebarSrc, /label:\s*'Prompts'/);
+  assert.match(sidebarSrc, /label:\s*'Settings'/);
+  assert.match(sidebarSrc, /max-w-\[145px\]\s+shrink-0/);
+  assert.match(sidebarSrc, /min-w-0\s+flex-1\s+truncate\s+bg-transparent\s+font-mono/);
+  assert.match(sidebarSrc, /aria-label="Studio modes"/);
 });
 
 test('Multi-AI Chat state helpers prevent vanishing messages on stale snapshots and sanitize Firestore payloads', () => {
