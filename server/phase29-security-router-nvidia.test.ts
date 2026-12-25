@@ -16,10 +16,13 @@ import {
 } from '../src/lib/providerCatalog.js';
 import {
   assertCapabilityMatch,
+  canExecuteProvider,
+  executeIntegratedSearchAdapter,
   getCapabilityDescriptor,
   isChatInferenceProvider,
 } from '../src/lib/providerAdapters.js';
 import {
+  filterNvidiaActiveModels,
   isModelAllowedUnderFreeLock,
   isToolUnsupportedMessage,
 } from '../src/lib/freeCatalogEngine.js';
@@ -65,11 +68,49 @@ test('Phase 29: Free-Only Lock fails closed on /api/router/proxy when omitted', 
     checkFreeOnlyProxyBlock('llm7', 'POST', { model: 'default' }, true).blocked,
     true
   );
-  // Explicit false unlocks for power users
+  // Client-supplied false MUST NEVER disable the server-enforced Free-Only Lock
   assert.equal(
     checkFreeOnlyProxyBlock('openrouter', 'POST', { model: 'openai/gpt-4o' }, false).blocked,
-    false
+    true
   );
+  assert.equal(
+    checkFreeOnlyProxyBlock('routeway', 'POST', { model: 'gpt-4o' }, false).blocked,
+    true
+  );
+  assert.equal(
+    checkFreeOnlyProxyBlock('siliconflow', 'POST', { model: 'unverified/paid-model' }, false).blocked,
+    true
+  );
+  assert.equal(
+    checkFreeOnlyProxyBlock('nvidia', 'POST', { model: 'vendor/paid-mystery-model' }, false).blocked,
+    true
+  );
+  assert.equal(
+    checkFreeOnlyProxyBlock('groq', 'POST', { model: 'unverified/groq-paid-model' }, false).blocked,
+    true
+  );
+  assert.equal(
+    checkFreeOnlyProxyBlock('gemini', 'POST', { model: 'gemini-unverified-paid' }, false).blocked,
+    true
+  );
+  // Missing/empty model IDs and generic auto aliases MUST be rejected on POST
+  assert.equal(checkFreeOnlyProxyBlock('openrouter', 'POST', {}, false).blocked, true);
+  assert.equal(checkFreeOnlyProxyBlock('openrouter', 'POST', { model: '   ' }, false).blocked, true);
+  assert.equal(checkFreeOnlyProxyBlock('openrouter', 'POST', { model: 'auto' }, false).blocked, true);
+  assert.equal(checkFreeOnlyProxyBlock('openrouter', 'POST', { model: 'openrouter/auto' }, false).blocked, true);
+  assert.equal(checkFreeOnlyProxyBlock('nvidia', 'POST', { model: 'auto' }, false).blocked, true);
+  assert.equal(checkFreeOnlyProxyBlock('kilo', 'POST', { model: 'kilo-auto/free' }, false).blocked, false);
+
+  // Unknown/empty/auto also rejected directly in isModelAllowedUnderFreeLock
+  assert.equal(isModelAllowedUnderFreeLock('nvidia', '').allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('nvidia', 'auto').allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('openrouter', 'auto').allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('openrouter', 'openrouter/auto').allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('openrouter', 'openrouter/free').allowed, true);
+  assert.equal(isModelAllowedUnderFreeLock('kilo', 'kilo-auto/free').allowed, true);
+  assert.equal(isModelAllowedUnderFreeLock('nvidia', 'vendor/paid-mystery-model').allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('siliconflow', 'unknown/model', { allowUnknownCatalog: true }).allowed, false);
+  assert.equal(isModelAllowedUnderFreeLock('modelscope', 'unknown/model', { allowCuratedFallback: true }).allowed, false);
 });
 
 test('Phase 29: routerProxy allowlist accepts verified new presets and blocks custom/SSRF', () => {
@@ -169,6 +210,9 @@ test('Phase 29: Independent provider catalog integrity and Free-Only Lock alignm
 
   const counts = getCatalogCounts();
   assert.equal(counts.inferencePresets, 20);
+  assert.equal(counts.integratedCount, 19);
+  assert.equal(counts.serverSearchCount, 2);
+  assert.equal(counts.catalogOnlyCount, 8);
   assert.ok(counts.searchResearch >= 4);
   assert.ok(counts.audioSpeech >= 3);
   assert.ok(counts.imageVision >= 2);
@@ -187,15 +231,35 @@ test('Phase 29: Independent provider catalog integrity and Free-Only Lock alignm
   assert.equal(isChatInferenceProvider('tavily'), false);
   assert.equal(isChatInferenceProvider('cartesia'), false);
   assert.equal(isChatInferenceProvider('moondream'), false);
+  assert.equal(isChatInferenceProvider('llm7'), false);
   assert.equal(isChatInferenceProvider('nvidia'), true);
+  assert.equal(canExecuteProvider('nvidia'), true);
+  assert.equal(canExecuteProvider('tavily'), true);
+  assert.equal(canExecuteProvider('firecrawl'), true);
+  assert.equal(canExecuteProvider('exa'), false);
+  assert.equal(canExecuteProvider('cartesia'), false);
+  assert.equal(canExecuteProvider('moondream'), false);
+  assert.equal(canExecuteProvider('llm7'), false);
+  assert.equal(canExecuteProvider('cerebras'), false);
   assert.equal(assertCapabilityMatch('tavily', 'inference').ok, false);
   assert.equal(assertCapabilityMatch('tavily', 'search_research').ok, true);
+  assert.equal(assertCapabilityMatch('exa', 'search_research').ok, false);
   assert.equal(assertCapabilityMatch('cerebras', 'inference').ok, false);
 
   const desc = getCapabilityDescriptor('exa');
   assert.ok(desc);
   assert.equal(desc!.isChatCompatible, false);
+  assert.equal(desc!.executionStatus, 'catalog_only');
+  assert.equal(desc!.isExecutable, false);
+  assert.equal(desc!.executionRoute, '');
   assert.equal(desc!.authHeader, 'x-api-key');
+
+  const tavilyDesc = getCapabilityDescriptor('tavily');
+  assert.ok(tavilyDesc);
+  assert.equal(tavilyDesc!.executionStatus, 'server_search_endpoint');
+  assert.equal(tavilyDesc!.isExecutable, true);
+  assert.equal(tavilyDesc!.executionRoute, '/api/integrations/search');
+  assert.equal(tavilyDesc!.authHeader, 'x-search-api-key');
 
   // Verify no unverified/excluded catalog entry is flagged allowedUnderFreeLock
   for (const entry of INDEPENDENT_PROVIDER_CATALOG) {
@@ -302,4 +366,69 @@ test('Phase 29: NVIDIA NIM HTTP 400 error classification distinguishes degraded 
   });
   assert.equal(clientSchemaErr.rotate, false);
   assert.equal(clientSchemaErr.label, 'Request error (400)');
+});
+
+test('Phase 29.1: filterNvidiaActiveModels refuses to mark unverified /v1/models entries as verifiedFree', () => {
+  const catalog = filterNvidiaActiveModels({
+    data: [
+      { id: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+      { id: 'vendor/paid-mystery-model' },
+      { id: 'vendor/explicit-zero', pricing: { prompt: '0', completion: '0' } },
+      { id: 'vendor/explicit-free-flag', is_free: true },
+      { id: 'meta/llama-3.3-70b-instruct' }, // retired
+      { id: 'nvidia/nv-embedqa-e5-v5' }, // non-chat
+    ],
+  });
+  assert.deepEqual(
+    catalog.models.map((m) => m.id),
+    [
+      'nvidia/nemotron-3.5-super-vl-120b-a12b',
+      'vendor/explicit-free-flag',
+      'vendor/explicit-zero',
+    ]
+  );
+  assert.equal(catalog.paidBlockedCount, 1);
+  assert.equal(catalog.nonChatFilteredCount, 2);
+});
+
+test('Phase 29.1: executeIntegratedSearchAdapter routes Tavily to /api/integrations/search with header key and blocks catalog-only Exa', async () => {
+  const exaRes = await executeIntegratedSearchAdapter({
+    provider: 'exa',
+    query: 'test query',
+    apiKey: 'exa-synthetic-key-1234',
+    fetchImpl: async () => {
+      throw new Error('Must never call fetch for catalog-only provider');
+    },
+  });
+  assert.equal(exaRes.ok, false);
+  assert.match(exaRes.error || '', /catalog-only/i);
+
+  let capturedUrl = '';
+  let capturedHeaders: Record<string, string> = {};
+  let capturedBody = '';
+  const tavilyRes = await executeIntegratedSearchAdapter({
+    provider: 'tavily',
+    query: 'tricode studio test',
+    apiKey: 'tvly-synthetic-key-123456',
+    limit: 3,
+    fetchImpl: async (url, init) => {
+      capturedUrl = String(url);
+      capturedHeaders = (init?.headers as Record<string, string>) || {};
+      capturedBody = String(init?.body || '');
+      return new Response(
+        JSON.stringify({ ok: true, results: [{ title: 'Result 1', url: 'https://example.com' }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+  });
+  assert.equal(tavilyRes.ok, true);
+  assert.equal(capturedUrl, '/api/integrations/search');
+  assert.equal(capturedHeaders['x-search-api-key'], 'tvly-synthetic-key-123456');
+  assert.equal(capturedBody.includes('tvly-synthetic-key-123456'), false);
+  assert.deepEqual(JSON.parse(capturedBody), {
+    provider: 'tavily',
+    query: 'tricode studio test',
+    limit: 3,
+  });
+  assert.equal(tavilyRes.results?.length, 1);
 });

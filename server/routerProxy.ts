@@ -274,34 +274,48 @@ export function validateRouterProxyTarget(
 }
 
 /**
+ * Trusted server-side Free-Only Lock policy.
+ * Client request bodies can NEVER disable this lock.
+ */
+export function isServerFreeOnlyPolicyEnforced(): boolean {
+  return process.env.TRICODE_SERVER_FREE_ONLY_LOCK !== 'false';
+}
+
+/**
  * Layer 3 fail-closed server-side Free-Only Lock guard on /api/router/proxy.
- * Blocks explicitly paid/unverified/retired models BEFORE forwarding any billable request.
+ * Completely ignores any client-supplied `freeOnlyLock` override flag.
+ * Rejects missing/empty model IDs, generic `auto` aliases, unverified models,
+ * paid models, and unverified NVIDIA models BEFORE forwarding any request.
  */
 export function checkFreeOnlyProxyBlock(
   providerId: RouterProviderId,
   method: 'GET' | 'POST',
   body: unknown,
-  freeOnlyLock?: boolean
+  _clientFreeOnlyLockIgnored?: boolean
 ): { blocked: true; status: number; error: string } | { blocked: false } {
-  // Fail-closed: Free-Only Lock is enforced unless explicitly disabled with false.
-  if (freeOnlyLock === false || method !== 'POST') {
+  if (!isServerFreeOnlyPolicyEnforced() || method !== 'POST') {
     return { blocked: false };
   }
   const modelId =
-    body && typeof body === 'object' && typeof (body as Record<string, unknown>).model === 'string'
+    body && typeof body === 'object' && !Array.isArray(body) && typeof (body as Record<string, unknown>).model === 'string'
       ? String((body as Record<string, unknown>).model).trim()
       : '';
   if (!modelId) {
-    return { blocked: false };
+    return {
+      blocked: true,
+      status: 403,
+      error: 'Model ID is required under the server-enforced Free-Only Lock policy.',
+    };
   }
   const check = isModelAllowedUnderFreeLock(providerId, modelId, {
     allowUnknownCatalog: false,
+    allowCuratedFallback: false,
   });
   if (!check.allowed) {
     return {
       blocked: true,
       status: 403,
-      error: check.reason || `Model "${modelId}" blocked by Free-Only Lock.`,
+      error: check.reason || `Model "${modelId}" blocked by server-enforced Free-Only Lock.`,
     };
   }
   return { blocked: false };

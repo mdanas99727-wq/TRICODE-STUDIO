@@ -107,9 +107,10 @@ test('OpenRouter strict free-only filter & Layer 3 blocklist', () => {
     checkFreeOnlyProxyBlock('openrouter', 'POST', { model: 'openrouter/free' }, true).blocked,
     false
   );
+  // Client-supplied freeOnlyLock: false MUST NOT bypass server-enforced Free-Only Lock
   assert.equal(
     checkFreeOnlyProxyBlock('openrouter', 'POST', { model: 'prime-intellect/intellect-4' }, false).blocked,
-    false
+    true
   );
 });
 

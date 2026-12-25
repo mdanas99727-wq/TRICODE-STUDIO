@@ -783,12 +783,11 @@ app.post('/api/router/proxy', asyncHandler(async (req: Request, res: Response) =
     return;
   }
 
-  // Layer 3 fail-closed Free-Only Lock server guard (never forward billable paid models when locked)
+  // Layer 3 trusted server-side Free-Only Lock guard (ignores client input.freeOnlyLock)
   const freeLockBlock = checkFreeOnlyProxyBlock(
     validated.providerId,
     validated.method,
-    input.body,
-    input.freeOnlyLock
+    input.body
   );
   if (freeLockBlock.blocked) {
     res.status(freeLockBlock.status).json({

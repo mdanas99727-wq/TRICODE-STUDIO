@@ -40,7 +40,13 @@ function deriveConnectionState(
   entry: ProviderCatalogEntry,
   router: AiRouterConfig
 ): ProviderConnectionState {
-  if (entry.category === 'excluded' || (!entry.freeEligibility.allowedUnderFreeLock && isFreeOnlyLockEnabled(router))) {
+  if (entry.category === 'excluded' || entry.executionStatus === 'excluded') {
+    return 'paid_excluded';
+  }
+  if (entry.executionStatus === 'catalog_only') {
+    return 'unsupported';
+  }
+  if (!entry.freeEligibility.allowedUnderFreeLock && isFreeOnlyLockEnabled(router)) {
     return 'paid_excluded';
   }
   if (!entry.routerProviderId) return 'not_configured';
@@ -121,9 +127,11 @@ export const IndependentCatalogPanel: React.FC<IndependentCatalogPanelProps> = (
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2 font-mono text-[9.5px] text-tc-muted tabular-nums">
-          <span>{counts.inferencePresets} inference</span>
+          <span>{counts.integratedCount} integrated</span>
           <span>·</span>
-          <span>{counts.searchResearch + counts.audioSpeech + counts.imageVision} tools/media</span>
+          <span>{counts.serverSearchCount} search API</span>
+          <span>·</span>
+          <span>{counts.catalogOnlyCount} catalog only</span>
           <span>·</span>
           <span>{counts.excludedCount} excluded</span>
         </div>
@@ -199,11 +207,21 @@ export const IndependentCatalogPanel: React.FC<IndependentCatalogPanelProps> = (
               {filteredEntries.map((entry) => {
                 const state = deriveConnectionState(entry, router);
                 const stateMeta = PROVIDER_CONNECTION_STATE_LABELS[state];
-                const isExcluded = entry.category === 'excluded';
+                const isExcluded = entry.category === 'excluded' || entry.executionStatus === 'excluded';
+                const isCatalogOnly = entry.executionStatus === 'catalog_only';
+                const isServerSearch = entry.executionStatus === 'server_search_endpoint';
                 const canAddInference =
                   Boolean(entry.routerProviderId) &&
                   entry.category === 'inference' &&
+                  entry.executionStatus === 'integrated' &&
                   (!freeLockOn || entry.freeEligibility.allowedUnderFreeLock);
+                const executionBadge = isExcluded
+                  ? { label: 'Excluded', tone: 'danger' as const }
+                  : isServerSearch
+                  ? { label: 'Search API (/api/integrations/search)', tone: 'info' as const }
+                  : isCatalogOnly
+                  ? { label: 'Catalog only', tone: 'warn' as const }
+                  : { label: 'Integrated', tone: 'success' as const };
                 return (
                   <div
                     key={entry.id}
@@ -223,23 +241,27 @@ export const IndependentCatalogPanel: React.FC<IndependentCatalogPanelProps> = (
                             {isExcluded && <Ban className="h-3 w-3 shrink-0 text-red-500" />}
                           </div>
                           <div className="mt-0.5 font-mono text-[9.5px] text-tc-subtle">
-                            {entry.adapterType === 'openai_compat_proxy'
-                              ? 'Inference · OpenAI-compatible'
+                            {isExcluded
+                              ? 'Excluded from Free-Only Router'
+                              : isServerSearch
+                              ? 'Server search endpoint (non-chat)'
+                              : isCatalogOnly && entry.category === 'inference'
+                              ? 'Inference · Catalog only (unverified quota)'
+                              : isCatalogOnly && entry.adapterType === 'search_api'
+                              ? 'Search/Research · Catalog only (no adapter yet)'
+                              : isCatalogOnly && entry.adapterType === 'audio_api'
+                              ? 'Audio/Speech · Catalog only (no adapter yet)'
+                              : isCatalogOnly && entry.adapterType === 'vision_api'
+                              ? 'Vision/Video · Catalog only (no adapter yet)'
                               : entry.adapterType === 'gemini_native'
                               ? 'Inference · Native Gemini'
-                              : entry.adapterType === 'search_api'
-                              ? 'Search/Research adapter (non-chat)'
-                              : entry.adapterType === 'audio_api'
-                              ? 'Audio/Speech adapter (non-chat)'
-                              : entry.adapterType === 'vision_api'
-                              ? 'Vision/Video adapter (non-chat)'
-                              : 'Excluded from Free-Only Router'}
+                              : 'Inference · OpenAI-compatible'}
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${TONE_CLASS[stateMeta.tone]}`}
+                          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${TONE_CLASS[isCatalogOnly || isServerSearch ? executionBadge.tone : stateMeta.tone]}`}
                         >
-                          {stateMeta.label}
+                          {isCatalogOnly || isServerSearch ? executionBadge.label : stateMeta.label}
                         </span>
                       </div>
 
@@ -289,7 +311,7 @@ export const IndependentCatalogPanel: React.FC<IndependentCatalogPanelProps> = (
                         >
                           Docs <ExternalLink className="h-2.5 w-2.5" />
                         </a>
-                        {entry.keySignupUrl && !isExcluded && (
+                        {entry.keySignupUrl && !isExcluded && !isCatalogOnly && (
                           <a
                             href={entry.keySignupUrl}
                             target="_blank"

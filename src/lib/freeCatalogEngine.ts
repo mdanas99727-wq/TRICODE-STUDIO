@@ -82,6 +82,71 @@ export const MODELSCOPE_CURATED_FREE_ALLOWLIST: ReadonlySet<string> = new Set([
   'qwen/qwen2.5-72b-instruct',
 ]);
 
+export const NVIDIA_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'qwen/qwen2.5-coder-32b-instruct',
+  'deepseek-ai/deepseek-r1',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+]);
+
+export const GEMINI_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'gemini-helium',
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.5-flash',
+]);
+
+export const GROQ_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+  'llama-3.3-70b-versatile',
+]);
+
+export const COHERE_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'command-a-03-2025',
+  'command-r-plus-08-2024',
+  'command-r-08-2024',
+]);
+
+export const MISTRAL_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'mistral-small-latest',
+  'codestral-latest',
+  'open-mistral-nemo',
+]);
+
+export const CLOUDFLARE_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/qwen/qwen2.5-coder-32b-instruct',
+  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+]);
+
+export const OVH_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'meta-llama-3_3-70b-instruct',
+  'qwen2.5-coder-32b-instruct',
+  'mistral-small-24b-instruct-2501',
+]);
+
+export const AIHORDE_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'aphrodite/cognitivecomputations/dolphin-2.9.4-llama3.1-8b',
+]);
+
+export const POLLINATIONS_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'openai',
+  'mistral',
+  'qwen-coder',
+]);
+
+export const TYPHOON_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'typhoon-v2.5-30b-a3b-instruct',
+]);
+
+export const SEALION_VERIFIED_FREE_MODELS: ReadonlySet<string> = new Set([
+  'aisingapore/gemma-sea-lion-v3-9b-it',
+]);
+
 export const GEMINI_NON_CHAT_RE =
   /(imagen|nano-banana|-image|-tts|-live|transcribe|embedding|genie|omni|deprecated|whisper|veo|lyria|\baqa\b|moderation)/i;
 
@@ -398,7 +463,7 @@ export function filterGeminiFreeModels(payload: unknown, nowMs = Date.now()): Pr
   };
 }
 
-// --- 4. NVIDIA NIM (active chat models only, excludes retired/quarantined) ---
+// --- 4. NVIDIA NIM (strict verified-free allowlist or explicit zero-cost metadata) ---
 export function filterNvidiaActiveModels(
   payload: unknown,
   healthCache?: Record<string, ModelHealthRecord>,
@@ -406,6 +471,7 @@ export function filterNvidiaActiveModels(
 ): ProviderFreeCatalog {
   const raw = extractRawModelArray(payload);
   const models: FreeModelEntry[] = [];
+  let paidBlockedCount = 0;
   let nonChatFilteredCount = 0;
 
   for (const item of raw) {
@@ -419,13 +485,35 @@ export function filterNvidiaActiveModels(
       nonChatFilteredCount++;
       continue;
     }
+    const lower = id.toLowerCase();
+    const pricing = (item.pricing && typeof item.pricing === 'object'
+      ? item.pricing
+      : null) as Record<string, unknown> | null;
+    const explicitFree =
+      item.is_free === true ||
+      isZeroPriceValue(item.price) ||
+      Boolean(
+        pricing &&
+          isZeroPriceValue(pricing.prompt) &&
+          isZeroPriceValue(pricing.completion) &&
+          isAbsentOrZeroPrice(pricing.request) &&
+          isAbsentOrZeroPrice(pricing.image)
+      );
+    const allowlisted = NVIDIA_VERIFIED_FREE_MODELS.has(lower);
+    if (!allowlisted && !explicitFree) {
+      // /v1/models membership on NVIDIA does NOT prove free inference eligibility
+      paidBlockedCount++;
+      continue;
+    }
     models.push({
       id,
       providerId: 'nvidia',
       label: id,
       verifiedFree: true,
-      pricingReason: 'build.nvidia.com trial endpoint',
-      supportsTools: true,
+      pricingReason: allowlisted
+        ? 'Verified NVIDIA NIM free-tier allowlist'
+        : 'Explicitly verified zero-cost in live catalog metadata',
+      supportsTools: lower !== 'deepseek-ai/deepseek-r1',
       privacyNotice: 'Trial endpoint — avoid secrets',
     });
   }
@@ -447,7 +535,7 @@ export function filterNvidiaActiveModels(
   return {
     providerId: 'nvidia',
     models,
-    paidBlockedCount: 0,
+    paidBlockedCount,
     nonChatFilteredCount,
     fetchedAt: nowMs,
     source: 'live',
@@ -794,22 +882,32 @@ export function isModelAllowedUnderFreeLock(
     };
   }
 
-  if (!clean || lower === 'auto') {
-    return { allowed: true };
+  if (!clean) {
+    return {
+      allowed: false,
+      reason: 'Model ID is required under Free-Only Lock.',
+    };
   }
+
+  // Block ambiguous generic auto-routing aliases; only explicitly verified free aliases
+  // (openrouter/free, kilo-auto/free) are permitted below.
+  if (lower === 'auto' || lower === 'openrouter/auto' || lower === 'kilo-auto' || lower.endsWith('/auto')) {
+    return {
+      allowed: false,
+      reason: `Generic "${clean}" alias is blocked under Free-Only Lock; select a verified free model or free-only alias (e.g. openrouter/free, kilo-auto/free).`,
+    };
+  }
+
+  const hasLiveVerifiedHit = (): boolean =>
+    Boolean(
+      options?.catalog?.source === 'live' &&
+        options.catalog.models.some((m) => m.id.toLowerCase() === lower && m.verifiedFree)
+    );
 
   if (providerId === 'openrouter') {
     if (lower === 'openrouter/free') return { allowed: true };
-    // Never admit openrouter/auto or non-:free slugs unless explicitly verified free in live catalog
-    if (lower === 'openrouter/auto' || lower === 'auto') {
-      return {
-        allowed: false,
-        reason: `OpenRouter "${clean}" can route to paid models — blocked by Free-Only Lock (use openrouter/free).`,
-      };
-    }
     if (options?.catalog && options.catalog.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
+      if (hasLiveVerifiedHit()) return { allowed: true };
       return {
         allowed: false,
         reason: `OpenRouter model "${clean}" is paid or unverified — blocked by Free-Only Lock.`,
@@ -830,10 +928,7 @@ export function isModelAllowedUnderFreeLock(
         reason: `Kilo model "${clean}" is excluded by Free-Only Lock (use kilo-auto/free).`,
       };
     }
-    if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
-    }
+    if (hasLiveVerifiedHit()) return { allowed: true };
     return {
       allowed: false,
       reason: `Kilo model "${clean}" is not verified zero-cost — blocked by Free-Only Lock.`,
@@ -856,8 +951,7 @@ export function isModelAllowedUnderFreeLock(
       };
     }
     if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
+      if (hasLiveVerifiedHit()) return { allowed: true };
       return {
         allowed: false,
         reason: `SiliconFlow model "${clean}" is not explicitly verified free — blocked by Free-Only Lock.`,
@@ -866,20 +960,14 @@ export function isModelAllowedUnderFreeLock(
     if (SILICONFLOW_CURATED_FREE_ALLOWLIST.has(lower)) {
       return { allowed: true };
     }
-    if (options?.allowCuratedFallback || options?.allowUnknownCatalog) {
-      return { allowed: true };
-    }
     return {
       allowed: false,
-      reason: `SiliconFlow model "${clean}" requires live catalog verification before use under Free-Only Lock.`,
+      reason: `SiliconFlow model "${clean}" is not verified free — blocked by Free-Only Lock.`,
     };
   }
 
   if (providerId === 'routeway') {
-    if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
-    }
+    if (hasLiveVerifiedHit()) return { allowed: true };
     if (lower.endsWith(':free')) return { allowed: true };
     return {
       allowed: false,
@@ -888,10 +976,7 @@ export function isModelAllowedUnderFreeLock(
   }
 
   if (providerId === 'requesty' || providerId === 'voidai') {
-    if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
-    }
+    if (hasLiveVerifiedHit()) return { allowed: true };
     if (lower.endsWith(':free')) return { allowed: true };
     return {
       allowed: false,
@@ -900,88 +985,63 @@ export function isModelAllowedUnderFreeLock(
   }
 
   if (providerId === 'llm7') {
-    if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
-    }
+    if (hasLiveVerifiedHit()) return { allowed: true };
     return {
       allowed: false,
-      reason: `LLM7 recurring free quota is unverified — blocked under Free-Only Lock until verified live.`,
+      reason: `LLM7 recurring free quota is unverified — blocked under Free-Only Lock.`,
     };
   }
 
   if (providerId === 'modelscope') {
     if (MODELSCOPE_CURATED_FREE_ALLOWLIST.has(lower)) return { allowed: true };
-    if (options?.catalog?.source === 'live') {
-      const hit = options.catalog.models.find((m) => m.id.toLowerCase() === lower && m.verifiedFree);
-      if (hit) return { allowed: true };
-    }
-    if (options?.allowCuratedFallback) return { allowed: true };
+    if (hasLiveVerifiedHit()) return { allowed: true };
     return {
       allowed: false,
-      reason: `ModelScope model "${clean}" requires live catalog verification under Free-Only Lock.`,
+      reason: `ModelScope model "${clean}" is not verified free — blocked by Free-Only Lock.`,
     };
   }
 
-  if (providerId === 'ovh' || providerId === 'aihorde' || providerId === 'pollinations' || providerId === 'typhoon' || providerId === 'sealion') {
-    if (NVIDIA_NON_CHAT_RE.test(clean)) {
+  const allowlistMap: Partial<Record<RouterProviderId, { list: ReadonlySet<string>; nonChat?: RegExp }>> = {
+    nvidia: { list: NVIDIA_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+    gemini: { list: GEMINI_VERIFIED_FREE_MODELS, nonChat: GEMINI_NON_CHAT_RE },
+    groq: { list: GROQ_VERIFIED_FREE_MODELS, nonChat: GROQ_NON_CHAT_RE },
+    cohere: { list: COHERE_VERIFIED_FREE_MODELS, nonChat: COHERE_NON_CHAT_RE },
+    mistral: { list: MISTRAL_VERIFIED_FREE_MODELS, nonChat: MISTRAL_NON_CHAT_RE },
+    cloudflare: { list: CLOUDFLARE_VERIFIED_FREE_MODELS, nonChat: CLOUDFLARE_NON_CHAT_RE },
+    ovh: { list: OVH_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+    aihorde: { list: AIHORDE_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+    pollinations: { list: POLLINATIONS_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+    typhoon: { list: TYPHOON_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+    sealion: { list: SEALION_VERIFIED_FREE_MODELS, nonChat: NVIDIA_NON_CHAT_RE },
+  };
+
+  const entryRule = allowlistMap[providerId];
+  if (entryRule) {
+    if (providerId === 'nvidia' && isRetiredNvidiaModel(clean)) {
+      return {
+        allowed: false,
+        reason: `NVIDIA model "${clean}" is retired — blocked by Free-Only Lock.`,
+      };
+    }
+    if (entryRule.nonChat && entryRule.nonChat.test(clean)) {
       return {
         allowed: false,
         reason: `${getRouterPreset(providerId).shortName} model "${clean}" is non-chat or deprecated.`,
       };
     }
-    return { allowed: true };
-  }
-
-  if (providerId === 'nvidia') {
-    if (isRetiredNvidiaModel(clean) || NVIDIA_NON_CHAT_RE.test(clean)) {
-      return {
-        allowed: false,
-        reason: `NVIDIA model "${clean}" is retired or non-chat — blocked.`,
-      };
+    if (entryRule.list.has(lower) || hasLiveVerifiedHit()) {
+      return { allowed: true };
     }
-    return { allowed: true };
+    return {
+      allowed: false,
+      reason: `${getRouterPreset(providerId).shortName} model "${clean}" is not verified free — blocked by Free-Only Lock.`,
+    };
   }
 
-  if (providerId === 'gemini') {
-    if (GEMINI_NON_CHAT_RE.test(clean)) {
-      return {
-        allowed: false,
-        reason: `Gemini model "${clean}" is non-chat / media / deprecated.`,
-      };
-    }
-    return { allowed: true };
-  }
-
-  if (providerId === 'groq') {
-    if (GROQ_NON_CHAT_RE.test(clean)) {
-      return { allowed: false, reason: `Groq model "${clean}" is non-chat.` };
-    }
-    return { allowed: true };
-  }
-
-  if (providerId === 'cohere') {
-    if (COHERE_NON_CHAT_RE.test(clean)) {
-      return { allowed: false, reason: `Cohere model "${clean}" is non-chat.` };
-    }
-    return { allowed: true };
-  }
-
-  if (providerId === 'mistral') {
-    if (MISTRAL_NON_CHAT_RE.test(clean)) {
-      return { allowed: false, reason: `Mistral model "${clean}" is non-chat.` };
-    }
-    return { allowed: true };
-  }
-
-  if (providerId === 'cloudflare') {
-    if (CLOUDFLARE_NON_CHAT_RE.test(clean)) {
-      return { allowed: false, reason: `Cloudflare model "${clean}" is non-chat or deprecated.` };
-    }
-    return { allowed: true };
-  }
-
-  return { allowed: true };
+  return {
+    allowed: false,
+    reason: `Provider "${providerId}" model "${clean}" is not verified free — blocked by Free-Only Lock.`,
+  };
 }
 
 // --- Quarantine & Model Health Memory ---
@@ -1213,7 +1273,7 @@ export function resolveAutoModelForEntry(
     return ranked[0].id;
   }
 
-  return preset.defaultModel || entry.defaultModel || 'auto';
+  return preset.defaultModel || '';
 }
 
 /**

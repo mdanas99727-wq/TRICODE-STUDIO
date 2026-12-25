@@ -74,12 +74,19 @@ export interface FreeEligibilityMeta {
   lastVerifiedDate: string;
 }
 
+export type ProviderExecutionStatus =
+  | 'integrated'
+  | 'server_search_endpoint'
+  | 'catalog_only'
+  | 'excluded';
+
 export interface ProviderCatalogEntry {
   id: string;
   routerProviderId?: RouterProviderId;
   name: string;
   shortName: string;
   category: CapabilityCategory;
+  executionStatus: ProviderExecutionStatus;
   adapterType:
     | 'openai_compat_proxy'
     | 'gemini_native'
@@ -132,6 +139,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Google Gemini (AI Studio)',
     shortName: 'Gemini',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'gemini_native',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     docsUrl: 'https://ai.google.dev/gemini-api/docs',
@@ -193,6 +201,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'NVIDIA NIM',
     shortName: 'NVIDIA NIM',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     docsUrl: 'https://docs.api.nvidia.com/nim/reference/llm-apis',
@@ -270,6 +279,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'OpenRouter',
     shortName: 'OpenRouter',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://openrouter.ai/api/v1',
     docsUrl: 'https://openrouter.ai/docs',
@@ -313,6 +323,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Kilo Gateway',
     shortName: 'Kilo',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://ai-gateway.kilo.ai/api/v1',
     docsUrl: 'https://kilo.ai/docs',
@@ -355,6 +366,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'GroqCloud',
     shortName: 'Groq',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.groq.com/openai/v1',
     docsUrl: 'https://console.groq.com/docs/overview',
@@ -398,6 +410,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Cohere (Trial)',
     shortName: 'Cohere',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.cohere.ai/compatibility/v1',
     docsUrl: 'https://docs.cohere.com',
@@ -440,6 +453,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Cloudflare Workers AI',
     shortName: 'Cloudflare AI',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',
     docsUrl: 'https://developers.cloudflare.com/workers-ai/',
@@ -482,6 +496,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Z.AI Open Platform',
     shortName: 'Z.AI',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.z.ai/api/paas/v4',
     docsUrl: 'https://docs.z.ai',
@@ -523,6 +538,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Mistral (La Plateforme)',
     shortName: 'Mistral',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.mistral.ai/v1',
     docsUrl: 'https://docs.mistral.ai',
@@ -566,6 +582,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'SiliconFlow (Global)',
     shortName: 'SiliconFlow',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.siliconflow.com/v1',
     docsUrl: 'https://docs.siliconflow.com',
@@ -608,6 +625,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'OVHcloud AI Endpoints',
     shortName: 'OVHcloud',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
     docsUrl: 'https://help.ovhcloud.com/csm/en-public-cloud-ai-endpoints-getting-started',
@@ -650,6 +668,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'AI Horde (Crowdsourced)',
     shortName: 'AI Horde',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://oai.aihorde.net/v1',
     docsUrl: 'https://aihorde.net/api/',
@@ -692,6 +711,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Pollinations AI',
     shortName: 'Pollinations',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://text.pollinations.ai/v1',
     docsUrl: 'https://pollinations.ai',
@@ -734,6 +754,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Requesty Router',
     shortName: 'Requesty',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://router.requesty.ai/v1',
     docsUrl: 'https://docs.requesty.ai',
@@ -760,6 +781,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'OpenTyphoon',
     shortName: 'Typhoon',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.opentyphoon.ai/v1',
     docsUrl: 'https://docs.opentyphoon.ai',
@@ -801,6 +823,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Routeway',
     shortName: 'Routeway',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.routeway.ai/v1',
     docsUrl: 'https://routeway.ai',
@@ -842,6 +865,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'VoidAI',
     shortName: 'VoidAI',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.voidai.app/v1',
     docsUrl: 'https://voidai.app',
@@ -867,6 +891,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'ModelScope Inference',
     shortName: 'ModelScope',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api-inference.modelscope.cn/v1',
     docsUrl: 'https://modelscope.cn/docs/model-service/API-Inference/intro',
@@ -909,6 +934,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'SEA-LION (AI Singapore)',
     shortName: 'SEA-LION',
     category: 'inference',
+    executionStatus: 'integrated',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://api.sea-lion.ai/v1',
     docsUrl: 'https://docs.sea-lion.ai',
@@ -950,6 +976,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'LLM7 Gateway',
     shortName: 'LLM7',
     category: 'inference',
+    executionStatus: 'catalog_only',
     adapterType: 'openai_compat_proxy',
     baseUrl: 'https://llm7.io/v1',
     docsUrl: 'https://llm7.io',
@@ -977,6 +1004,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Tavily Search API',
     shortName: 'Tavily',
     category: 'search_research',
+    executionStatus: 'server_search_endpoint',
     adapterType: 'search_api',
     baseUrl: 'https://api.tavily.com/search',
     docsUrl: 'https://docs.tavily.com',
@@ -1002,6 +1030,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Firecrawl API',
     shortName: 'Firecrawl',
     category: 'search_research',
+    executionStatus: 'server_search_endpoint',
     adapterType: 'search_api',
     baseUrl: 'https://api.firecrawl.dev/v1',
     docsUrl: 'https://docs.firecrawl.dev',
@@ -1027,6 +1056,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Exa Neural Search',
     shortName: 'Exa',
     category: 'search_research',
+    executionStatus: 'catalog_only',
     adapterType: 'search_api',
     baseUrl: 'https://api.exa.ai/search',
     docsUrl: 'https://docs.exa.ai',
@@ -1052,6 +1082,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Linkup Search API',
     shortName: 'Linkup',
     category: 'search_research',
+    executionStatus: 'catalog_only',
     adapterType: 'search_api',
     baseUrl: 'https://api.linkup.so/v1/search',
     docsUrl: 'https://docs.linkup.so',
@@ -1078,6 +1109,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Cartesia Sonic Audio',
     shortName: 'Cartesia',
     category: 'audio_speech',
+    executionStatus: 'catalog_only',
     adapterType: 'audio_api',
     baseUrl: 'https://api.cartesia.ai',
     docsUrl: 'https://docs.cartesia.ai',
@@ -1102,6 +1134,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Rime AI Speech',
     shortName: 'Rime',
     category: 'audio_speech',
+    executionStatus: 'catalog_only',
     adapterType: 'audio_api',
     baseUrl: 'https://users.rime.ai/v1/rime-tts',
     docsUrl: 'https://docs.rime.ai',
@@ -1126,6 +1159,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Speechify AI Audio',
     shortName: 'Speechify',
     category: 'audio_speech',
+    executionStatus: 'catalog_only',
     adapterType: 'audio_api',
     baseUrl: 'https://api.sws.speechify.com/v1',
     docsUrl: 'https://docs.sws.speechify.com',
@@ -1152,6 +1186,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Moondream Cloud Vision',
     shortName: 'Moondream',
     category: 'image_vision',
+    executionStatus: 'catalog_only',
     adapterType: 'vision_api',
     baseUrl: 'https://api.moondream.ai/v1',
     docsUrl: 'https://docs.moondream.ai',
@@ -1176,6 +1211,7 @@ export const INDEPENDENT_PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     name: 'Reka Vision API',
     shortName: 'Reka Vision',
     category: 'image_vision',
+    executionStatus: 'catalog_only',
     adapterType: 'vision_api',
     baseUrl: 'https://vision-agent.api.reka.ai',
     docsUrl: 'https://docs.reka.ai',
@@ -1207,6 +1243,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'Cerebras Inference',
     shortName: 'Cerebras',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://inference-docs.cerebras.ai',
     requiresKey: true,
@@ -1229,6 +1266,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'SambaNova Cloud',
     shortName: 'SambaNova',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://docs.sambanova.ai',
     requiresKey: true,
@@ -1251,6 +1289,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'Hugging Face Inference Providers',
     shortName: 'HF Inference',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://huggingface.co/docs/inference-providers',
     requiresKey: true,
@@ -1273,6 +1312,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'GitHub Models',
     shortName: 'GitHub Models',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://docs.github.com/en/github-models',
     requiresKey: true,
@@ -1295,6 +1335,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'Brave Search API',
     shortName: 'Brave Search',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://api-dashboard.search.brave.com/app/documentation',
     requiresKey: true,
@@ -1317,6 +1358,7 @@ export const EXCLUDED_PROVIDER_INVENTORY: readonly ProviderCatalogEntry[] = [
     name: 'LongCat (Meituan)',
     shortName: 'LongCat',
     category: 'excluded',
+    executionStatus: 'excluded',
     adapterType: 'excluded',
     docsUrl: 'https://longcat.chat',
     requiresKey: true,
@@ -1354,6 +1396,9 @@ export function getCatalogCounts(): {
   imageVision: number;
   excludedCount: number;
   allowedUnderFreeLockCount: number;
+  integratedCount: number;
+  serverSearchCount: number;
+  catalogOnlyCount: number;
 } {
   return {
     totalCataloged: ALL_PROVIDER_CATALOG_ENTRIES.length,
@@ -1363,5 +1408,8 @@ export function getCatalogCounts(): {
     imageVision: INDEPENDENT_PROVIDER_CATALOG.filter((p) => p.category === 'image_vision').length,
     excludedCount: EXCLUDED_PROVIDER_INVENTORY.length,
     allowedUnderFreeLockCount: INDEPENDENT_PROVIDER_CATALOG.filter((p) => p.freeEligibility.allowedUnderFreeLock).length,
+    integratedCount: INDEPENDENT_PROVIDER_CATALOG.filter((p) => p.executionStatus === 'integrated').length,
+    serverSearchCount: INDEPENDENT_PROVIDER_CATALOG.filter((p) => p.executionStatus === 'server_search_endpoint').length,
+    catalogOnlyCount: INDEPENDENT_PROVIDER_CATALOG.filter((p) => p.executionStatus === 'catalog_only').length,
   };
 }
