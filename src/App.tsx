@@ -2336,10 +2336,8 @@ function StudioApp() {
   if (!user && !localAccess) {
     return (
       <AuthGate
-        onGoogleSignIn={handleGoogleSignIn}
         onPasswordSignIn={handlePasswordSignIn}
         onPasswordReset={handlePasswordReset}
-        onContinueLocal={() => setLocalAccess(true)}
         geminiReady={geminiReady}
         authError={authError}
       />

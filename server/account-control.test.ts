@@ -227,10 +227,16 @@ test('Auth implementation uses linkWithCredential and contains no hardcoded pass
 
   assert.match(firebaseSrc, /linkWithCredential/);
   assert.match(firebaseSrc, /sendPasswordResetEmail/);
-  assert.match(firebaseSrc, /signInWithGoogle/); // Fallback kept until tested
+  assert.match(firebaseSrc, /signInWithGoogle/); // Provider retained in Firebase Auth layer (not unlinked)
   assert.match(panelSrc, /linkPasswordToCurrentUser/);
   assert.match(panelSrc, /sendPasswordResetForAccount/);
-  assert.match(authGateSrc, /Sign in with Google/); // Fallback kept until tested
+  assert.match(authGateSrc, /Private Sign in/);
+  assert.match(authGateSrc, /onPasswordSignIn/);
+  assert.doesNotMatch(authGateSrc, /Sign in with Google/);
+  assert.doesNotMatch(authGateSrc, /Open Studio Locally/);
+  assert.doesNotMatch(authGateSrc, /Continue Locally/);
+  assert.doesNotMatch(authGateSrc, /onGoogleSignIn/);
+  assert.doesNotMatch(authGateSrc, /onContinueLocal/);
   assert.doesNotMatch(firebaseSrc, /createUserWithEmailAndPassword/); // No public signup path
   assert.doesNotMatch(authGateSrc, /createUserWithEmailAndPassword/); // No public signup path
 });
