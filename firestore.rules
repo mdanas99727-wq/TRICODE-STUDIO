@@ -28,10 +28,10 @@ service cloud.firestore {
       return isSignedIn()
         && request.auth.token.email_verified == true
         && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'mdanas997@gmail.com';
+        && request.auth.token.email.lower() == 'mdanas99727@gmail.com';
     }
 
-    // Exclusively bound to verified mdanas997@gmail.com AND (once locked) the exact immutable UID.
+    // Exclusively bound to verified mdanas99727@gmail.com AND (once locked) the exact immutable UID.
     function isLord() {
       return isVerifiedEmailLord()
         && (
@@ -324,7 +324,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'lordUid', 'email', 'lockedAt', 'updatedAt'])
         && data.id == 'lordAccount'
         && data.lordUid is string && isValidId(data.lordUid)
-        && data.email is string && data.email.lower() == 'mdanas997@gmail.com'
+        && data.email is string && data.email.lower() == 'mdanas99727@gmail.com'
         && data.lockedAt is string && data.lockedAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
@@ -337,7 +337,7 @@ service cloud.firestore {
         && data.username.matches('^[a-zA-Z0-9_.\\-]+$')
         && data.username.upper() != 'LORD'
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 320
-        && data.email.lower() != 'mdanas997@gmail.com'
+        && data.email.lower() != 'mdanas99727@gmail.com'
         && data.role == 'USER'
         && data.status in ['active', 'suspended', 'removed']
         && data.permissionsJson is string && data.permissionsJson.size() >= 2 && data.permissionsJson.size() <= 2000

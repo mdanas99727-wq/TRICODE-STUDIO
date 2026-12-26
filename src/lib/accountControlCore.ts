@@ -4,7 +4,7 @@
  */
 
 export const LORD_USERNAME = 'LORD';
-export const LORD_EMAIL = 'mdanas997@gmail.com';
+export const LORD_EMAIL = 'mdanas99727@gmail.com';
 export const MIN_ACCOUNT_PASSWORD_LENGTH = 12;
 
 export const LORD_LOCK_COLLECTION = 'systemConfig';
@@ -124,7 +124,7 @@ export function isValidUsername(raw: string): boolean {
 
 /**
  * Resolves a login identifier typed in the private login form.
- * Maps the `LORD` username alias directly to the verified admin email (`mdanas997@gmail.com`).
+ * Maps the `LORD` username alias directly to the verified admin email (`mdanas99727@gmail.com`).
  * Managed `USER` accounts must enter their assigned email address because public
  * username-to-email lookup is intentionally disabled to preserve email-enumeration privacy.
  */

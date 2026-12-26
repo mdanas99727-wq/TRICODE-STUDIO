@@ -59,7 +59,7 @@ export async function getLordLockRecord(): Promise<LordAccountLock | null> {
 }
 
 /**
- * One-time immutable lock binding LORD strictly to the verified `mdanas997@gmail.com` UID.
+ * One-time immutable lock binding LORD strictly to the verified `mdanas99727@gmail.com` UID.
  */
 export async function lockLordAdminUid(user: User): Promise<LordAccountLock> {
   const emailNorm = normalizeEmail(user.email || '');

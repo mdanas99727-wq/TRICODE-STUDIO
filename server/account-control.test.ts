@@ -20,11 +20,12 @@ import {
   type ManagedUserRecord,
 } from '../src/lib/accountControlCore.js';
 
-test('LORD alias resolves strictly to mdanas997@gmail.com and rejects invalid identifiers', () => {
+test('LORD alias resolves strictly to mdanas99727@gmail.com and rejects invalid identifiers', () => {
   const lordUpper = resolveLoginEmail('LORD');
   assert.equal(lordUpper.ok, true);
   if (lordUpper.ok) {
     assert.equal(lordUpper.email, LORD_EMAIL);
+    assert.equal(lordUpper.email, 'mdanas99727@gmail.com');
     assert.equal(lordUpper.isLordAlias, true);
   }
 
@@ -77,6 +78,16 @@ test('isLordIdentity and evaluateAccountAccessState lock admin privileges exclus
     isLordIdentity({ uid: 'uid_lord_1', email: 'other@example.com', emailVerified: true, lockedLordUid: 'uid_lord_1' }),
     false
   );
+  // Old mistyped email without "27" must never be granted LORD privileges
+  assert.equal(
+    isLordIdentity({ uid: 'uid_lord_1', email: 'mdanas997@gmail.com', emailVerified: true, lockedLordUid: 'uid_lord_1' }),
+    false
+  );
+  const oldEmailResolved = resolveLoginEmail('mdanas997@gmail.com');
+  assert.equal(oldEmailResolved.ok, true);
+  if (oldEmailResolved.ok) {
+    assert.equal(oldEmailResolved.isLordAlias, false);
+  }
   // Mismatched UID against immutable lock rejected
   assert.equal(
     isLordIdentity({ uid: 'uid_imposter', email: LORD_EMAIL, emailVerified: true, lockedLordUid: 'uid_lord_1' }),
@@ -168,7 +179,8 @@ test('firestore.rules enforces immutable LORD lock, USER role cap, append-only a
   const rules = fs.readFileSync(rulesPath, 'utf8');
 
   // LORD binding and immutable singleton lock
-  assert.match(rules, /mdanas997@gmail\.com/);
+  assert.match(rules, /mdanas99727@gmail\.com/);
+  assert.doesNotMatch(rules, /mdanas997@gmail\.com/);
   assert.match(rules, /match \/systemConfig\/\{docId\}/);
   assert.match(rules, /allow update, delete: if false;/);
   assert.match(rules, /data\.lordUid == request\.auth\.uid|incoming\(\)\.lordUid == request\.auth\.uid/);
@@ -176,7 +188,7 @@ test('firestore.rules enforces immutable LORD lock, USER role cap, append-only a
   // USER role cannot escalate to LORD
   assert.match(rules, /data\.role == 'USER'/);
   assert.match(rules, /data\.username\.upper\(\) != 'LORD'/);
-  assert.match(rules, /data\.email\.lower\(\) != 'mdanas997@gmail\.com'/);
+  assert.match(rules, /data\.email\.lower\(\) != 'mdanas99727@gmail\.com'/);
   assert.match(rules, /incoming\(\)\.role == existing\(\)\.role/);
 
   // Append-only audit logs
