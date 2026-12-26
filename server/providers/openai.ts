@@ -17,6 +17,11 @@ import {
 } from './utils.js';
 import { serializeOpenAiCompatMessages } from '../../src/lib/openAiCompat.js';
 import { buildSafeProviderParams } from '../../src/lib/brain/capabilityAdapters.js';
+import {
+  extractInlineStreamError,
+  extractNonStreamingOpenAiPayload,
+  extractTextFromContent,
+} from '../../src/lib/streamParsing.js';
 import { isSelfHostedEnabled, resolveFreeLlmApiEnv } from '../security/adminAuth.js';
 import { assertServerKeyDestination, secureOutboundFetch } from '../security/outboundFetch.js';
 
@@ -210,6 +215,45 @@ export async function streamOpenAI(
   const authBadge = req.provider === 'freellmapi' ? 'FreeLLMAPI' : req.provider === 'ollama' ? 'Ollama' : 'API Key';
   emit({ type: 'meta', provider: req.provider, model: servedModel, authBadge });
 
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    const rawJson = await res.json().catch(() => null);
+    const parsedJson = extractNonStreamingOpenAiPayload(rawJson);
+    if (!parsedJson) {
+      throw new Error(`Provider ${req.provider} returned a malformed JSON response.`);
+    }
+    if (parsedJson.error) {
+      const err = new Error(redactErrorMessage(parsedJson.error.message, apiKey)) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = parsedJson.error.status;
+      err.code = parsedJson.error.code;
+      throw err;
+    }
+    if (typeof parsedJson.inputTokens === 'number' || typeof parsedJson.outputTokens === 'number') {
+      emit({
+        type: 'usage',
+        inputTokens: parsedJson.inputTokens,
+        outputTokens: parsedJson.outputTokens,
+      });
+    }
+    if (parsedJson.thinking) {
+      emit({ type: 'thinking', delta: parsedJson.thinking });
+    }
+    if (parsedJson.text) {
+      emit({ type: 'text', delta: parsedJson.text });
+    }
+    for (const call of parsedJson.toolCalls) {
+      emit({ type: 'tool_call', call });
+    }
+    return {
+      outputText: parsedJson.text,
+      toolCalls: parsedJson.toolCalls,
+      finishReason: parsedJson.finishReason,
+    };
+  }
+
   const reader = res.body?.getReader();
   if (!reader) {
     throw new Error('Upstream stream body was empty.');
@@ -219,7 +263,82 @@ export async function streamOpenAI(
   let buffer = '';
   let outputText = '';
   let finishReason: string | undefined;
+  let inlineStreamError: { message: string; status?: number; code?: string } | null = null;
   const toolCallsMap = new Map<number, { id: string; name: string; rawArgs: string }>();
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let chunk: Record<string, unknown>;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      return;
+    }
+
+    const errInfo = extractInlineStreamError(chunk);
+    if (errInfo) {
+      inlineStreamError = errInfo;
+      return;
+    }
+
+    if (chunk.usage && typeof chunk.usage === 'object') {
+      const u = chunk.usage as Record<string, number>;
+      emit({
+        type: 'usage',
+        inputTokens: u.prompt_tokens,
+        outputTokens: u.completion_tokens,
+      });
+    }
+
+    const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
+    const first = choices[0] as Record<string, unknown> | undefined;
+    if (!first) {
+      if (typeof chunk.output_text === 'string' && chunk.output_text) {
+        outputText += chunk.output_text;
+        emit({ type: 'text', delta: chunk.output_text });
+      }
+      return;
+    }
+    if (first.finish_reason) finishReason = String(first.finish_reason);
+    const delta = (first.delta || first.message) as Record<string, unknown> | undefined;
+    if (!delta) return;
+
+    const reasoning =
+      typeof delta.reasoning_content === 'string' && delta.reasoning_content
+        ? delta.reasoning_content
+        : typeof delta.reasoning === 'string' && delta.reasoning
+        ? delta.reasoning
+        : '';
+    if (reasoning) {
+      emit({ type: 'thinking', delta: reasoning });
+    }
+    const textChunk =
+      extractTextFromContent(delta.content) ||
+      (typeof delta.text === 'string' ? delta.text : '');
+    if (textChunk) {
+      outputText += textChunk;
+      emit({ type: 'text', delta: textChunk });
+    }
+    if (Array.isArray(delta.tool_calls)) {
+      for (const tc of delta.tool_calls) {
+        const item = tc as Record<string, unknown>;
+        const idx = Number(item.index ?? 0);
+        const fn = item.function as Record<string, unknown> | undefined;
+        const existing = toolCallsMap.get(idx) || {
+          id: String(item.id || `oai_call_${Date.now()}_${idx}`),
+          name: '',
+          rawArgs: '',
+        };
+        if (typeof item.id === 'string' && item.id) existing.id = item.id;
+        if (fn && typeof fn.name === 'string' && fn.name) existing.name += fn.name;
+        if (fn && typeof fn.arguments === 'string') existing.rawArgs += fn.arguments;
+        toolCallsMap.set(idx, existing);
+      }
+    }
+  };
 
   try {
     while (!signal.aborted) {
@@ -228,58 +347,14 @@ export async function streamOpenAI(
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
-
       for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        let chunk: Record<string, unknown>;
-        try {
-          chunk = JSON.parse(payload);
-        } catch {
-          continue;
-        }
-
-        if (chunk.usage && typeof chunk.usage === 'object') {
-          const u = chunk.usage as Record<string, number>;
-          emit({
-            type: 'usage',
-            inputTokens: u.prompt_tokens,
-            outputTokens: u.completion_tokens,
-          });
-        }
-
-        const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
-        const first = choices[0] as Record<string, unknown> | undefined;
-        if (!first) continue;
-        if (first.finish_reason) finishReason = String(first.finish_reason);
-        const delta = first.delta as Record<string, unknown> | undefined;
-        if (!delta) continue;
-
-        if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-          emit({ type: 'thinking', delta: delta.reasoning_content });
-        }
-        if (typeof delta.content === 'string' && delta.content) {
-          outputText += delta.content;
-          emit({ type: 'text', delta: delta.content });
-        }
-        if (Array.isArray(delta.tool_calls)) {
-          for (const tc of delta.tool_calls) {
-            const item = tc as Record<string, unknown>;
-            const idx = Number(item.index ?? 0);
-            const fn = item.function as Record<string, unknown> | undefined;
-            const existing = toolCallsMap.get(idx) || {
-              id: String(item.id || `oai_call_${Date.now()}_${idx}`),
-              name: '',
-              rawArgs: '',
-            };
-            if (typeof item.id === 'string' && item.id) existing.id = item.id;
-            if (fn && typeof fn.name === 'string' && fn.name) existing.name += fn.name;
-            if (fn && typeof fn.arguments === 'string') existing.rawArgs += fn.arguments;
-            toolCallsMap.set(idx, existing);
-          }
-        }
+        processLine(rawLine);
+      }
+    }
+    const tail = (buffer + decoder.decode()).trim();
+    if (tail) {
+      for (const rawLine of tail.split('\n')) {
+        processLine(rawLine);
       }
     }
   } finally {
@@ -291,6 +366,17 @@ export async function streamOpenAI(
     } catch {
       // Lock may already be released
     }
+  }
+
+  if (inlineStreamError) {
+    const eInfo = inlineStreamError as { message: string; status?: number; code?: string };
+    const err = new Error(redactErrorMessage(eInfo.message, apiKey)) as Error & {
+      status?: number;
+      code?: string;
+    };
+    err.status = eInfo.status;
+    err.code = eInfo.code;
+    throw err;
   }
 
   const toolCalls: NormalizedToolCall[] = [];

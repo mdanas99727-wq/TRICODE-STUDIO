@@ -16,6 +16,10 @@ import {
   validateEndpointUrl,
 } from './utils.js';
 import { mapReasoningEffortForProvider } from '../../src/lib/brain/capabilityAdapters.js';
+import {
+  extractInlineStreamError,
+  extractNonStreamingAnthropicPayload,
+} from '../../src/lib/streamParsing.js';
 import { isSelfHostedEnabled, resolveFreeLlmApiEnv } from '../security/adminAuth.js';
 import { assertServerKeyDestination, secureOutboundFetch } from '../security/outboundFetch.js';
 import type { ProviderStreamSecurityOptions } from './openai.js';
@@ -230,6 +234,45 @@ export async function streamAnthropic(
   });
   emit({ type: 'meta', provider: req.provider, model: String(body.model), authBadge });
 
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    const rawJson = await res.json().catch(() => null);
+    const parsedJson = extractNonStreamingAnthropicPayload(rawJson);
+    if (!parsedJson) {
+      throw new Error(`Provider ${req.provider} returned a malformed Anthropic JSON response.`);
+    }
+    if (parsedJson.error) {
+      const err = new Error(redactErrorMessage(parsedJson.error.message, apiKey)) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = parsedJson.error.status;
+      err.code = parsedJson.error.code;
+      throw err;
+    }
+    if (typeof parsedJson.inputTokens === 'number' || typeof parsedJson.outputTokens === 'number') {
+      emit({
+        type: 'usage',
+        inputTokens: parsedJson.inputTokens,
+        outputTokens: parsedJson.outputTokens,
+      });
+    }
+    if (parsedJson.thinking) {
+      emit({ type: 'thinking', delta: parsedJson.thinking });
+    }
+    if (parsedJson.text) {
+      emit({ type: 'text', delta: parsedJson.text });
+    }
+    for (const call of parsedJson.toolCalls) {
+      emit({ type: 'tool_call', call });
+    }
+    return {
+      outputText: parsedJson.text,
+      toolCalls: parsedJson.toolCalls,
+      finishReason: parsedJson.finishReason,
+    };
+  }
+
   const reader = res.body?.getReader();
   if (!reader) {
     throw new Error('Upstream stream body was empty.');
@@ -238,8 +281,81 @@ export async function streamAnthropic(
   let buffer = '';
   let outputText = '';
   let finishReason: string | undefined;
+  let inlineStreamError: { message: string; status?: number; code?: string } | null = null;
   const toolCalls: NormalizedToolCall[] = [];
   const partialTools = new Map<number, { id: string; name: string; json: string }>();
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let ev: Record<string, unknown>;
+    try {
+      ev = JSON.parse(payload);
+    } catch {
+      return;
+    }
+
+    const errInfo = extractInlineStreamError(ev);
+    if (errInfo) {
+      inlineStreamError = errInfo;
+      return;
+    }
+
+    const type = String(ev.type || '');
+    if (type === 'content_block_start') {
+      const idx = Number(ev.index ?? 0);
+      const block = ev.content_block as Record<string, unknown> | undefined;
+      if (block?.type === 'tool_use') {
+        partialTools.set(idx, {
+          id: String(block.id || `ant_tool_${Date.now()}_${idx}`),
+          name: String(block.name || ''),
+          json: '',
+        });
+      }
+    } else if (type === 'content_block_delta') {
+      const idx = Number(ev.index ?? 0);
+      const delta = ev.delta as Record<string, unknown> | undefined;
+      if (!delta) return;
+      if ((delta.type === 'text_delta' || delta.type === 'text') && typeof delta.text === 'string' && delta.text) {
+        outputText += delta.text;
+        emit({ type: 'text', delta: delta.text });
+      } else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string' && delta.thinking) {
+        emit({ type: 'thinking', delta: delta.thinking });
+      } else if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
+        const tracked = partialTools.get(idx);
+        if (tracked) tracked.json += delta.partial_json;
+      }
+    } else if (type === 'content_block_stop') {
+      const idx = Number(ev.index ?? 0);
+      const tracked = partialTools.get(idx);
+      if (tracked && tracked.name) {
+        const call: NormalizedToolCall = {
+          id: tracked.id,
+          name: tracked.name,
+          arguments: repairAndParseJson(tracked.json),
+          rawArguments: tracked.json,
+        };
+        toolCalls.push(call);
+        emit({ type: 'tool_call', call });
+        partialTools.delete(idx);
+      }
+    } else if (type === 'message_delta') {
+      const delta = ev.delta as Record<string, unknown> | undefined;
+      if (delta?.stop_reason) finishReason = String(delta.stop_reason);
+      const usage = ev.usage as Record<string, number> | undefined;
+      if (usage?.output_tokens !== undefined) {
+        emit({ type: 'usage', outputTokens: usage.output_tokens });
+      }
+    } else if (type === 'message_start') {
+      const msg = ev.message as Record<string, unknown> | undefined;
+      const usage = msg?.usage as Record<string, number> | undefined;
+      if (usage?.input_tokens !== undefined) {
+        emit({ type: 'usage', inputTokens: usage.input_tokens });
+      }
+    }
+  };
 
   try {
     while (!signal.aborted) {
@@ -248,71 +364,14 @@ export async function streamAnthropic(
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
-
       for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        let ev: Record<string, unknown>;
-        try {
-          ev = JSON.parse(payload);
-        } catch {
-          continue;
-        }
-
-        const type = String(ev.type || '');
-        if (type === 'content_block_start') {
-          const idx = Number(ev.index ?? 0);
-          const block = ev.content_block as Record<string, unknown> | undefined;
-          if (block?.type === 'tool_use') {
-            partialTools.set(idx, {
-              id: String(block.id || `ant_tool_${Date.now()}_${idx}`),
-              name: String(block.name || ''),
-              json: '',
-            });
-          }
-        } else if (type === 'content_block_delta') {
-          const idx = Number(ev.index ?? 0);
-          const delta = ev.delta as Record<string, unknown> | undefined;
-          if (!delta) continue;
-          if (delta.type === 'text_delta' && typeof delta.text === 'string') {
-            outputText += delta.text;
-            emit({ type: 'text', delta: delta.text });
-          } else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') {
-            emit({ type: 'thinking', delta: delta.thinking });
-          } else if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
-            const tracked = partialTools.get(idx);
-            if (tracked) tracked.json += delta.partial_json;
-          }
-        } else if (type === 'content_block_stop') {
-          const idx = Number(ev.index ?? 0);
-          const tracked = partialTools.get(idx);
-          if (tracked && tracked.name) {
-            const call: NormalizedToolCall = {
-              id: tracked.id,
-              name: tracked.name,
-              arguments: repairAndParseJson(tracked.json),
-              rawArguments: tracked.json,
-            };
-            toolCalls.push(call);
-            emit({ type: 'tool_call', call });
-            partialTools.delete(idx);
-          }
-        } else if (type === 'message_delta') {
-          const delta = ev.delta as Record<string, unknown> | undefined;
-          if (delta?.stop_reason) finishReason = String(delta.stop_reason);
-          const usage = ev.usage as Record<string, number> | undefined;
-          if (usage?.output_tokens !== undefined) {
-            emit({ type: 'usage', outputTokens: usage.output_tokens });
-          }
-        } else if (type === 'message_start') {
-          const msg = ev.message as Record<string, unknown> | undefined;
-          const usage = msg?.usage as Record<string, number> | undefined;
-          if (usage?.input_tokens !== undefined) {
-            emit({ type: 'usage', inputTokens: usage.input_tokens });
-          }
-        }
+        processLine(rawLine);
+      }
+    }
+    const tail = (buffer + decoder.decode()).trim();
+    if (tail) {
+      for (const rawLine of tail.split('\n')) {
+        processLine(rawLine);
       }
     }
   } finally {
@@ -324,6 +383,17 @@ export async function streamAnthropic(
     } catch {
       // Lock may already be released
     }
+  }
+
+  if (inlineStreamError) {
+    const eInfo = inlineStreamError as { message: string; status?: number; code?: string };
+    const err = new Error(redactErrorMessage(eInfo.message, apiKey)) as Error & {
+      status?: number;
+      code?: string;
+    };
+    err.status = eInfo.status;
+    err.code = eInfo.code;
+    throw err;
   }
 
   return { outputText, toolCalls, finishReason };

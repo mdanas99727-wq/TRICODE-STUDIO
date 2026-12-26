@@ -13,6 +13,7 @@ import type {
   ModelCapabilityProfile,
   ReasoningEffortMappingResult,
 } from './types.js';
+import { shouldStripTemperature } from '../streamParsing.js';
 
 export const ALL_EFFORTS: BrainReasoningEffort[] = ['minimal', 'low', 'medium', 'high', 'max', 'ultra'];
 
@@ -345,14 +346,10 @@ export function buildSafeProviderParams(params: {
   }
 
   let temperature = params.temperature;
-  if (params.providerId === 'gemini') {
-    temperature = undefined;
-  } else if (
-    params.providerId === 'openai' &&
-    /^o[134]/.test(params.model.toLowerCase()) &&
-    typeof temperature === 'number'
-  ) {
-    warnings.push(`Temperature stripped for OpenAI reasoning model ${params.model}.`);
+  if (typeof temperature === 'number' && shouldStripTemperature(params.providerId, params.model)) {
+    if (params.providerId !== 'gemini') {
+      warnings.push(`Temperature stripped for ${params.providerId}:${params.model}.`);
+    }
     temperature = undefined;
   }
 

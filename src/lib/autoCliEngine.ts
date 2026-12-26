@@ -21,7 +21,12 @@ import { computeDiffStats } from './geminiHistory';
 import { formatCooldownRemaining, getEarliestModelCooldown } from './geminiKeyPool';
 import { getRouterStatusSummary, parseRouterTarget } from './aiRouter';
 import { assembleUnifiedBrainPrompt } from './brain/promptAssembler.js';
+import { mapReasoningEffortForProvider } from './brain/capabilityAdapters.js';
 import type { BrainConfig, BrainProfileManifest } from './brain/types.js';
+import {
+  classifyEmptyBrainResponse,
+  type BrainStreamDiagnostics,
+} from './streamParsing.js';
 
 /**
  * Harmless notice emitted by Claude Code CLI when run against FreeLLMAPI's `auto` model ID.
@@ -366,11 +371,15 @@ function extractJsonObjectText(raw: string): string {
  * Robustly parse a BrainDecision JSON payload from any Gemini/FreeLLMAPI/Ollama model output.
  */
 export function parseBrainDecision(
-  rawText: string
+  rawText: string,
+  diag?: BrainStreamDiagnostics
 ): { ok: boolean; decision?: BrainDecision; error?: string } {
   const trimmed = (rawText || '').trim();
   if (!trimmed) {
-    return { ok: false, error: 'Brain returned an empty response.' };
+    return {
+      ok: false,
+      error: diag ? classifyEmptyBrainResponse(diag).message : 'Brain returned an empty response.',
+    };
   }
 
   const candidate = extractJsonObjectText(trimmed);
@@ -946,5 +955,42 @@ export function evaluateLoopTransition(input: LoopTransitionInput): LoopTransiti
     pauseReason: null,
     shouldDispatchCli: true,
     nextCycleNumber: input.currentCycle,
+  };
+}
+
+/**
+ * Build the provider-safe Brain request payload for Automatic CLI.
+ * Intentionally omits `temperature` to match the working Terminal path and avoid
+ * rejecting requests on reasoning models or auto-routing gateways.
+ */
+export function buildAutoCliBrainRequestParams(params: {
+  brainConfig: BrainConfig;
+  customProfiles?: BrainProfileManifest[];
+  goal: string;
+  userPrompt: string;
+}): {
+  model: string;
+  systemInstruction: string;
+  messages: Array<{ role: 'user'; content: string }>;
+  effort?: BrainConfig['reasoningEffort'];
+  temperature: undefined;
+} {
+  const effortMap = mapReasoningEffortForProvider(
+    params.brainConfig.selectedProvider,
+    params.brainConfig.selectedModel,
+    params.brainConfig.reasoningEffort
+  );
+  return {
+    model: params.brainConfig.selectedModel,
+    systemInstruction: buildBrainSystemPrompt({
+      brainConfig: params.brainConfig,
+      customProfiles: params.customProfiles,
+      goal: params.goal,
+    }),
+    messages: [{ role: 'user', content: params.userPrompt }],
+    effort: effortMap.supported
+      ? (effortMap.sentLevel as BrainConfig['reasoningEffort'])
+      : undefined,
+    temperature: undefined,
   };
 }

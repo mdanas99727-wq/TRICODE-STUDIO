@@ -58,6 +58,7 @@ import {
 import { mapReasoningEffortForProvider, resolveBrainProfile } from '../lib/brain';
 import { BrainConfigPanel } from './BrainConfigPanel';
 import {
+  buildAutoCliBrainRequestParams,
   buildBrainSystemPrompt,
   buildBrainUserPrompt,
   buildWorkspaceContextSummary,
@@ -68,6 +69,10 @@ import {
   preflightAutoCliCheck,
   STALL_TIMEOUT_MS,
 } from '../lib/autoCliEngine';
+import {
+  classifyEmptyBrainResponse,
+  type BrainStreamDiagnostics,
+} from '../lib/streamParsing';
 import { bridgeExecHook, bridgeListTree, bridgeReadFile } from '../lib/bridgeClient';
 import { streamLLM } from '../lib/llmClient';
 import { getAvailableAlternateGeminiModels } from '../lib/geminiKeyPool';
@@ -266,6 +271,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   const brainStartedAtRef = useRef<number>(0);
   const brainLastEventAtRef = useRef<number>(0);
   const retryingStepRef = useRef<boolean>(false);
+  const isStartingRef = useRef<boolean>(false);
+  const runGenerationRef = useRef<number>(0);
   const isActiveTabRef = useRef<boolean>(isActiveTab);
   isActiveTabRef.current = isActiveTab;
   const pauseRequestedRef = useRef(false);
@@ -485,14 +492,15 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
     async (
       cycleNum: number,
       latestReport?: CliExecutionReport
-    ): Promise<{ ok: boolean; raw: string; error?: string }> => {
+    ): Promise<{ ok: boolean; raw: string; error?: string; diagnostics?: BrainStreamDiagnostics }> => {
       const wsContext = await gatherWorkspaceContext();
       setRuntimeWorkspace(workspace.id);
+      const freshSnap = getUnifiedRuntimeSnapshot();
       const rtCtx = buildUnifiedOrchestratorContext({
         goal,
         workspaceId: workspace.id,
         origin: 'auto-cli',
-        snapshot: getUnifiedRuntimeSnapshot(),
+        snapshot: freshSnap,
       });
       setLastRoutedSkills(rtCtx.routedSkillNames);
       const note = steeringNoteRef.current.trim();
@@ -507,6 +515,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
         steeringNote: note || undefined,
       });
 
+      // Abort any prior in-flight Brain request before launching a new one
+      if (brainAbortRef.current) {
+        brainAbortRef.current.abort();
+      }
       const controller = new AbortController();
       brainAbortRef.current = controller;
       brainStartedAtRef.current = Date.now();
@@ -515,42 +527,63 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       setBrainStalled(false);
       let output = '';
       let errText: string | undefined;
+      const diag: BrainStreamDiagnostics = {
+        providerId: brainProviderId,
+        model: brainModel,
+        sawMeta: false,
+        sawDone: false,
+        sawText: false,
+        sawThinking: false,
+        thinkingChars: 0,
+        toolCallCount: 0,
+      };
       setBrainStreamPreview('');
 
       try {
         const activeBrainCfg = {
-          ...unifiedSnap.brainConfig,
+          ...freshSnap.brainConfig,
           selectedProvider: brainProviderId,
           selectedModel: brainModel,
         };
-        const effortMap = mapReasoningEffortForProvider(
-          brainProviderId,
-          brainModel,
-          activeBrainCfg.reasoningEffort
-        );
+        const brainReq = buildAutoCliBrainRequestParams({
+          brainConfig: activeBrainCfg,
+          customProfiles: freshSnap.customBrainProfiles,
+          goal,
+          userPrompt,
+        });
         await streamLLM(
           brainProvider,
-          {
-            model: brainModel,
-            systemInstruction: buildBrainSystemPrompt({
-              brainConfig: activeBrainCfg,
-              customProfiles: unifiedSnap.customBrainProfiles,
-              goal,
-            }),
-            messages: [{ role: 'user', content: userPrompt }],
-            effort: effortMap.supported ? (effortMap.sentLevel as typeof activeBrainCfg.reasoningEffort) : undefined,
-            temperature: brainProvider.id === 'gemini' ? undefined : 0.2,
-          },
+          brainReq,
           {
             signal: controller.signal,
             onEvent: (ev) => {
               brainLastEventAtRef.current = Date.now();
               setBrainStalled(false);
-              if (ev.type === 'text') {
+              if (ev.type === 'meta') {
+                diag.sawMeta = true;
+                if (ev.servedByProvider) diag.servedProvider = ev.servedByProvider;
+                if (ev.servedByModel || ev.model) diag.servedModel = ev.servedByModel || ev.model;
+                if (ev.routedVia) diag.transport = ev.routedVia;
+              } else if (ev.type === 'thinking') {
+                diag.sawThinking = true;
+                diag.thinkingChars += ev.delta.length;
+              } else if (ev.type === 'text') {
+                if (ev.delta) diag.sawText = true;
                 output += ev.delta;
                 setBrainStreamPreview(output.slice(-600));
+              } else if (ev.type === 'tool_call') {
+                diag.toolCallCount += 1;
+              } else if (ev.type === 'done') {
+                diag.sawDone = true;
+                if (ev.servedByProvider) diag.servedProvider = ev.servedByProvider;
+                if (ev.servedByModel || ev.model) diag.servedModel = ev.servedByModel || ev.model;
+                if (ev.finishReason) diag.finishReason = ev.finishReason;
               } else if (ev.type === 'error') {
-                errText = ev.hint && ev.hint !== ev.message ? `${ev.message}\n${ev.hint}` : ev.message;
+                const msg = ev.hint && ev.hint !== ev.message ? `${ev.message}\n${ev.hint}` : ev.message;
+                errText = msg;
+                diag.errorMessage = msg;
+                diag.errorStatus = ev.status;
+                diag.errorCode = ev.code;
               }
             },
           },
@@ -558,24 +591,33 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
         );
       } catch (err) {
         if (controller.signal.aborted) {
-          return { ok: false, raw: output, error: 'ABORTED' };
+          return { ok: false, raw: output, error: 'ABORTED', diagnostics: diag };
         }
         errText = err instanceof Error ? err.message : String(err);
+        diag.errorMessage = errText;
       } finally {
-        brainAbortRef.current = null;
+        if (brainAbortRef.current === controller) {
+          brainAbortRef.current = null;
+        }
         setBrainStalled(false);
         setBrainStreamPreview('');
       }
 
       if (controller.signal.aborted) {
-        return { ok: false, raw: output, error: 'ABORTED' };
+        return { ok: false, raw: output, error: 'ABORTED', diagnostics: diag };
       }
-      if (errText && !output.trim()) {
-        return { ok: false, raw: '', error: errText };
+      if (!output.trim()) {
+        const classified = classifyEmptyBrainResponse(diag);
+        return {
+          ok: false,
+          raw: '',
+          error: errText || classified.message,
+          diagnostics: diag,
+        };
       }
-      return { ok: true, raw: output, error: errText };
+      return { ok: true, raw: output, error: errText, diagnostics: diag };
     },
-    [brainProvider, brainProviderId, brainModel, bridge, providers, gatherWorkspaceContext, goal, unifiedSnap.brainConfig, unifiedSnap.customBrainProfiles]
+    [brainProvider, brainProviderId, brainModel, bridge, providers, gatherWorkspaceContext, goal, workspace.id]
   );
 
   const dispatchPromptToCli = useCallback(
@@ -625,7 +667,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   );
 
   const runBrainStep = useCallback(
-    async (cycleNum: number, latestReport?: CliExecutionReport) => {
+    async (cycleNum: number, latestReport?: CliExecutionReport, gen: number = runGenerationRef.current) => {
+      if (gen !== runGenerationRef.current) return;
       if (stopRequestedRef.current) {
         setStatus('stopped');
         return;
@@ -677,9 +720,10 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       setExpandedCycles((prev) => ({ ...prev, [cycleNum]: true }));
 
       const brainRes = await callBrainForDecision(cycleNum, latestReport);
+      if (gen !== runGenerationRef.current) return;
       if (retryingStepRef.current) {
         retryingStepRef.current = false;
-        void runBrainStep(cycleNum, latestReport);
+        void runBrainStep(cycleNum, latestReport, gen);
         return;
       }
       if (stopRequestedRef.current || brainRes.error === 'ABORTED') {
@@ -718,7 +762,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
         return;
       }
 
-      const parsed = parseBrainDecision(brainRes.raw);
+      const parsed = parseBrainDecision(brainRes.raw, brainRes.diagnostics);
       if (!parsed.ok || !parsed.decision) {
         consecutiveErrorsRef.current += 1;
         const errMsg = parsed.error || 'Invalid Brain JSON response.';
@@ -1093,6 +1137,9 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   }, []);
 
   const handleStartLoop = () => {
+    if (isStartingRef.current || isBusy) {
+      return;
+    }
     if (!goal.trim()) {
       onToast('Enter a Master Task / Goal first.', 'info');
       return;
@@ -1119,6 +1166,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       return;
     }
 
+    const startGen = ++runGenerationRef.current;
+    isStartingRef.current = true;
     stopRequestedRef.current = false;
     pauseRequestedRef.current = false;
     consecutiveErrorsRef.current = 0;
@@ -1144,72 +1193,82 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
     const trimmedGoal = goal.trim();
     if (trimmedGoal.startsWith('/')) {
       void (async () => {
-        const cmdRes = await executeCommandTask({
-          input: trimmedGoal,
-          origin: 'auto-cli',
-          invokedBy: 'user',
-          model: activeModel,
-          providerId: activeProviderId,
-          permissionMode: unifiedSnap.permissionMode,
-          readFile: (relPath) => workspace.files?.[relPath] ?? null,
-          dryRun: true,
-        });
-        if (
-          cmdRes.record.status === 'blocked' ||
-          cmdRes.record.status === 'denied' ||
-          cmdRes.record.status === 'error'
-        ) {
-          setActiveTargetCommand({
-            command: cmdRes.record.commandName,
-            args: cmdRes.record.rawArgs || undefined,
-            status: cmdRes.record.status,
+        try {
+          const cmdRes = await executeCommandTask({
+            input: trimmedGoal,
+            origin: 'auto-cli',
+            invokedBy: 'user',
+            model: activeModel,
+            providerId: activeProviderId,
+            permissionMode: getUnifiedRuntimeSnapshot().permissionMode,
+            readFile: (relPath) => workspace.files?.[relPath] ?? null,
+            dryRun: true,
           });
-          setStatusWarning(cmdRes.record.error || `Command ${cmdRes.record.commandName} blocked.`);
-          setStatus('paused');
-          onToast(cmdRes.record.error || 'Slash command blocked.', 'error');
-          return;
+          if (startGen !== runGenerationRef.current || stopRequestedRef.current) return;
+          if (
+            cmdRes.record.status === 'blocked' ||
+            cmdRes.record.status === 'denied' ||
+            cmdRes.record.status === 'error'
+          ) {
+            setActiveTargetCommand({
+              command: cmdRes.record.commandName,
+              args: cmdRes.record.rawArgs || undefined,
+              status: cmdRes.record.status,
+            });
+            setStatusWarning(cmdRes.record.error || `Command ${cmdRes.record.commandName} blocked.`);
+            setStatus('paused');
+            onToast(cmdRes.record.error || 'Slash command blocked.', 'error');
+            return;
+          }
+          setActiveTargetCommand({
+            command: cmdRes.command?.command || cmdRes.record.commandName,
+            args: cmdRes.record.rawArgs || undefined,
+            status: 'dispatched',
+          });
+          if (cmdRes.record.activatedSkills.length > 0) {
+            setLastRoutedSkills(cmdRes.record.activatedSkills);
+          }
+          if (cmdRes.command?.linkedAgentName) {
+            setActiveTargetAgent(cmdRes.command.linkedAgentName);
+          }
+          dispatchPromptToCli(1, cmdRes.expandedPrompt || trimmedGoal);
+        } finally {
+          isStartingRef.current = false;
         }
-        setActiveTargetCommand({
-          command: cmdRes.command?.command || cmdRes.record.commandName,
-          args: cmdRes.record.rawArgs || undefined,
-          status: 'dispatched',
-        });
-        if (cmdRes.record.activatedSkills.length > 0) {
-          setLastRoutedSkills(cmdRes.record.activatedSkills);
-        }
-        if (cmdRes.command?.linkedAgentName) {
-          setActiveTargetAgent(cmdRes.command.linkedAgentName);
-        }
-        dispatchPromptToCli(1, cmdRes.expandedPrompt || trimmedGoal);
       })();
       return;
     }
 
     void (async () => {
-      const hookRes = await dispatchUnifiedHooks({
-        origin: 'auto-cli',
-        correlationId: `ups_auto_${newRunId}`,
-        context: {
-          event: 'UserPromptSubmit',
-          sessionId: session.id,
-          workspaceId: workspace.id,
-          executionId: newRunId,
-          permissionMode: unifiedSnap.permissionMode,
-          payload: { goal: trimmedGoal },
-        },
-        allowExecution: Boolean(bridge.connected && workspace.localPath),
-        requireTrust: true,
-        runCommandHook: (hook, stdinJson, timeoutMs) =>
-          bridgeExecHook(bridge, { root: workspace.localPath || bridge.cwd, command: hook.commandOrUrl, stdinJson, timeoutMs }),
-      });
-      if (hookRes.blocked || hookRes.stopped) {
-        const msg = hookRes.blockReason || 'Goal blocked by UserPromptSubmit hook.';
-        setStatusWarning(msg);
-        setStatus('paused');
-        onToast(msg, 'error');
-        return;
+      try {
+        const hookRes = await dispatchUnifiedHooks({
+          origin: 'auto-cli',
+          correlationId: `ups_auto_${newRunId}`,
+          context: {
+            event: 'UserPromptSubmit',
+            sessionId: session.id,
+            workspaceId: workspace.id,
+            executionId: newRunId,
+            permissionMode: getUnifiedRuntimeSnapshot().permissionMode,
+            payload: { goal: trimmedGoal },
+          },
+          allowExecution: Boolean(bridge.connected && workspace.localPath),
+          requireTrust: true,
+          runCommandHook: (hook, stdinJson, timeoutMs) =>
+            bridgeExecHook(bridge, { root: workspace.localPath || bridge.cwd, command: hook.commandOrUrl, stdinJson, timeoutMs }),
+        });
+        if (startGen !== runGenerationRef.current || stopRequestedRef.current) return;
+        if (hookRes.blocked || hookRes.stopped) {
+          const msg = hookRes.blockReason || 'Goal blocked by UserPromptSubmit hook.';
+          setStatusWarning(msg);
+          setStatus('paused');
+          onToast(msg, 'error');
+          return;
+        }
+        void runBrainStep(1, undefined, startGen);
+      } finally {
+        isStartingRef.current = false;
       }
-      void runBrainStep(1);
     })();
   };
 
@@ -1269,6 +1328,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   };
 
   const handleStop = () => {
+    runGenerationRef.current += 1;
+    isStartingRef.current = false;
     stopRequestedRef.current = true;
     pauseRequestedRef.current = false;
     retryingStepRef.current = false;
@@ -1760,7 +1821,26 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
               {/* Controls Bar */}
               <div className="flex flex-wrap items-center gap-1.5">
-                {!isBusy && status !== 'paused' && status !== 'awaiting_confirm' && status !== 'interrupted' ? (
+                {status === 'error' && cycles.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleResume}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Retry Brain Step</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartLoop}
+                      disabled={!goal.trim()}
+                      className="flex items-center justify-center gap-1 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11.5px] font-medium text-tc-text hover:bg-tc-hover disabled:opacity-40"
+                    >
+                      <span>Start Fresh</span>
+                    </button>
+                  </>
+                ) : !isBusy && status !== 'paused' && status !== 'awaiting_confirm' && status !== 'interrupted' ? (
                   <button
                     type="button"
                     onClick={handleStartLoop}

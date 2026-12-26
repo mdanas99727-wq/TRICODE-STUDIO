@@ -777,6 +777,27 @@ export async function executeGeminiStreamOnce(
               }
             }
           }
+          if (!outputText) {
+            for (const s of completedSteps) {
+              if (s.type === 'model_output' || s.type === 'text' || s.type === 'assistant') {
+                if (typeof s.text === 'string' && s.text) {
+                  outputText += s.text;
+                  emit({ type: 'text', delta: s.text });
+                } else if (Array.isArray(s.content)) {
+                  for (const part of s.content as Array<{ type?: string; text?: string }>) {
+                    if (part && part.type === 'text' && typeof part.text === 'string' && part.text) {
+                      outputText += part.text;
+                      emit({ type: 'text', delta: part.text });
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (!outputText && typeof interaction.output_text === 'string' && interaction.output_text) {
+          outputText = interaction.output_text;
+          emit({ type: 'text', delta: interaction.output_text });
         }
       }
     }
