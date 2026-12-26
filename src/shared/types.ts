@@ -1645,6 +1645,7 @@ export interface RouterModelCooldown {
     | 'model_overload'
     | 'service_unavailable'
     | 'model_retired'
+    | 'model_not_found'
     | 'transient_upstream';
   lastError?: string;
   lastStatus?: number;

@@ -54,6 +54,7 @@ import {
 } from './geminiPoolStore';
 import {
   classifyRouterError,
+  computeBoundedBackoffWithJitter,
   extractGeminiPoolFromRouter,
   getRouterStatusSummary,
   markRouterEntryFailure,
@@ -2876,14 +2877,52 @@ async function streamViaAiRouter(
   const usingExternal = Boolean(options.aiRouter);
   let workingRouter: AiRouterConfig = options.aiRouter ?? getGlobalAiRouter();
 
-  const commitRouter = (next: AiRouterConfig) => {
-    workingRouter = next;
+  const sleepWithAbort = (ms: number, signal?: AbortSignal): Promise<boolean> => {
+    if (ms <= 0) return Promise.resolve(!signal?.aborted);
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const onAbort = () => {
+        clearTimeout(t);
+        resolve(false);
+      };
+      const t = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve(!signal?.aborted);
+      }, ms);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  };
+
+  const commitRouter = (next: AiRouterConfig, touchedEntryId?: string) => {
     if (usingExternal) {
+      workingRouter = next;
       options.onAiRouterChange?.(next);
-    } else {
+      return;
+    }
+    const latest = getGlobalAiRouter();
+    if (!touchedEntryId) {
+      workingRouter = next;
       setGlobalAiRouter(next);
       options.onAiRouterChange?.(next);
+      return;
     }
+    const updatedEntry = next.entries.find((e) => e.id === touchedEntryId);
+    const mergedEntries = updatedEntry
+      ? latest.entries.map((e) => (e.id === touchedEntryId ? updatedEntry : e))
+      : latest.entries;
+    const mergedHealth = next.modelHealthCache
+      ? { ...(latest.modelHealthCache || {}), ...next.modelHealthCache }
+      : latest.modelHealthCache;
+    const merged: AiRouterConfig = {
+      ...latest,
+      entries: mergedEntries,
+      modelHealthCache: mergedHealth,
+      activeEntryId: next.activeEntryId ?? latest.activeEntryId,
+      lastRoundRobinIndex: next.lastRoundRobinIndex ?? latest.lastRoundRobinIndex,
+    };
+    workingRouter = merged;
+    setGlobalAiRouter(merged);
+    options.onAiRouterChange?.(merged);
   };
 
   const emitRouterFailover = (ev: RouterFailoverEvent) => {
@@ -2903,18 +2942,16 @@ async function streamViaAiRouter(
   });
   if (refreshed !== workingRouter) commitRouter(refreshed);
 
-  const tryLocalFallbacks = async (reasonMsg: string): Promise<boolean> => {
+  const tryLocalFallbacks = async (reasonMsg: string): Promise<{ ok: boolean; lastError?: string }> => {
     const hops: Array<'freellmapi' | 'ollama'> = [];
     if (workingRouter.autoFallbackToFreeLlm) hops.push('freellmapi');
     if (workingRouter.autoFallbackToOllama) hops.push('ollama');
+    let lastFallbackErr: string | undefined;
     for (const hopId of hops) {
+      if (options.signal?.aborted) return { ok: false, lastError: 'ABORTED' };
       const target = options.allProviders?.find((p) => p.id === hopId && p.enabled);
       if (!target) continue;
       const hopMessages = normalizeMessagesForTargetProvider(req.messages, hopId);
-      onEvent({
-        type: 'thinking',
-        delta: `[AI Router Fallback] ${reasonMsg} Trying ${target.label}.\n`,
-      });
       emitRouterFailover({
         timestamp: Date.now(),
         fromEntryId: 'router',
@@ -2925,33 +2962,66 @@ async function streamViaAiRouter(
         toModel: target.defaultModel || 'auto',
         reason: `${reasonMsg} → fallback to ${target.label}`,
       });
-      await dispatchProviderRequest(
-        'stream',
-        target,
-        {
-          req: {
-            ...req,
-            model: target.defaultModel || (hopId === 'freellmapi' ? 'auto' : ''),
-            messages: hopMessages,
+      let hopSawVisible = false;
+      let hopError: string | undefined;
+      const hopBuffer: LLMStreamEvent[] = [];
+      try {
+        await dispatchProviderRequest(
+          'stream',
+          target,
+          {
+            req: {
+              ...req,
+              model: target.defaultModel || (hopId === 'freellmapi' ? 'auto' : ''),
+              messages: hopMessages,
+            },
+            onEvent: (ev) => {
+              if (ev.type === 'error') {
+                hopError = ev.message;
+                return;
+              }
+              if (ev.type === 'text' || ev.type === 'tool_call') {
+                hopSawVisible = true;
+              }
+              const decorated: LLMStreamEvent =
+                ev.type === 'meta' || ev.type === 'done'
+                  ? {
+                      ...ev,
+                      routedVia: hopId === 'freellmapi' ? 'freellmapi-fallback' : 'ollama-fallback',
+                      servedByProvider: hopId,
+                      servedByModel: ev.model,
+                    }
+                  : ev;
+              if (options.resetOnMidStreamFailover) {
+                hopBuffer.push(decorated);
+              } else {
+                onEvent(decorated);
+              }
+            },
           },
-          onEvent: (ev) => {
-            if (ev.type === 'meta' || ev.type === 'done') {
-              onEvent({
-                ...ev,
-                routedVia: hopId === 'freellmapi' ? 'freellmapi-fallback' : 'ollama-fallback',
-                servedByProvider: hopId,
-                servedByModel: ev.model,
-              });
-            } else {
-              onEvent(ev);
-            }
-          },
-        },
-        { bridge: options.bridge, allProviders: options.allProviders, fetchImpl: fetchFn, signal: options.signal }
-      );
-      return true;
+          { bridge: options.bridge, allProviders: options.allProviders, fetchImpl: fetchFn, signal: options.signal }
+        );
+      } catch (hopEx) {
+        if (options.signal?.aborted) return { ok: false, lastError: 'ABORTED' };
+        hopError = hopEx instanceof Error ? hopEx.message : String(hopEx);
+      }
+      if (hopSawVisible && !hopError) {
+        if (options.resetOnMidStreamFailover) {
+          for (const ev of hopBuffer) onEvent(ev);
+        }
+        return { ok: true };
+      }
+      lastFallbackErr = hopError || `${target.label} returned an empty response.`;
+      if (!options.resetOnMidStreamFailover && hopSawVisible) {
+        // Partial output already streamed directly; don't interleave another provider on top.
+        onEvent({
+          type: 'error',
+          message: `Fallback ${target.label} interrupted: ${lastFallbackErr}`,
+        });
+        return { ok: true };
+      }
     }
-    return false;
+    return { ok: false, lastError: lastFallbackErr };
   };
 
   if (candidates.length === 0) {
@@ -2974,8 +3044,9 @@ async function streamViaAiRouter(
       summary.enabledCount === 0
         ? `No enabled AI Router routes${scopeLabel}. Add a provider key in Connected Accounts → AI Router.`
         : `All ${summary.enabledCount} AI Router route${summary.enabledCount === 1 ? ' is' : 's are'} unavailable${scopeLabel} (${summary.summaryPill}).${waitStr}`;
-    if (summary.enabledCount > 0 && (await tryLocalFallbacks(msg))) {
-      return;
+    if (summary.enabledCount > 0) {
+      const fb = await tryLocalFallbacks(msg);
+      if (fb.ok || options.signal?.aborted) return;
     }
     emitRouterFailover({
       timestamp: nowMs,
@@ -2999,15 +3070,25 @@ async function streamViaAiRouter(
   let lastErrorMsg = '';
   let lastStatus: number | undefined;
   let lastHint: string | undefined;
+  let lastCode: string | undefined;
+  let lastRetryAfter: string | undefined;
   const freeOnlyLock = isFreeOnlyLockEnabled(workingRouter);
   const preferTools = Boolean(req.tools && req.tools.length > 0);
   let blockedByFreeLockCount = 0;
   let attemptsCount = 0;
   const MAX_SAME_PROVIDER_MODEL_FAILOVERS = 3;
+  const MAX_INTERACTIVE_TRANSIENT_RETRIES = 1;
+  const MAX_INLINE_RETRY_AFTER_MS = 3_500;
   const modelRetriesByProvider = new Map<string, number>();
   const triedModelsByProvider = new Map<string, Set<string>>();
-  const candidateQueue: Array<{ entry: (typeof candidates)[number]; forcedModel?: string }> =
-    candidates.map((entry) => ({ entry }));
+  const attemptedRouteModels = new Set<string>();
+  const transientRetriedRouteModels = new Set<string>();
+  let interactiveTransientRetries = 0;
+  const candidateQueue: Array<{
+    entry: (typeof candidates)[number];
+    forcedModel?: string;
+    isTransientRetry?: boolean;
+  }> = candidates.map((entry) => ({ entry }));
 
   for (let i = 0; i < candidateQueue.length; i++) {
     if (options.signal?.aborted) return;
@@ -3027,6 +3108,12 @@ async function streamViaAiRouter(
       }) ||
       preset.defaultModel ||
       'auto';
+
+    const routeModelKey = `${candidate.id}::${chosenModel.toLowerCase()}`;
+    if (!item.isTransientRetry && attemptedRouteModels.has(routeModelKey)) {
+      continue;
+    }
+    attemptedRouteModels.add(routeModelKey);
 
     let triedSet = triedModelsByProvider.get(candidate.providerId);
     if (!triedSet) {
@@ -3077,7 +3164,8 @@ async function streamViaAiRouter(
           nowMs: Date.now(),
           modelId: chosenModel,
           isTestProbe: true,
-        })
+        }),
+        candidate.id
       );
       lastErrorMsg = emptyErr;
       lastStatus = 401;
@@ -3097,7 +3185,7 @@ async function streamViaAiRouter(
       : `Router · ${preset.shortName} / ${chosenModel}`;
 
     let emittedAnyVisible = false;
-    let attemptError: { status?: number; message: string; retryAfter?: string } | null = null;
+    let attemptError: { status?: number; code?: string; message: string; retryAfter?: string } | null = null;
     let rateHeaders: ReturnType<typeof parseRateLimitHeaders>;
     const bufferedEvents: LLMStreamEvent[] = [];
 
@@ -3105,7 +3193,7 @@ async function streamViaAiRouter(
       if (ev.type === 'text' || ev.type === 'tool_call') emittedAnyVisible = true;
       if (
         options.resetOnMidStreamFailover &&
-        (ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')
+        (ev.type === 'meta' || ev.type === 'text' || ev.type === 'thinking' || ev.type === 'tool_call' || ev.type === 'raw_steps' || ev.type === 'done')
       ) {
         bufferedEvents.push(ev);
       } else {
@@ -3130,7 +3218,6 @@ async function streamViaAiRouter(
             messages: normalizedMessages,
             tools: req.tools,
             effort: req.effort,
-            temperature: req.temperature,
             maxTokens: req.maxTokens,
           }),
           signal: options.signal,
@@ -3148,7 +3235,7 @@ async function streamViaAiRouter(
             res,
             (ev) => {
               if (ev.type === 'error') {
-                attemptError = { status: ev.status, message: ev.message, retryAfter: ev.retryAfter };
+                attemptError = { status: ev.status, code: ev.code, message: ev.message, retryAfter: ev.retryAfter };
                 return;
               }
               if (ev.type === 'meta' || ev.type === 'done') {
@@ -3343,7 +3430,8 @@ async function streamViaAiRouter(
           usedTools: preferTools,
           rateHeaders,
           routedVia,
-        })
+        }),
+        candidate.id
       );
       return;
     }
@@ -3351,12 +3439,15 @@ async function streamViaAiRouter(
     const scrubbed = scrubRouterSecrets(attemptError.message, workingRouter);
     lastErrorMsg = scrubbed;
     lastStatus = attemptError.status;
+    lastCode = attemptError.code;
+    lastRetryAfter = attemptError.retryAfter;
 
     const classification = classifyRouterError({
       providerId: candidate.providerId,
       status: attemptError.status,
       message: scrubbed,
       retryAfterHeader: attemptError.retryAfter,
+      priorFailCount: candidate.failCount,
     });
     lastHint = classification.hint;
 
@@ -3366,7 +3457,14 @@ async function streamViaAiRouter(
           if (ev.type !== 'done') onEvent(ev);
         }
       }
-      onEvent({ type: 'error', status: attemptError.status, message: scrubbed, hint: classification.hint });
+      onEvent({
+        type: 'error',
+        status: attemptError.status,
+        code: attemptError.code,
+        retryAfter: attemptError.retryAfter,
+        message: scrubbed,
+        hint: classification.hint,
+      });
       return;
     }
 
@@ -3375,7 +3473,8 @@ async function streamViaAiRouter(
         nowMs: Date.now(),
         modelId: chosenModel,
         rateHeaders,
-      })
+      }),
+      candidate.id
     );
 
     if (emittedAnyVisible && !options.resetOnMidStreamFailover) {
@@ -3395,6 +3494,8 @@ async function streamViaAiRouter(
       onEvent({
         type: 'error',
         status: attemptError.status,
+        code: attemptError.code,
+        retryAfter: attemptError.retryAfter,
         message: `Stream interrupted mid-response on ${preset.shortName} (${classification.label}). Partial output preserved.`,
         hint: classification.hint,
       });
@@ -3471,6 +3572,67 @@ async function streamViaAiRouter(
       });
       continue;
     }
+
+    // Bounded interactive transient retry (max 1) ONLY when no alternate route remains,
+    // error is transient upstream/503, no visible output was emitted, and Retry-After is short.
+    const isTransientRetryable =
+      !classification.globalBlock &&
+      (classification.kind === 'transient_upstream' || classification.kind === 'service_unavailable');
+    const parsedRetryAfterRaw = attemptError.retryAfter?.trim();
+    const numericRetryAfterSec =
+      parsedRetryAfterRaw && /^\d+(?:\.\d+)?$/.test(parsedRetryAfterRaw)
+        ? Number(parsedRetryAfterRaw) * 1000
+        : null;
+    const retryAfterTooLong =
+      numericRetryAfterSec !== null
+        ? numericRetryAfterSec > MAX_INLINE_RETRY_AFTER_MS
+        : Boolean(parsedRetryAfterRaw) && classification.cooldownMs > MAX_INLINE_RETRY_AFTER_MS;
+    if (
+      isTransientRetryable &&
+      !emittedAnyVisible &&
+      !retryAfterTooLong &&
+      interactiveTransientRetries < MAX_INTERACTIVE_TRANSIENT_RETRIES &&
+      !transientRetriedRouteModels.has(routeModelKey) &&
+      !options.signal?.aborted
+    ) {
+      interactiveTransientRetries++;
+      transientRetriedRouteModels.add(routeModelKey);
+      const retryDelayMs =
+        numericRetryAfterSec === 0
+          ? 0
+          : computeBoundedBackoffWithJitter({
+              attempt: interactiveTransientRetries - 1,
+              baseMs: 300,
+              maxMs: 2_000,
+              retryAfterMs:
+                numericRetryAfterSec !== null && numericRetryAfterSec > 0
+                  ? Math.min(MAX_INLINE_RETRY_AFTER_MS, numericRetryAfterSec)
+                  : attemptError.retryAfter
+                  ? Math.min(MAX_INLINE_RETRY_AFTER_MS, classification.cooldownMs)
+                  : null,
+            });
+      emitRouterFailover({
+        timestamp: Date.now(),
+        fromEntryId: candidate.id,
+        fromProviderId: candidate.providerId,
+        fromLabel: candidate.label,
+        fromModel: chosenModel,
+        toEntryId: candidate.id,
+        toProviderId: candidate.providerId,
+        toLabel: candidate.label,
+        toModel: chosenModel,
+        status: attemptError.status,
+        reason: `${preset.shortName} hit ${classification.label} → retrying once after ${retryDelayMs}ms`,
+      });
+      const keepGoing = await sleepWithAbort(retryDelayMs, options.signal);
+      if (!keepGoing) return;
+      candidateQueue.splice(i + 1, 0, {
+        entry: candidate,
+        forcedModel: chosenModel,
+        isTransientRetry: true,
+      });
+      continue;
+    }
   }
 
   const nowMs = Date.now();
@@ -3492,9 +3654,13 @@ async function streamViaAiRouter(
       ? `1/1 AI Router route failed${targetSuffix} (last: ${lastErrorMsg.slice(0, 220)}).${waitStr}`
       : `All ${n} AI Router routes failed${targetSuffix} (last: ${lastErrorMsg.slice(0, 220)}).${waitStr}`;
 
-  if (await tryLocalFallbacks(finalMsg)) {
+  const fbResult = await tryLocalFallbacks(finalMsg);
+  if (fbResult.ok || options.signal?.aborted) {
     return;
   }
+  const combinedFinalMsg = fbResult.lastError
+    ? `${finalMsg} Local fallback failed: ${fbResult.lastError.slice(0, 180)}`
+    : finalMsg;
 
   const lastAttemptEntry = candidateQueue[candidateQueue.length - 1]?.entry || candidates[candidates.length - 1];
   emitRouterFailover({
@@ -3505,7 +3671,7 @@ async function streamViaAiRouter(
     modelId: pinnedModelId,
     status: lastStatus,
     blockedByFreeLock: blockedByFreeLockCount > 0 && blockedByFreeLockCount === n,
-    reason: finalMsg,
+    reason: combinedFinalMsg,
     exhaustedAll: true,
     isOverload: lastStatus === 503,
     earliestResetMs: summary.earliestResetMs,
@@ -3514,7 +3680,9 @@ async function streamViaAiRouter(
   onEvent({
     type: 'error',
     status: lastStatus || 429,
-    message: finalMsg,
+    code: lastCode,
+    retryAfter: lastRetryAfter,
+    message: combinedFinalMsg,
     hint: lastHint || 'Add another provider key in AI Router, reset cooldowns, or enable FreeLLMAPI/Ollama fallback.',
   });
 }

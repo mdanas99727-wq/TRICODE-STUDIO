@@ -271,6 +271,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   const brainStartedAtRef = useRef<number>(0);
   const brainLastEventAtRef = useRef<number>(0);
   const retryingStepRef = useRef<boolean>(false);
+  const isRetryingRef = useRef<boolean>(false);
   const isStartingRef = useRef<boolean>(false);
   const runGenerationRef = useRef<number>(0);
   const isActiveTabRef = useRef<boolean>(isActiveTab);
@@ -579,7 +580,9 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                 if (ev.servedByModel || ev.model) diag.servedModel = ev.servedByModel || ev.model;
                 if (ev.finishReason) diag.finishReason = ev.finishReason;
               } else if (ev.type === 'error') {
-                const msg = ev.hint && ev.hint !== ev.message ? `${ev.message}\n${ev.hint}` : ev.message;
+                const retryNote = ev.retryAfter ? ` (Retry-After: ${ev.retryAfter})` : '';
+                const baseMsg = `${ev.message}${retryNote}`;
+                const msg = ev.hint && ev.hint !== ev.message ? `${baseMsg}\n${ev.hint}` : baseMsg;
                 errText = msg;
                 diag.errorMessage = msg;
                 diag.errorStatus = ev.status;
@@ -719,10 +722,17 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
       });
       setExpandedCycles((prev) => ({ ...prev, [cycleNum]: true }));
 
+      isRetryingRef.current = false;
       const brainRes = await callBrainForDecision(cycleNum, latestReport);
       if (gen !== runGenerationRef.current) return;
       if (retryingStepRef.current) {
         retryingStepRef.current = false;
+        if (stopRequestedRef.current) {
+          setStatus('stopped');
+          setPauseReason(null);
+          persistSnapshot('stopped', cyclesRef.current);
+          return;
+        }
         void runBrainStep(cycleNum, latestReport, gen);
         return;
       }
@@ -1279,6 +1289,25 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   };
 
   const handleResume = () => {
+    if (isStartingRef.current || isRetryingRef.current) return;
+    if (
+      statusRef.current === 'generating_prompt' ||
+      statusRef.current === 'running_cli' ||
+      statusRef.current === 'awaiting_approval' ||
+      statusRef.current === 'reviewing'
+    ) {
+      return;
+    }
+
+    isRetryingRef.current = true;
+    runGenerationRef.current += 1;
+    const nextGen = runGenerationRef.current;
+    retryingStepRef.current = false;
+    if (brainAbortRef.current) {
+      brainAbortRef.current.abort();
+      brainAbortRef.current = null;
+    }
+
     pauseRequestedRef.current = false;
     stopRequestedRef.current = false;
     consecutiveErrorsRef.current = 0;
@@ -1286,6 +1315,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
     setFatalErrorInfo(null);
 
     if (pendingConfirmPrompt.trim() && (pauseReason === 'duplicate_prompt' || status === 'awaiting_confirm')) {
+      isRetryingRef.current = false;
       const targetCycle = Math.max(1, currentCycle);
       dispatchPromptToCli(targetCycle, pendingConfirmPrompt, pendingVerificationHint);
       setPendingConfirmPrompt('');
@@ -1294,16 +1324,18 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
 
     const lastCycle = cyclesRef.current[cyclesRef.current.length - 1];
     if (pauseReason === 'fatal_executor_error' && lastCycle?.generatedPrompt) {
+      isRetryingRef.current = false;
       // Re-run the failed cycle prompt directly instead of asking the Brain to invent a new retry
       dispatchPromptToCli(lastCycle.cycle, lastCycle.generatedPrompt, lastCycle.verificationHint, lastCycle.steeringNoteUsed);
       return;
     }
     if (lastCycle?.executionReport && !lastCycle.reviewDecision) {
-      void runBrainStep(lastCycle.cycle + 1, lastCycle.executionReport);
+      // Preserve completed CLI executionReport — retry only the Brain review step.
+      void runBrainStep(lastCycle.cycle + 1, lastCycle.executionReport, nextGen);
     } else if (lastCycle && !lastCycle.executionReport) {
-      void runBrainStep(lastCycle.cycle);
+      void runBrainStep(lastCycle.cycle, undefined, nextGen);
     } else {
-      void runBrainStep(Math.max(1, currentCycle));
+      void runBrainStep(Math.max(1, currentCycle), undefined, nextGen);
     }
   };
 
@@ -1330,6 +1362,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
   const handleStop = () => {
     runGenerationRef.current += 1;
     isStartingRef.current = false;
+    isRetryingRef.current = false;
     stopRequestedRef.current = true;
     pauseRequestedRef.current = false;
     retryingStepRef.current = false;
@@ -1826,7 +1859,8 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                     <button
                       type="button"
                       onClick={handleResume}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/30"
+                      disabled={isBusy}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-[11.5px] font-semibold text-amber-800 dark:text-amber-100 hover:bg-amber-500/30 disabled:opacity-40"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>Retry Brain Step</span>
@@ -1918,6 +1952,7 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (stopRequestedRef.current || retryingStepRef.current) return;
                       retryingStepRef.current = true;
                       brainAbortRef.current?.abort();
                       setBrainStalled(false);

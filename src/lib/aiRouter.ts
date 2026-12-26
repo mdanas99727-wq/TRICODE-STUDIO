@@ -393,7 +393,7 @@ export function extractGeminiPoolFromRouter(router: AiRouterConfig): GeminiKeyPo
                 kind:
                   cd.kind === 'monthly_quota'
                     ? 'daily_quota'
-                    : cd.kind === 'model_retired'
+                    : cd.kind === 'model_retired' || cd.kind === 'model_not_found'
                     ? 'transient_upstream'
                     : cd.kind,
                 lastError: cd.lastError,
@@ -633,6 +633,7 @@ export interface RouterErrorClassification {
     | 'monthly_quota'
     | 'exhausted_402'
     | 'model_overload'
+    | 'service_unavailable'
     | 'model_retired'
     | 'model_not_found'
     | 'transient_upstream'
@@ -644,12 +645,42 @@ export interface RouterErrorClassification {
   hint?: string;
 }
 
+const MAX_TRANSIENT_BACKOFF_MS = 120_000;
+
+/**
+ * Pure helper for bounded exponential backoff with optional jitter.
+ * When `retryAfterMs` is provided, it takes precedence (clamped to `[baseMs, maxMs]`
+ * unless `maxMs` is explicitly smaller than a long quota reset — callers should pass
+ * an appropriate cap).
+ */
+export function computeBoundedBackoffWithJitter(params: {
+  attempt: number;
+  baseMs: number;
+  maxMs: number;
+  retryAfterMs?: number | null;
+  jitterRatio?: number;
+  rng?: () => number;
+}): number {
+  const base = Math.max(0, params.baseMs);
+  const max = Math.max(base, params.maxMs);
+  if (typeof params.retryAfterMs === 'number' && Number.isFinite(params.retryAfterMs) && params.retryAfterMs > 0) {
+    return Math.min(max, Math.max(base, Math.round(params.retryAfterMs)));
+  }
+  const exp = Math.min(max, base * Math.pow(2, Math.max(0, Math.min(6, params.attempt))));
+  const ratio = params.jitterRatio ?? 0.2;
+  if (ratio <= 0) return Math.round(exp);
+  const rng = params.rng ?? Math.random;
+  const jitter = (rng() * 2 - 1) * ratio * exp;
+  return Math.min(max, Math.max(base, Math.round(exp + jitter)));
+}
+
 export function classifyRouterError(params: {
   providerId: RouterProviderId;
   status?: number;
   message?: string;
   retryAfterHeader?: string | null;
   nowMs?: number;
+  priorFailCount?: number;
 }): RouterErrorClassification {
   const nowMs = params.nowMs ?? Date.now();
   const status = params.status;
@@ -811,17 +842,51 @@ export function classifyRouterError(params: {
   }
 
   if (
+    status === 503 ||
+    /service temporarily unavailable|service unavailable|temporarily unavailable/i.test(lower)
+  ) {
+    const backoff = computeBoundedBackoffWithJitter({
+      attempt: params.priorFailCount ?? 0,
+      baseMs: TRANSIENT_BACKOFF_MS,
+      maxMs: MAX_TRANSIENT_BACKOFF_MS,
+      retryAfterMs: parsedDelay,
+      jitterRatio: 0,
+    });
+    return {
+      rotate: true,
+      globalBlock: false,
+      kind: 'service_unavailable',
+      label: status ? `Unavailable (${status})` : 'Service Unavailable',
+      cooldownMs: backoff,
+      hint: `${preset.shortName} is temporarily unavailable (503). Auto-switching to the next healthy route.`,
+    };
+  }
+
+  if (
+    status === 408 ||
+    status === 425 ||
+    status === 500 ||
     status === 502 ||
     status === 504 ||
-    status === 500 ||
-    /econnreset|etimedout|network error|failed to fetch|fetch failed|timeout/i.test(lower)
+    /econnreset|econnrefused|enotfound|eai_again|etimedout|socket hang up|network error|failed to fetch|fetch failed|timeout|timed? ?out|stream ended unexpectedly|stream interrupted|returned an empty response/i.test(lower)
   ) {
+    const backoff = computeBoundedBackoffWithJitter({
+      attempt: params.priorFailCount ?? 0,
+      baseMs: TRANSIENT_BACKOFF_MS,
+      maxMs: MAX_TRANSIENT_BACKOFF_MS,
+      retryAfterMs: parsedDelay,
+      jitterRatio: 0,
+    });
+    const isEmpty = /returned an empty response/i.test(lower);
     return {
       rotate: true,
       globalBlock: false,
       kind: 'transient_upstream',
-      label: status ? `Upstream (${status})` : 'Network error',
-      cooldownMs: TRANSIENT_BACKOFF_MS,
+      label: status ? `Upstream (${status})` : isEmpty ? 'Empty response' : 'Network error',
+      cooldownMs: backoff,
+      hint: isEmpty
+        ? `${preset.shortName} returned an empty response. Cooling briefly and switching to the next healthy route.`
+        : `Transient upstream/network error on ${preset.shortName}. Cooling briefly and switching to the next healthy route.`,
     };
   }
 
@@ -1066,15 +1131,20 @@ export function markRouterEntryFailure(
     if (
       rawModelId &&
       (status === 402 ||
+        status === 408 ||
         status === 410 ||
         status === 404 ||
         status === 403 ||
+        status === 425 ||
+        status === 500 ||
         status === 502 ||
         status === 503 ||
         status === 504 ||
         classification.kind === 'model_retired' ||
         classification.kind === 'model_not_found' ||
-        classification.kind === 'model_overload')
+        classification.kind === 'model_overload' ||
+        classification.kind === 'service_unavailable' ||
+        classification.kind === 'transient_upstream')
     ) {
       nextHealthCache = recordModelHealthFailure(
         nextHealthCache,
@@ -1114,10 +1184,16 @@ export function markRouterEntryFailure(
         kind:
           classification.kind === 'daily_quota'
             ? 'daily_quota'
+            : classification.kind === 'monthly_quota'
+            ? 'monthly_quota'
             : classification.kind === 'model_overload'
             ? 'model_overload'
+            : classification.kind === 'service_unavailable'
+            ? 'service_unavailable'
             : classification.kind === 'model_retired'
             ? 'model_retired'
+            : classification.kind === 'model_not_found'
+            ? 'model_not_found'
             : classification.kind === 'transient_upstream'
             ? 'transient_upstream'
             : 'rate_limit',
@@ -1267,7 +1343,15 @@ export function getRouterStatusSummary(
       }
       continue;
     }
-    const modelToCheck = options?.targetModelId || e.defaultModel;
+    const modelToCheck =
+      options?.targetModelId ||
+      resolveAutoModelForEntry(e, {
+        catalog: refreshed.providerCatalogs?.[e.providerId],
+        healthCache: refreshed.modelHealthCache,
+        freeOnlyLock: isFreeOnlyLockEnabled(refreshed),
+        nowMs,
+      }) ||
+      e.defaultModel;
     const mc = getActiveRouterModelCooldown(e, modelToCheck, nowMs);
     if (mc) {
       if (mc.kind === 'daily_quota' || mc.kind === 'monthly_quota') dailyLimitCount++;
@@ -1335,8 +1419,10 @@ export function formatRouterEntryStatusPill(
   if (mc) {
     const wait = formatCooldownRemaining(mc.cooldownUntil, nowMs);
     if (mc.kind === 'model_retired') return { label: 'Model Retired (410)', tone: 'amber' };
+    if (mc.kind === 'model_not_found') return { label: 'Model N/A (404)', tone: 'amber' };
     if (mc.kind === 'daily_quota') return { label: `Daily Limit · ${wait}`, tone: 'amber' };
     if (mc.kind === 'model_overload') return { label: `Overloaded · ${wait}`, tone: 'amber' };
+    if (mc.kind === 'service_unavailable') return { label: `Unavailable · ${wait}`, tone: 'amber' };
     return { label: `Cooldown · ${wait}`, tone: 'amber' };
   }
 

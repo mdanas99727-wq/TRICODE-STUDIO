@@ -943,13 +943,27 @@ app.post('/api/router/proxy', asyncHandler(async (req: Request, res: Response) =
       if (!res.writableEnded) res.end();
     }
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const cleanErr = redactErrorMessage(msg, singleKey);
     if (res.headersSent) {
-      if (!res.writableEnded) res.end();
+      if (!res.writableEnded) {
+        try {
+          const payload = JSON.stringify({
+            error: {
+              message: `Upstream stream interrupted: ${cleanErr}`,
+              code: 'STREAM_INTERRUPTED',
+            },
+          });
+          res.write(`event: error\ndata: ${payload}\n\n`);
+        } catch {
+          // Ignore write errors on already-closed sockets
+        }
+        res.end();
+      }
       return;
     }
-    const msg = err instanceof Error ? err.message : String(err);
     res.status(502).json({
-      error: redactErrorMessage(msg, singleKey),
+      error: cleanErr,
     });
   } finally {
     clearTimeout(timer);
