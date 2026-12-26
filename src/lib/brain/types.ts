@@ -23,7 +23,7 @@ export type BuiltInBehaviorProfileId =
 
 export type BehaviorProfileId = BuiltInBehaviorProfileId | (string & {});
 
-export type BrainReasoningEffort = EffortLevel; // 'minimal' | 'low' | 'medium' | 'high' | 'max'
+export type BrainReasoningEffort = EffortLevel; // 'minimal' | 'low' | 'medium' | 'high' | 'max' | 'ultra'
 
 export type EffortTier = 'T0' | 'T1' | 'T2' | 'T3';
 
@@ -242,6 +242,8 @@ export interface ReasoningEffortMappingResult {
   sentLevel?: string;
   apiParam?: string;
   warning?: string;
+  orchestrationLevel?: 'ultra';
+  orchestrationSummary?: string;
   availableOptions: BrainReasoningEffort[];
   providerId: ProviderId;
   model: string;

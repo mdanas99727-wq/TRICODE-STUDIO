@@ -637,7 +637,7 @@ export async function dispatchProviderRequest(
   const body: Record<string, unknown> = isAnthropic
     ? {
         model: chosenModel,
-        max_tokens: req.maxTokens || (req.effort === 'max' ? 8192 : req.effort === 'high' ? 4096 : 2048),
+        max_tokens: req.maxTokens || (req.effort === 'max' || req.effort === 'ultra' ? 8192 : req.effort === 'high' ? 4096 : 2048),
         stream: true,
         ...(req.systemInstruction ? { system: req.systemInstruction } : {}),
         ...(req.tools?.length
@@ -1101,11 +1101,11 @@ async function streamGeminiWithPoolFailover(
       provider: freeProvider.id,
       model: freeProvider.defaultModel || 'auto',
       fallbackFrom: 'gemini-pool-exhausted',
-      authBadge: 'Auto-Fallback · FreeLLMAPI',
+      authBadge: 'Fallback · FreeLLMAPI (gateway pricing)',
     });
     onEvent({
       type: 'thinking',
-      delta: `[Auto-Fallback] ${reasonMsg} Switched to FreeLLMAPI.\n`,
+      delta: `[Auto-Fallback] ${reasonMsg} Switched to FreeLLMAPI (pricing depends on your gateway config).\n`,
     });
     await dispatchProviderRequest(
       'stream',

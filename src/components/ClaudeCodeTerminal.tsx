@@ -808,12 +808,17 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
   };
 
   const cycleEffortLevel = () => {
-    const order: EffortLevel[] = ['minimal', 'low', 'medium', 'high', 'max'];
+    const order: EffortLevel[] = ['minimal', 'low', 'medium', 'high', 'max', 'ultra'];
     const current = effort;
     const next = order[(order.indexOf(current) + 1) % order.length];
     setEffort(next);
     updateBrainConfigInRuntime({ reasoningEffort: next }, { reason: 'terminal_effort_change' });
-    onToast(`Reasoning effort: ${next}`, 'info');
+    onToast(
+      next === 'ultra'
+        ? 'Reasoning effort: ultra (native max + orchestration rigor)'
+        : `Reasoning effort: ${next}`,
+      'info'
+    );
   };
 
   const openFileInEditor = async (path: string) => {
@@ -1570,7 +1575,10 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
         },
         signal: controller.signal,
         body: JSON.stringify({
-          prompt: promptText,
+          prompt:
+            effort === 'ultra'
+              ? `[TriCode Ultra Orchestration Active: native --effort maps to highest supported flag "max". Apply deeper planning with explicit acceptance criteria, single-writer minimal edits, negative/edge-case verification, and independent review before declaring done. Do not trigger hidden parallel provider calls.]\n\n${promptText}`
+              : promptText,
           root: localRoot,
           permissionMode: effectiveMode,
           addDirs: workspaceRef.current.addDirs || [],
@@ -2699,7 +2707,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             content: [
               'Slash Commands:',
               '  Core:    /help  /init  /memory  /plan [task]',
-              '  Config:  /model [provider:model]  /effort [low|medium|high|max]  /permissions  /mcp',
+              '  Config:  /model [provider:model]  /effort [minimal|low|medium|high|max|ultra]  /permissions  /mcp',
               '  Session: /context  /compact [focus]  /autocompact [tokens]  /clear [label]  /resume  /branch  /goal [text|clear]  /btw [question]',
               '  Review:  /diff  /review  /security-review  /tasks  /cost  /export',
               'Prefixes:  @filename (fuzzy-attach file)   !command (run shell directly)',
@@ -2759,12 +2767,17 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
 
         case '/effort': {
           const lvl = rest.toLowerCase() as EffortLevel;
-          if (['minimal', 'low', 'medium', 'high', 'max'].includes(lvl)) {
+          if (['minimal', 'low', 'medium', 'high', 'max', 'ultra'].includes(lvl)) {
             setEffort(lvl);
             updateBrainConfigInRuntime({ reasoningEffort: lvl }, { reason: 'terminal_effort_change' });
-            onToast(`Reasoning effort set to ${lvl}`, 'success');
+            onToast(
+              lvl === 'ultra'
+                ? 'Reasoning effort set to ultra (native max + orchestration rigor)'
+                : `Reasoning effort set to ${lvl}`,
+              'success'
+            );
           } else {
-            onToast('Usage: /effort minimal|low|medium|high|max', 'info');
+            onToast('Usage: /effort minimal|low|medium|high|max|ultra', 'info');
           }
           return;
         }
@@ -4867,7 +4880,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                 type="button"
                 onClick={cycleEffortLevel}
                 className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-text-2 transition-colors hover:border-emerald-500/50 hover:text-tc-text whitespace-nowrap"
-                title="Click to cycle reasoning effort (minimal / low / medium / high / max)"
+                title="Click to cycle reasoning effort (minimal / low / medium / high / max / ultra)"
                 aria-label="Cycle reasoning effort"
               >
                 effort: <span className="text-emerald-700 dark:text-emerald-300">{effort}</span>

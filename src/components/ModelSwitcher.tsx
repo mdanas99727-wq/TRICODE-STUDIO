@@ -132,7 +132,19 @@ export function getProviderDotState(
     return { tone: 'green', label: 'Free Web (Launch & Paste)' };
   }
   if (p.id === 'freellmapi' || p.id === 'ollama') {
-    if (status?.healthy === false && status.error) return { tone: 'gray', label: 'Unreachable' };
+    if (status?.healthy === false && status.error) {
+      const errLow = status.error.toLowerCase();
+      if (/\b401\b|\b403\b|api key.*missing|api key.*rejected|authentication/i.test(errLow)) {
+        return { tone: 'amber', label: 'Auth error' };
+      }
+      if (/\b404\b|not found/i.test(errLow)) {
+        return { tone: 'amber', label: 'URL / 404' };
+      }
+      if (/cloud preview|server proxy cannot reach|loopback/i.test(errLow)) {
+        return { tone: 'amber', label: 'Local / Bridge' };
+      }
+      return { tone: 'gray', label: 'Unreachable' };
+    }
     if (status?.healthy || (p.modelsSynced && p.models.length > (p.id === 'freellmapi' ? 1 : 0))) {
       return { tone: 'green', label: 'Connected' };
     }
@@ -179,13 +191,12 @@ function buildSectionCatalog(p: ProviderConfig): ModelCatalogEntry[] {
 
   if (p.modelCatalog && p.modelCatalog.length > 0) {
     if (p.id === 'freellmapi') {
-      const hasAuto = p.modelCatalog.some((c) => c.id === 'auto');
-      return hasAuto
-        ? [
-            ...p.modelCatalog.filter((c) => c.id === 'auto'),
-            ...p.modelCatalog.filter((c) => c.id !== 'auto'),
-          ]
-        : [{ id: 'auto', label: 'Auto Router', available: true }, ...p.modelCatalog];
+      const existingAuto = p.modelCatalog.find((c) => c.id === 'auto');
+      const rest = p.modelCatalog.filter((c) => c.id !== 'auto');
+      const autoEntry: ModelCatalogEntry = existingAuto
+        ? { ...existingAuto, contextWindow: undefined, label: existingAuto.label || 'Auto Router (provider-managed)' }
+        : { id: 'auto', label: 'Auto Router (provider-managed)', available: true, contextWindow: undefined };
+      return [autoEntry, ...rest];
     }
     return p.modelCatalog;
   }
@@ -1005,7 +1016,10 @@ export const ModelSwitcherPanel: React.FC<ModelSwitcherPanelProps> = ({
                           : parsedActiveRouter?.filterProviderId === routerPid
                         : activeProviderId === p.id && activeModel === entry.id;
                     const isFlyoutOpen = Boolean(routerPid && flyoutProvider === routerPid);
-                    const ctxLabel = formatContextWindow(entry.contextWindow);
+                    const ctxLabel =
+                      p.id === 'freellmapi' && entry.id === 'auto'
+                        ? 'Auto'
+                        : formatContextWindow(entry.contextWindow);
                     const isUnavailable = entry.available === false;
                     return (
                       <button

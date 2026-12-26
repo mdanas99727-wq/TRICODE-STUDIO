@@ -73,7 +73,7 @@ export interface BrainConfigPanelProps {
   onToast: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
-const ALL_EFFORTS: BrainReasoningEffort[] = ['minimal', 'low', 'medium', 'high', 'max'];
+const ALL_EFFORTS: BrainReasoningEffort[] = ['minimal', 'low', 'medium', 'high', 'max', 'ultra'];
 
 const AUTONOMY_OPTIONS: Array<{
   id: OperatorAutonomyProfile;
@@ -471,7 +471,13 @@ export const BrainConfigPanel: React.FC<BrainConfigPanelProps> = ({
             <div className="min-w-0">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-tc-subtle">Effort Sent</div>
               <div className={effortMapping.supported ? 'truncate font-mono text-sky-700 dark:text-sky-300' : 'truncate font-mono text-amber-700 dark:text-amber-300'}>
-                {effortMapping.supported ? effortMapping.sentLevel : 'Omitted (n/a)'}
+                {effortMapping.supported
+                  ? effortMapping.sentLevel
+                  : effortMapping.orchestrationLevel === 'ultra'
+                  ? effortMapping.sentLevel
+                    ? `${effortMapping.sentLevel} + ultra`
+                    : 'ultra (orch)'
+                  : 'Omitted (n/a)'}
               </div>
             </div>
             <div className="min-w-0">
@@ -550,7 +556,11 @@ export const BrainConfigPanel: React.FC<BrainConfigPanelProps> = ({
               <div className="flex items-center justify-between gap-2 text-tc-muted">
                 <span className="shrink-0">Context Window</span>
                 <span className="text-right font-mono text-tc-text-2">
-                  {modelCaps.contextWindow ? `${modelCaps.contextWindow.toLocaleString()} tok` : 'Unknown'}
+                  {selectedProviderId === 'freellmapi' && (!selectedModel || selectedModel.toLowerCase() === 'auto')
+                    ? 'Auto (provider-managed)'
+                    : modelCaps.contextWindow
+                    ? `${modelCaps.contextWindow.toLocaleString()} tok`
+                    : 'Unknown'}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between gap-2 text-tc-muted">
@@ -766,6 +776,7 @@ export const BrainConfigPanel: React.FC<BrainConfigPanelProps> = ({
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {ALL_EFFORTS.map((lvl) => {
+                const isUltraBtn = lvl === 'ultra';
                 const isSupported = modelCaps.supportedEffortLevels.includes(lvl);
                 const isSelected = brainConfig.reasoningEffort === lvl;
                 return (
@@ -775,16 +786,16 @@ export const BrainConfigPanel: React.FC<BrainConfigPanelProps> = ({
                     onClick={() => patchConfig({ reasoningEffort: lvl }, 'user_effort_change')}
                     className={`rounded border px-3 py-1.5 font-mono text-[11px] transition-colors ${
                       isSelected
-                        ? isSupported
+                        ? isSupported || isUltraBtn
                           ? 'border-sky-500/60 bg-sky-500/20 text-sky-800 dark:text-sky-100'
                           : 'border-amber-500/60 bg-amber-500/20 text-amber-800 dark:text-amber-100'
-                        : isSupported
+                        : isSupported || isUltraBtn
                         ? 'border-tc-border bg-tc-canvas text-tc-text-2 hover:border-tc-border-strong'
                         : 'border-tc-border bg-tc-canvas/60 text-tc-subtle'
                     }`}
                   >
                     {lvl}
-                    {!isSupported ? ' (n/a)' : ''}
+                    {isUltraBtn ? ' (orch)' : !isSupported ? ' (n/a)' : ''}
                   </button>
                 );
               })}

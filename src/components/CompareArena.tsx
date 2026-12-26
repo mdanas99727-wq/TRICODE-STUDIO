@@ -429,7 +429,8 @@ export const CompareArena: React.FC<CompareArenaProps> = ({
         });
         liveReady = st.readyCount > 0 || routerState.autoFallbackToFreeLlm || routerState.autoFallbackToOllama;
       }
-      const isFreeProvider = p.freeTier || p.id === 'router' || p.id === 'gemini' || p.id === 'freellmapi' || p.id === 'ollama';
+      // FreeLLMAPI Auto Router delegates to backend gateway providers whose pricing cannot be guaranteed $0.
+      const isFreeProvider = p.id === 'ollama' || Boolean(p.freeTier && p.id !== 'freellmapi');
       const parsedRouterBadge =
         p.id === 'router' ? parseRouterTarget(chosenModel) : null;
       const routerBadgeLabel =

@@ -131,8 +131,12 @@ export function diagnoseProviderError(input: DiagnosticInput): string {
     return `Blocked by browser CORS / Cross-Origin-Resource-Policy / Brave Shields / Local Network Access. Connect the Local Companion Bridge (recommended) or run TriCode Studio locally.`;
   }
 
-  if (isLocal && transport === 'proxy' && (msgLower.includes('fetch failed') || msgLower.includes('econnrefused') || msgLower.includes('unable to reach'))) {
-    return `Cloud preview server cannot reach your PC's ${hostLabel}. Switch Transport to Local Companion Bridge, use an HTTPS tunnel, or run TriCode Studio locally.`;
+  if (isLocal && transport === 'proxy' && (msgLower.includes('fetch failed') || msgLower.includes('econnrefused') || msgLower.includes('unable to reach') || msgLower.includes('timed out') || msgLower.includes('aborted') || msgLower.includes('unreachable'))) {
+    return `Cloud preview server cannot reach local ${hostLabel} (expected when TriCode runs in a cloud preview container). Connect the Local Companion Bridge, use a reachable HTTPS endpoint, or run TriCode Studio locally.`;
+  }
+
+  if (isLocal && (msgLower.includes('econnrefused') || msgLower.includes('connection refused') || msgLower.includes('failed to fetch') || msgLower.includes('timed out'))) {
+    return `No response from ${hostLabel}. Confirm FreeLLMAPI / your local server is running and listening on the configured URL/port (normalized base: ${baseUrl}).`;
   }
 
   if (status === 429) {

@@ -37,6 +37,7 @@ export interface BrainBehaviorPolicy {
   profileId: BehaviorProfileId;
   profileName: string;
   effortTier: EffortTier;
+  orchestrationEffort?: 'ultra';
   planningStructure: {
     style: BrainProfileManifest['planningStrategy']['decompositionStyle'];
     maxSteps: number;
@@ -141,18 +142,24 @@ export function deriveBrainBehaviorPolicy(params: {
 
   const codeMod = CODE_MOD_BY_STYLE[profile.planningStrategy.decompositionStyle];
 
+  const isUltra = params.config?.reasoningEffort === 'ultra';
+  const effectiveVerifyDepth = isUltra ? 'adversarial' : verifyDepth;
+
   const requiredChecks: string[] = ['observed_tool_evidence'];
-  if (verifyDepth === 'strict' || verifyDepth === 'adversarial') {
+  if (effectiveVerifyDepth === 'strict' || effectiveVerifyDepth === 'adversarial') {
     requiredChecks.push('targeted_automated_tests', 'typecheck_or_schema_check');
   }
-  if (verifyDepth === 'adversarial' || needsSecurityReview) {
+  if (effectiveVerifyDepth === 'adversarial' || needsSecurityReview) {
     requiredChecks.push('edge_case_and_negative_test', 'security_boundary_audit');
   }
   if (needsBrowserCheck) {
     requiredChecks.push('rendered_ui_and_console_check');
   }
-  if (effort.tier === 'T3' || profile.delegationRules.independentReviewForSubstantialWork) {
+  if (isUltra || effort.tier === 'T3' || profile.delegationRules.independentReviewForSubstantialWork) {
     requiredChecks.push('fresh_context_review');
+  }
+  if (isUltra) {
+    requiredChecks.push('evidence_backed_acceptance_check');
   }
 
   const maxFilesPerDiscoveryPass =
@@ -165,16 +172,22 @@ export function deriveBrainBehaviorPolicy(params: {
       : 8;
 
   const parallelReadOnlyBatchSize = profile.delegationRules.maxConcurrentReadOnlyAgents;
+  const maxRetriesBeforePivot = isUltra
+    ? 1
+    : profile.recoveryPreferences.maxRetriesBeforePivot;
 
   return {
     profileId: profile.id,
     profileName: profile.name,
     effortTier: effort.tier,
+    ...(isUltra ? { orchestrationEffort: 'ultra' as const } : {}),
     planningStructure: {
       style: profile.planningStrategy.decompositionStyle,
-      maxSteps: effort.tier === 'T0' ? 1 : effort.tier === 'T1' ? 3 : profile.planningStrategy.maxInitialPlanSteps,
-      acceptanceCriteriaFirst: profile.planningStrategy.requireAcceptanceChecksBeforeWrite,
-      directive: profile.planningStrategy.approach,
+      maxSteps: effort.tier === 'T0' ? 1 : effort.tier === 'T1' ? (isUltra ? 4 : 3) : profile.planningStrategy.maxInitialPlanSteps,
+      acceptanceCriteriaFirst: isUltra ? true : profile.planningStrategy.requireAcceptanceChecksBeforeWrite,
+      directive: isUltra
+        ? `${profile.planningStrategy.approach} [Ultra: verify assumptions, plan edge cases, and keep single-writer execution disciplined — zero hidden parallel provider calls.]`
+        : profile.planningStrategy.approach,
     },
     contextRetrieval: {
       strategy: ctxStrategy,
@@ -196,25 +209,28 @@ export function deriveBrainBehaviorPolicy(params: {
       maxConcurrentReadOnlyAgents: profile.delegationRules.maxConcurrentReadOnlyAgents,
       singleWriterPerFile: true,
       requireIndependentReview:
+        isUltra ||
         effort.tier === 'T3' ||
         (effort.tier === 'T2' && profile.configLimits.requireFreshReviewForTiers.includes('T2')),
     },
     codeModification: codeMod,
     verification: {
-      depth: verifyDepth,
+      depth: effectiveVerifyDepth,
       requiredChecks: Array.from(new Set(requiredChecks)),
       blockFalseCompletion: true,
       directive:
-        verifyDepth === 'adversarial'
-          ? 'Actively test failure/negative paths, permission denials, and regressions before reporting completion.'
-          : verifyDepth === 'strict'
+        effectiveVerifyDepth === 'adversarial'
+          ? isUltra
+            ? 'Ultra verification: actively test failure/negative paths, boundary conditions, permission denials, and regressions with independent fresh-context review before reporting completion.'
+            : 'Actively test failure/negative paths, permission denials, and regressions before reporting completion.'
+          : effectiveVerifyDepth === 'strict'
           ? 'Require passing tests, clean types/build, and direct observed evidence for every acceptance criterion.'
           : 'Confirm expected output and primary acceptance check with observed tool evidence.',
     },
     recovery: {
-      maxRetriesBeforePivot: profile.recoveryPreferences.maxRetriesBeforePivot,
+      maxRetriesBeforePivot,
       escalationThreshold: profile.recoveryPreferences.escalateAfterConsecutiveErrors,
-      pivotDirective: `After ${profile.recoveryPreferences.maxRetriesBeforePivot} failed attempt(s), diagnose root cause and switch strategy instead of repeating the same step; escalate after ${profile.recoveryPreferences.escalateAfterConsecutiveErrors} consecutive errors.`,
+      pivotDirective: `After ${maxRetriesBeforePivot} failed attempt(s), diagnose root cause and switch strategy instead of repeating the same step; escalate after ${profile.recoveryPreferences.escalateAfterConsecutiveErrors} consecutive errors.`,
     },
     communication: {
       preference: commPref,
@@ -229,7 +245,7 @@ export function deriveBrainBehaviorPolicy(params: {
 
 export function formatBehaviorPolicyBlock(policy: BrainBehaviorPolicy): string {
   return [
-    `### Concrete Execution Policy (${policy.profileId} · ${policy.effortTier})`,
+    `### Concrete Execution Policy (${policy.profileId} · ${policy.effortTier}${policy.orchestrationEffort ? ` · orchestration:${policy.orchestrationEffort}` : ''})`,
     `- Planning [${policy.planningStructure.style}]: max ${policy.planningStructure.maxSteps} step(s); ${policy.planningStructure.directive}`,
     `- Context Retrieval [${policy.contextRetrieval.strategy}]: ${policy.contextRetrieval.directive}`,
     `- Tools: ${policy.toolSelection.directive}`,

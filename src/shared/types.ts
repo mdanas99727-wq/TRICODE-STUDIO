@@ -14,7 +14,7 @@ export type PermissionMode =
 
 export type ExecutionEngine = 'tricode' | 'claude-cli';
 
-export type EffortLevel = 'minimal' | 'low' | 'medium' | 'high' | 'max';
+export type EffortLevel = 'minimal' | 'low' | 'medium' | 'high' | 'max' | 'ultra';
 
 export type TransportMode = 'bridge' | 'direct' | 'proxy';
 

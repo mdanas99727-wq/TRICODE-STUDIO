@@ -50,6 +50,7 @@ test('template variable extraction, interpolation, fuzzy match, and cost estimat
     'Fix timeout in api.ts using timeout context.'
   );
   assert.deepEqual(fuzzyFilterFiles(['src/app.js', 'utils.js', 'CLAUDE.md'], 'app'), ['src/app.js']);
-  assert.equal(estimateCostUsd('freellmapi', 5000, 1000).isFree, true);
+  assert.equal(estimateCostUsd('freellmapi', 5000, 1000).isFree, false);
+  assert.equal(estimateCostUsd('freellmapi', 5000, 1000).label, 'Gateway-dependent');
   assert.equal(estimateCostUsd('ollama', 5000, 1000).isFree, true);
 });

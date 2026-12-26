@@ -268,7 +268,7 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
   { command: '/memory', description: 'Open CLAUDE.md in the Code Editor', group: 'Core' },
   { command: '/plan', argsHint: '[task]', description: 'Switch to Plan mode and draft an approval plan', group: 'Core' },
   { command: '/model', argsHint: '[provider:model]', description: 'Switch active provider or model', group: 'Config' },
-  { command: '/effort', argsHint: '[low|medium|high|max]', description: 'Adjust reasoning/thinking effort level', group: 'Config' },
+  { command: '/effort', argsHint: '[minimal|low|medium|high|max|ultra]', description: 'Adjust reasoning/thinking effort level (ultra = native max + orchestration rigor)', group: 'Config' },
   { command: '/permissions', description: 'Manage allow/deny rules (e.g. Bash(npm run *))', group: 'Config' },
   { command: '/mcp', description: 'Manage MCP server definitions', group: 'Config' },
   { command: '/context', description: 'Show token breakdown across prompt, memory, and tools', group: 'Session' },
@@ -321,8 +321,12 @@ export function estimateCostUsd(
   inputTokens: number,
   outputTokens: number
 ): { label: string; amount: number; isFree: boolean } {
-  if (provider === 'freellmapi' || provider === 'ollama') {
+  if (provider === 'ollama') {
     return { label: '$0.00 Free', amount: 0, isFree: true };
+  }
+  if (provider === 'freellmapi') {
+    // FreeLLMAPI Auto Router delegates to backend gateway providers whose pricing cannot be guaranteed $0 by TriCode.
+    return { label: 'Gateway-dependent', amount: 0, isFree: false };
   }
   const rate =
     provider === 'claude'

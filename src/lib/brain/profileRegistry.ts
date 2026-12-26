@@ -21,7 +21,7 @@ import type {
   ProfileManifestValidationResult,
 } from './types.js';
 
-const VALID_EFFORTS = new Set<BrainReasoningEffort>(['minimal', 'low', 'medium', 'high', 'max']);
+const VALID_EFFORTS = new Set<BrainReasoningEffort>(['minimal', 'low', 'medium', 'high', 'max', 'ultra']);
 const VALID_COLORS = new Set(['emerald', 'sky', 'violet', 'amber']);
 
 const FORBIDDEN_SECRET_PATTERNS: Array<{ name: string; regex: RegExp }> = [
@@ -179,7 +179,7 @@ export function validateBrainProfileManifest(
 
   const allowedEffortsRaw = Array.isArray(rawLimits.allowedEffortLevels)
     ? rawLimits.allowedEffortLevels.map((v) => String(v) as BrainReasoningEffort).filter((v) => VALID_EFFORTS.has(v))
-    : (['minimal', 'low', 'medium', 'high', 'max'] as BrainReasoningEffort[]);
+    : (['minimal', 'low', 'medium', 'high', 'max', 'ultra'] as BrainReasoningEffort[]);
 
   const rawColor = String(raw.badgeColor || 'sky');
   const badgeColor = (VALID_COLORS.has(rawColor) ? rawColor : 'sky') as BrainProfileManifest['badgeColor'];
@@ -416,6 +416,63 @@ export function exportBrainProfileManifest(
     `author: ${JSON.stringify(clean.author)}`,
     'operatingPrinciples:',
     ...clean.operatingPrinciples.map((p) => `  - ${JSON.stringify(p)}`),
+    'planningStrategy:',
+    `  approach: ${JSON.stringify(clean.planningStrategy.approach)}`,
+    `  decompositionStyle: ${clean.planningStrategy.decompositionStyle}`,
+    `  requireAcceptanceChecksBeforeWrite: ${clean.planningStrategy.requireAcceptanceChecksBeforeWrite}`,
+    `  maxInitialPlanSteps: ${clean.planningStrategy.maxInitialPlanSteps}`,
+    'contextStrategy:',
+    `  defaultMode: ${clean.contextStrategy.defaultMode}`,
+    `  discoveryOrder: ${JSON.stringify(clean.contextStrategy.discoveryOrder)}`,
+    `  compactionMustPreserve: ${JSON.stringify(clean.contextStrategy.compactionMustPreserve)}`,
+    `  fenceUntrustedContent: ${clean.contextStrategy.fenceUntrustedContent}`,
+    'communicationStyle:',
+    `  tone: ${JSON.stringify(clean.communicationStyle.tone)}`,
+    `  defaultPreference: ${clean.communicationStyle.defaultPreference}`,
+    `  progressFormat: ${JSON.stringify(clean.communicationStyle.progressFormat)}`,
+    `  completionFormat: ${JSON.stringify(clean.communicationStyle.completionFormat)}`,
+    `  reasoningSummaryFields: ${JSON.stringify(clean.communicationStyle.reasoningSummaryFields)}`,
+    '  exposeHiddenChainOfThought: false',
+    'toolPreferences:',
+    `  preferStructuredOutput: ${clean.toolPreferences.preferStructuredOutput}`,
+    `  parallelizeReadOnly: ${clean.toolPreferences.parallelizeReadOnly}`,
+    `  preferTargetedReadsOverFullDump: ${clean.toolPreferences.preferTargetedReadsOverFullDump}`,
+    `  inspectBeforeModify: ${clean.toolPreferences.inspectBeforeModify}`,
+    `  citeSourcesAndLineRefs: ${clean.toolPreferences.citeSourcesAndLineRefs}`,
+    'delegationRules:',
+    `  defaultCoordinationMode: ${clean.delegationRules.defaultCoordinationMode}`,
+    `  maxConcurrentReadOnlyAgents: ${clean.delegationRules.maxConcurrentReadOnlyAgents}`,
+    '  singleWriterPerFile: true',
+    `  requireExplicitContract: ${clean.delegationRules.requireExplicitContract}`,
+    `  independentReviewForSubstantialWork: ${clean.delegationRules.independentReviewForSubstantialWork}`,
+    'verificationRequirements:',
+    `  defaultDepth: ${clean.verificationRequirements.defaultDepth}`,
+    `  requireRealEvidenceBeforeDone: ${clean.verificationRequirements.requireRealEvidenceBeforeDone}`,
+    `  blockFalseCompletionClaims: ${clean.verificationRequirements.blockFalseCompletionClaims}`,
+    `  requireIndependentVerificationForT3: ${clean.verificationRequirements.requireIndependentVerificationForT3}`,
+    'recoveryPreferences:',
+    `  maxRetriesBeforePivot: ${clean.recoveryPreferences.maxRetriesBeforePivot}`,
+    `  adjustStrategyOnRepeatFailure: ${clean.recoveryPreferences.adjustStrategyOnRepeatFailure}`,
+    `  preserveCompletedArtifacts: ${clean.recoveryPreferences.preserveCompletedArtifacts}`,
+    `  escalateAfterConsecutiveErrors: ${clean.recoveryPreferences.escalateAfterConsecutiveErrors}`,
+    'domainPreferences:',
+    `  primaryAffinities: ${JSON.stringify(clean.domainPreferences.primaryAffinities)}`,
+    `  multimodalPriority: ${clean.domainPreferences.multimodalPriority}`,
+    `  codeSafetyBias: ${clean.domainPreferences.codeSafetyBias}`,
+    'configLimits:',
+    `  maxCycles: ${clean.configLimits.maxCycles}`,
+    `  maxSubagents: ${clean.configLimits.maxSubagents}`,
+    `  maxRetryBudget: ${clean.configLimits.maxRetryBudget}`,
+    `  defaultEffort: ${clean.configLimits.defaultEffort}`,
+    `  allowedEffortLevels: ${JSON.stringify(clean.configLimits.allowedEffortLevels)}`,
+    `  contextTargetUtilization: ${clean.configLimits.contextTargetUtilization}`,
+    `  requirePlanForTiers: ${JSON.stringify(clean.configLimits.requirePlanForTiers)}`,
+    `  requireFreshReviewForTiers: ${JSON.stringify(clean.configLimits.requireFreshReviewForTiers)}`,
+    'evaluationMetadata:',
+    `  intendedStrengths: ${JSON.stringify(clean.evaluationMetadata.intendedStrengths)}`,
+    `  knownTradeoffs: ${JSON.stringify(clean.evaluationMetadata.knownTradeoffs)}`,
+    `  recommendedDomains: ${JSON.stringify(clean.evaluationMetadata.recommendedDomains)}`,
+    `  researchContributionSource: ${clean.evaluationMetadata.researchContributionSource}`,
     'securityFloor:',
     '  immutablePolicyVersion: 1',
     '  canGrantPermissions: false',
@@ -480,7 +537,7 @@ export function createCustomBrainProfileDraft(params: {
     ],
     configLimits: {
       defaultEffort: params.defaultEffort || 'medium',
-      allowedEffortLevels: ['minimal', 'low', 'medium', 'high', 'max'],
+      allowedEffortLevels: ['minimal', 'low', 'medium', 'high', 'max', 'ultra'],
     },
   });
 }

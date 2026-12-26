@@ -196,9 +196,15 @@ export function parseModelCatalogWithMeta(
   if (isFreeLLMAPI) {
     const existingAuto = catalog.find((c) => c.id === 'auto');
     const rest = catalog.filter((c) => c.id !== 'auto');
+    // Auto Router dynamically chooses backend models; do not display a synthetic fixed cap (e.g. 200k).
     const autoEntry: ModelCatalogEntry = existingAuto
-      ? { ...existingAuto, available: existingAuto.available ?? true, label: existingAuto.label || 'Auto Router' }
-      : { id: 'auto', label: 'Auto Router', available: true };
+      ? {
+          ...existingAuto,
+          available: existingAuto.available ?? true,
+          label: existingAuto.label || 'Auto Router (provider-managed)',
+          contextWindow: undefined,
+        }
+      : { id: 'auto', label: 'Auto Router (provider-managed)', available: true, contextWindow: undefined };
     const ordered = [autoEntry, ...rest];
     return {
       models: ordered.map((c) => c.id),

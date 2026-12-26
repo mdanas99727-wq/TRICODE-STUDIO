@@ -261,7 +261,7 @@ export function assembleUnifiedBrainPrompt(
     ].join('\n'),
 
     // Layer 2: Honest model identity
-    `### Active Runtime Configuration\n- Origin: ${params.origin}\n- Selected Model: ${params.config.selectedProvider}:${params.config.selectedModel}\n- Brain Thinking Style: ${profile.name} (${profile.id} v${profile.version})\n- Reasoning Effort: ${reasoningMapping.supported ? `${reasoningMapping.sentLevel} (via ${reasoningMapping.apiParam})` : `unsupported on ${params.config.selectedModel} (omitted)`}\n- Context Window: ${caps.contextWindow ? `${caps.contextWindow.toLocaleString()} tokens` : 'unknown (conservative budget used)'}`,
+    `### Active Runtime Configuration\n- Origin: ${params.origin}\n- Selected Model: ${params.config.selectedProvider}:${params.config.selectedModel}\n- Brain Thinking Style: ${profile.name} (${profile.id} v${profile.version})\n- Requested Effort: ${params.config.reasoningEffort}${reasoningMapping.orchestrationLevel === 'ultra' ? ' (orchestration-level Ultra active; no hidden parallel provider calls)' : ''}\n- Provider Native Effort: ${reasoningMapping.supported ? `${reasoningMapping.sentLevel} (via ${reasoningMapping.apiParam})` : reasoningMapping.sentLevel ? `${reasoningMapping.sentLevel} (clamped via ${reasoningMapping.apiParam})` : `omitted on ${params.config.selectedProvider}:${params.config.selectedModel}`}\n- Context Window: ${params.config.selectedProvider === 'freellmapi' && params.config.selectedModel.toLowerCase() === 'auto' ? 'provider-managed (Auto Router — not capped at 200k)' : caps.contextWindow ? `${caps.contextWindow.toLocaleString()} tokens` : 'unknown (conservative budget used)'}`,
 
     // Layer 3: Active behavior profile methodology
     `### Behavior Profile Methodology\n${profile.methodologyPromptTemplate}`,
@@ -273,13 +273,13 @@ export function assembleUnifiedBrainPrompt(
     formatBehaviorPolicyBlock(behaviorPolicy),
 
     // Layer 5: Effort tier & autonomy
-    `### Task Effort & Autonomy\n- Classified Tier: ${effortClass.label} (${effortClass.summary})\n- Autonomy Profile: ${params.config.autonomyProfile}\n- Context Strategy: ${params.config.contextStrategy}\n- Agent Coordination: ${params.config.agentCoordinationMode}\n- Retry Budget: ${params.config.retryBudget}`,
+    `### Task Effort & Autonomy\n- Classified Tier: ${effortClass.label} (${effortClass.summary})\n- Reasoning Effort Mode: ${params.config.reasoningEffort}${behaviorPolicy.orchestrationEffort === 'ultra' ? ' (Ultra: deeper planning, acceptance-first execution, adversarial verification, independent review)' : ''}\n- Autonomy Profile: ${params.config.autonomyProfile}\n- Context Strategy: ${params.config.contextStrategy}\n- Agent Coordination: ${params.config.agentCoordinationMode}\n- Retry Budget: ${params.config.retryBudget}`,
 
     // Layer 6: Communication style (no hidden CoT)
     `### Communication Style (${params.config.communicationPreference})\n- Tone: ${profile.communicationStyle.tone}\n- Progress: ${profile.communicationStyle.progressFormat}\n- Completion: ${profile.communicationStyle.completionFormat}\n- Never expose raw chain-of-thought. Summarize with: ${profile.communicationStyle.reasoningSummaryFields.join(', ')}.`,
 
     // Layer 7: Verification & recovery
-    `### Verification & Recovery (${params.config.verificationDepth})\n- Back every completion claim with real tool/test/source evidence.\n- On failure, diagnose root cause and pivot strategy instead of repeating identical prompts.\n- Preserve completed artifacts and report deferred/manual checks honestly.`,
+    `### Verification & Recovery (${behaviorPolicy.verification.depth})\n- Back every completion claim with real tool/test/source evidence.\n- On failure, diagnose root cause and pivot strategy instead of repeating identical prompts.\n- Preserve completed artifacts and report deferred/manual checks honestly.`,
   ];
 
   if (params.requireJsonOrchestratorContract) {

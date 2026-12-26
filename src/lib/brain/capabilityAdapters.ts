@@ -14,7 +14,19 @@ import type {
   ReasoningEffortMappingResult,
 } from './types.js';
 
-const ALL_EFFORTS: BrainReasoningEffort[] = ['minimal', 'low', 'medium', 'high', 'max'];
+export const ALL_EFFORTS: BrainReasoningEffort[] = ['minimal', 'low', 'medium', 'high', 'max', 'ultra'];
+
+export const ULTRA_ORCHESTRATION_PROFILE = {
+  id: 'ultra' as const,
+  label: 'Ultra (Native Max + Orchestration Rigor)',
+  summary:
+    'Maps native API/CLI effort to the highest genuinely supported level for the active target, and activates deeper planning, acceptance-criteria-first execution, adversarial verification, and fresh-context review without hidden parallel provider calls.',
+  requiresAcceptanceCriteriaFirst: true,
+  verificationDepth: 'adversarial' as const,
+  requireIndependentReview: true,
+  maxRetriesBeforePivot: 1,
+  allowHiddenParallelProviderCalls: false,
+} as const;
 
 export function detectModelCapabilities(
   providerId: ProviderId,
@@ -134,10 +146,12 @@ export function detectModelCapabilities(
       ? 'unsupported'
       : 'unknown';
 
+  const isFreeLlmAuto = providerId === 'freellmapi' && (!m || m === 'auto');
   return {
     providerId,
     model: model || 'auto',
-    contextWindow: syncedEntry?.contextWindow ?? null,
+    // Never impose or fabricate a fixed context window (e.g. 200k) for FreeLLMAPI Auto Router
+    contextWindow: isFreeLlmAuto ? null : (syncedEntry?.contextWindow ?? null),
     maxOutputTokens: null,
     inputs: {
       text: 'supported',
@@ -155,13 +169,14 @@ export function detectModelCapabilities(
       caching: 'unknown',
     },
     supportedEffortLevels: [],
-    modalitiesNote:
-      providerId === 'freellmapi'
-        ? 'Gateway routes across configured models; specific multimodal/reasoning flags are unknown until verified.'
-        : providerId === 'ollama'
-        ? 'Local Ollama model capabilities depend on the installed model manifest; reasoning effort knob is not sent.'
-        : 'Custom endpoint capabilities are conservatively marked unknown until reported by provider metadata.',
-    source: syncedEntry ? 'runtime_synced' : 'conservative_default',
+    modalitiesNote: isFreeLlmAuto
+      ? 'FreeLLMAPI Auto Router dispatches to a backend model managed by your gateway. Context window, pricing, multimodal support, and reasoning-effort parameters are provider-managed (not assumed fixed or guaranteed free).'
+      : providerId === 'freellmapi'
+      ? 'Gateway routes to the configured backend model; multimodal, pricing, and reasoning-effort flags are unknown until verified.'
+      : providerId === 'ollama'
+      ? 'Local Ollama model capabilities depend on the installed model manifest; reasoning effort knob is not sent.'
+      : 'Custom endpoint capabilities are conservatively marked unknown until reported by provider metadata.',
+    source: isFreeLlmAuto ? 'conservative_default' : syncedEntry ? 'runtime_synced' : 'conservative_default',
   };
 }
 
@@ -174,13 +189,27 @@ export function mapReasoningEffortForProvider(
   const caps = detectModelCapabilities(providerId, model, syncedEntry);
   const availableOptions = caps.supportedEffortLevels;
 
+  const isUltra = requested === 'ultra';
+  const ultraMeta = isUltra
+    ? {
+        orchestrationLevel: 'ultra' as const,
+        orchestrationSummary: ULTRA_ORCHESTRATION_PROFILE.summary,
+      }
+    : {};
+
   if (caps.features.reasoningEffort !== 'supported' || availableOptions.length === 0) {
+    const isFreeLlmAuto = providerId === 'freellmapi' && ((model || '').trim().toLowerCase() === 'auto' || !model.trim());
     return {
       requested,
       supported: false,
       sentLevel: undefined,
       apiParam: undefined,
-      warning: `Reasoning effort "${requested}" is not supported by ${providerId}:${model}; parameter will be omitted.`,
+      ...ultraMeta,
+      warning: isFreeLlmAuto
+        ? `Reasoning effort "${requested}" is not sent as an API parameter to freellmapi:auto because the Auto Router manages heterogeneous backend models; parameter will be omitted. TriCode orchestration effort ("${requested}") remains active independently.`
+        : isUltra
+        ? `Native reasoning effort "ultra" is not supported by ${providerId}:${model}; API parameter will be omitted while TriCode orchestration-level Ultra profile remains active.`
+        : `Reasoning effort "${requested}" is not supported by ${providerId}:${model}; parameter will be omitted.`,
       availableOptions: [],
       providerId,
       model,
@@ -199,14 +228,17 @@ export function mapReasoningEffortForProvider(
         model,
       };
     }
-    // Never silently claim "max" was sent when SDK only supports up to "high"
+    // Never silently claim "max" or "ultra" was sent natively when SDK only supports up to "high"
     const fallback = availableOptions[availableOptions.length - 1];
     return {
       requested,
       supported: false,
       sentLevel: fallback,
       apiParam: 'generation_config.thinking_level',
-      warning: `"${requested}" is unsupported on ${model} (@google/genai 2.32.0); clamping to highest supported level "${fallback}".`,
+      ...ultraMeta,
+      warning: isUltra
+        ? `"ultra" is not a native @google/genai 2.32.0 thinking_level; sending highest supported level "${fallback}" with TriCode orchestration-level Ultra profile active.`
+        : `"${requested}" is unsupported on ${model} (@google/genai 2.32.0); clamping to highest supported level "${fallback}".`,
       availableOptions,
       providerId,
       model,
@@ -225,8 +257,11 @@ export function mapReasoningEffortForProvider(
       supported,
       sentLevel: sent,
       apiParam: 'max_tokens_budget',
+      ...ultraMeta,
       warning: supported
         ? undefined
+        : isUltra
+        ? `"ultra" maps to highest supported native Claude level "${sent}" plus TriCode orchestration-level Ultra rigor (deeper planning, adversarial verification, no invented --effort ultra flag).`
         : `"${requested}" is not directly mapped for ${model}; using "${sent}" token budget.`,
       availableOptions,
       providerId,
@@ -242,8 +277,11 @@ export function mapReasoningEffortForProvider(
       supported,
       sentLevel: sent,
       apiParam: 'reasoning_effort',
+      ...ultraMeta,
       warning: supported
         ? undefined
+        : isUltra
+        ? `"ultra" is not a native reasoning_effort value on ${model}; sending highest supported level "${sent}" with TriCode orchestration-level Ultra profile active.`
         : `"${requested}" is unsupported on ${model}; clamping to "${sent}".`,
       availableOptions,
       providerId,
@@ -254,7 +292,10 @@ export function mapReasoningEffortForProvider(
   return {
     requested,
     supported: false,
-    warning: `Provider "${providerId}" does not advertise reasoning effort controls.`,
+    ...ultraMeta,
+    warning: isUltra
+      ? `Provider "${providerId}" does not advertise native reasoning effort controls; parameter omitted while TriCode orchestration-level Ultra profile remains active.`
+      : `Provider "${providerId}" does not advertise reasoning effort controls.`,
     availableOptions: [],
     providerId,
     model,

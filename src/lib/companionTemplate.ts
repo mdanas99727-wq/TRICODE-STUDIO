@@ -2213,7 +2213,10 @@ const server = http.createServer(async (req, res) => {
       }
 
       const rawEffort = typeof body.effort === 'string' ? body.effort.trim().toLowerCase() : '';
-      if (rawEffort && ['low', 'medium', 'high', 'max'].includes(rawEffort)) {
+      if (rawEffort === 'ultra') {
+        // Never invent an unsupported --effort ultra CLI flag; use highest supported native flag ('max').
+        cliArgs.push('--effort', 'max');
+      } else if (rawEffort && ['low', 'medium', 'high', 'max'].includes(rawEffort)) {
         cliArgs.push('--effort', rawEffort);
       }
 

@@ -1471,7 +1471,11 @@ export const AutomaticCliView: React.FC<AutomaticCliViewProps> = ({
             {resolveBrainProfile(unifiedSnap.brainConfig.behaviorProfileId, unifiedSnap.customBrainProfiles).profile.shortLabel}
           </span>
           <span>·</span>
-          <span>{unifiedSnap.brainConfig.reasoningEffort}</span>
+          <span>
+            {unifiedSnap.brainConfig.reasoningEffort === 'ultra'
+              ? 'ultra (orch)'
+              : unifiedSnap.brainConfig.reasoningEffort}
+          </span>
           <span>·</span>
           <span>{runtimeReadiness.localToolsVerified} local tools</span>
         </div>
