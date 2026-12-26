@@ -4,13 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_USER_PERMISSIONS,
+  LINK_ACCOUNT_PATH,
   LORD_EMAIL,
   LORD_USERNAME,
   MIN_ACCOUNT_PASSWORD_LENGTH,
+  assertUidUnchanged,
   canAccessFeature,
   evaluateAccountAccessState,
+  evaluateProviderMigrationEligibility,
   formatAccountAuthError,
   getFirstAllowedMode,
+  isLinkAccountRoute,
   isLordIdentity,
   isModeAllowed,
   parsePermissionsJson,
@@ -367,4 +371,107 @@ test('Email verification UI, forced token refresh, and permission diagnostics ar
     assert.doesNotMatch(permMsg, /mdanas997@gmail\.com/);
   }
 });
+
+test('Dedicated Google-to-password migration enforces UID preservation, allowlist gating, and failure handling', () => {
+  // Route detection
+  assert.equal(LINK_ACCOUNT_PATH, '/link-account');
+  assert.equal(isLinkAccountRoute({ pathname: '/link-account' }), true);
+  assert.equal(isLinkAccountRoute({ pathname: '/link-account/' }), true);
+  assert.equal(isLinkAccountRoute({ pathname: '/', search: '?view=link-account' }), true);
+  assert.equal(isLinkAccountRoute({ pathname: '/', search: '?mode=link-account' }), true);
+  assert.equal(isLinkAccountRoute({ pathname: '/', hash: '#/link-account' }), true);
+  assert.equal(isLinkAccountRoute({ pathname: '/', search: '', hash: '' }), false);
+  assert.equal(isLinkAccountRoute({ pathname: '/settings', search: '', hash: '' }), false);
+
+  // UID preservation guard
+  assert.doesNotThrow(() => assertUidUnchanged('uid_existing_123', 'uid_existing_123'));
+  assert.throws(() => assertUidUnchanged('uid_existing_123', 'uid_duplicate_456'), /changed unexpectedly/i);
+  assert.throws(() => assertUidUnchanged('', 'uid_existing_123'), /validation failed/i);
+  assert.throws(() => assertUidUnchanged('uid_existing_123', ''), /validation failed/i);
+
+  // Eligibility gate: ONLY verified, approved Google-only USER/LORD accounts pass
+  const eligibleUser = evaluateProviderMigrationEligibility({
+    uid: 'uid_user_1',
+    email: 'user@example.com',
+    emailVerified: true,
+    hasGoogleProvider: true,
+    hasPasswordProvider: false,
+    accessState: 'user',
+  });
+  assert.equal(eligibleUser.eligible, true);
+  assert.equal(eligibleUser.reason, 'ready');
+
+  const eligibleLord = evaluateProviderMigrationEligibility({
+    uid: 'uid_lord_1',
+    email: LORD_EMAIL,
+    emailVerified: true,
+    hasGoogleProvider: true,
+    hasPasswordProvider: false,
+    accessState: 'lord',
+  });
+  assert.equal(eligibleLord.eligible, true);
+  assert.equal(eligibleLord.reason, 'ready');
+
+  // Blocked states
+  const blockedCases: Array<[Parameters<typeof evaluateProviderMigrationEligibility>[0], string]> = [
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'pending_approval' }, 'not_approved'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'suspended' }, 'suspended'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'removed' }, 'removed'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'lord_uid_mismatch' }, 'lord_uid_mismatch'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: null }, 'not_approved'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: false, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'user' }, 'unverified_email'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: false, hasPasswordProvider: false, accessState: 'user' }, 'missing_google'],
+    [{ uid: 'uid_u', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: true, accessState: 'user' }, 'already_linked'],
+    [{ uid: '', email: 'u@example.com', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'user' }, 'invalid_uid'],
+    [{ uid: 'uid_u', email: '', emailVerified: true, hasGoogleProvider: true, hasPasswordProvider: false, accessState: 'user' }, 'missing_email'],
+  ];
+  for (const [input, expectedReason] of blockedCases) {
+    const res = evaluateProviderMigrationEligibility(input);
+    assert.equal(res.eligible, false, `Expected ineligible for ${expectedReason}`);
+    assert.equal(res.reason, expectedReason);
+  }
+
+  // Provider-linking failure messages remain safe and actionable
+  assert.match(formatAccountAuthError({ code: 'auth/requires-recent-login' }), /re-authenticate with Google/i);
+  assert.match(formatAccountAuthError({ code: 'auth/credential-already-in-use' }), /already associated with another account/i);
+  assert.match(formatAccountAuthError({ code: 'auth/provider-already-linked' }), /already linked/i);
+  assert.match(formatAccountAuthError({ code: 'auth/weak-password' }), /strong password policy/i);
+
+  // Source-contract guarantees across migration flow & login isolation
+  const firebaseSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/firebase.ts'), 'utf8');
+  const migrationSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LinkAccountMigrationView.tsx'), 'utf8');
+  const adminPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AdminAccountPanel.tsx'), 'utf8');
+  const authGateSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AuthGate.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  // Never create duplicate accounts or unlink providers
+  assert.doesNotMatch(firebaseSrc, /createUserWithEmailAndPassword/);
+  assert.doesNotMatch(migrationSrc, /createUserWithEmailAndPassword/);
+  assert.doesNotMatch(migrationSrc, /\bunlink\b/);
+  assert.doesNotMatch(migrationSrc, /\b(setDoc|updateDoc|deleteDoc|addDoc)\b/);
+
+  // Before/after UID preservation enforced inside linkPasswordToCurrentUser
+  assert.match(firebaseSrc, /assertUidUnchanged\(expectedUid,\s*uidBefore\)/);
+  assert.match(firebaseSrc, /assertUidUnchanged\(uidBefore,\s*result\.user\.uid\)/);
+  assert.match(firebaseSrc, /assertUidUnchanged\(uidBefore,\s*refreshed\.uid\)/);
+
+  // Dedicated screen checks eligibility before rendering password linking form
+  assert.match(migrationSrc, /evaluateAccountAccessState/);
+  assert.match(migrationSrc, /evaluateProviderMigrationEligibility/);
+  assert.match(migrationSrc, /linkPasswordToCurrentUser\(password,\s*expectedUid\)/);
+  assert.match(migrationSrc, /assertUidUnchanged\(expectedUid,\s*updatedUser\.uid\)/);
+  assert.match(migrationSrc, /eligibility\?\.eligible/);
+
+  // Approved Google-only USER accounts can also link inside Account Security panel
+  assert.match(adminPanelSrc, /user-link-password-form/);
+  assert.match(adminPanelSrc, /linkPasswordToCurrentUser\(linkPassword,\s*expectedUid\)/);
+
+  // App wires dedicated route before AuthGate, keeping AuthGate strictly Private Sign In only
+  assert.match(appSrc, /if\s*\(isLinkRoute\)/);
+  assert.match(appSrc, /<LinkAccountMigrationView/);
+  assert.doesNotMatch(authGateSrc, /Sign in with Google/);
+  assert.doesNotMatch(authGateSrc, /Open Studio Locally/);
+  assert.doesNotMatch(authGateSrc, /link-account/);
+});
+
 

@@ -269,6 +269,126 @@ export function evaluateAccountAccessState(params: {
   };
 }
 
+export const LINK_ACCOUNT_PATH = '/link-account';
+
+export function isLinkAccountRoute(loc: {
+  pathname?: string;
+  search?: string;
+  hash?: string;
+}): boolean {
+  const pathname = (loc.pathname || '').replace(/\/+$/, '');
+  if (pathname === LINK_ACCOUNT_PATH) return true;
+  const search = new URLSearchParams(loc.search || '');
+  if (search.get('view') === 'link-account' || search.get('mode') === 'link-account') return true;
+  const hash = (loc.hash || '').replace(/\/+$/, '');
+  return hash === '#/link-account' || hash === '#link-account';
+}
+
+export function assertUidUnchanged(beforeUid: string, afterUid: string): void {
+  if (!beforeUid || !isValidFirebaseUid(beforeUid) || !afterUid || !isValidFirebaseUid(afterUid)) {
+    throw new Error('Firebase UID validation failed during account linking.');
+  }
+  if (beforeUid !== afterUid) {
+    throw new Error(
+      `Security abort: Firebase UID changed unexpectedly during linking (expected ${beforeUid}, got ${afterUid}).`
+    );
+  }
+}
+
+export type ProviderMigrationReason =
+  | 'ready'
+  | 'invalid_uid'
+  | 'missing_email'
+  | 'unverified_email'
+  | 'lord_uid_mismatch'
+  | 'not_approved'
+  | 'suspended'
+  | 'removed'
+  | 'missing_google'
+  | 'already_linked';
+
+export function evaluateProviderMigrationEligibility(params: {
+  uid: string | null | undefined;
+  email: string | null | undefined;
+  emailVerified: boolean;
+  hasGoogleProvider: boolean;
+  hasPasswordProvider: boolean;
+  accessState: AccountAccessState | null;
+}): {
+  eligible: boolean;
+  reason: ProviderMigrationReason;
+  message: string;
+} {
+  if (!params.uid || !isValidFirebaseUid(params.uid)) {
+    return {
+      eligible: false,
+      reason: 'invalid_uid',
+      message: 'A valid existing Firebase UID is required before linking a password.',
+    };
+  }
+  if (!params.email || !isValidEmail(normalizeEmail(params.email))) {
+    return {
+      eligible: false,
+      reason: 'missing_email',
+      message: 'This account does not have a valid email address attached.',
+    };
+  }
+  if (!params.emailVerified || params.accessState === 'unverified_email') {
+    return {
+      eligible: false,
+      reason: 'unverified_email',
+      message: 'Verify your email address and refresh your auth status before linking a password.',
+    };
+  }
+  if (params.accessState === 'lord_uid_mismatch') {
+    return {
+      eligible: false,
+      reason: 'lord_uid_mismatch',
+      message: 'LORD administrator privileges are locked to a different UID. Linking is blocked.',
+    };
+  }
+  if (params.accessState === 'suspended') {
+    return {
+      eligible: false,
+      reason: 'suspended',
+      message: 'This account is suspended. Password linking is blocked until reactivated by LORD.',
+    };
+  }
+  if (params.accessState === 'removed') {
+    return {
+      eligible: false,
+      reason: 'removed',
+      message: 'This account has been disabled. Password linking is blocked.',
+    };
+  }
+  if (params.accessState !== 'lord' && params.accessState !== 'user') {
+    return {
+      eligible: false,
+      reason: 'not_approved',
+      message: 'Unapproved accounts cannot link a password or access TriCode Studio. Ask LORD to approve your UID first.',
+    };
+  }
+  if (!params.hasGoogleProvider) {
+    return {
+      eligible: false,
+      reason: 'missing_google',
+      message: 'This migration screen is only for existing Google-authenticated accounts.',
+    };
+  }
+  if (params.hasPasswordProvider) {
+    return {
+      eligible: false,
+      reason: 'already_linked',
+      message: 'Password sign-in is already linked to this UID. No re-linking is needed.',
+    };
+  }
+  return {
+    eligible: true,
+    reason: 'ready',
+    message: 'Eligible to link Email/Password directly to this existing Google UID.',
+  };
+}
+
 export const MODE_PERMISSION_MAP: Partial<Record<string, keyof UserPermissions>> = {
   terminal: 'canUseTerminal',
   'auto-cli': 'canUseAutoCli',

@@ -31,6 +31,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { registerAuthTokenGetter } from './authHeaderProvider';
+import { assertUidUnchanged } from './accountControlCore';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -140,9 +141,16 @@ export function hasLinkedGoogleProvider(user: User | null | undefined): boolean 
  * using Firebase `linkWithCredential`, preserving the exact existing UID and all
  * Firestore collections without creating a duplicate account.
  */
-export async function linkPasswordToCurrentUser(password: string): Promise<User> {
+export async function linkPasswordToCurrentUser(
+  password: string,
+  expectedUid?: string
+): Promise<User> {
   const current = auth.currentUser;
   if (!current) throw new Error('Sign in with your existing account first.');
+  const uidBefore = current.uid;
+  if (expectedUid) {
+    assertUidUnchanged(expectedUid, uidBefore);
+  }
   if (!current.email) throw new Error('Current account does not have a verified email address.');
   if (hasLinkedPasswordProvider(current)) {
     throw Object.assign(new Error('Password sign-in is already linked to this account.'), {
@@ -151,9 +159,12 @@ export async function linkPasswordToCurrentUser(password: string): Promise<User>
   }
   const credential = EmailAuthProvider.credential(current.email.trim().toLowerCase(), password);
   const result = await linkWithCredential(current, credential);
+  assertUidUnchanged(uidBefore, result.user.uid);
   await result.user.reload();
   await result.user.getIdToken(true);
-  return result.user;
+  const refreshed = auth.currentUser ?? result.user;
+  assertUidUnchanged(uidBefore, refreshed.uid);
+  return refreshed;
 }
 
 export async function changePasswordForCurrentUser(

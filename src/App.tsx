@@ -65,6 +65,7 @@ import {
   getAppUserRecord,
   getFirstAllowedMode,
   getLordLockRecord,
+  isLinkAccountRoute,
   isModeAllowed,
   normalizeEmail,
   subscribeAppUserRecord,
@@ -85,6 +86,7 @@ import {
 } from './lib/crypto';
 import { dispatchProviderRequest } from './lib/llmClient';
 import { AuthGate } from './components/AuthGate';
+import { LinkAccountMigrationView } from './components/LinkAccountMigrationView';
 import { ClaudeCodeTerminal } from './components/ClaudeCodeTerminal';
 import { AutomaticCliView } from './components/AutomaticCliView';
 import { AnimeStudioView } from './components/AnimeStudioView';
@@ -291,6 +293,10 @@ function StudioApp() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('autostart') === '1';
   });
+  const [isLinkRoute, setIsLinkRoute] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isLinkAccountRoute(window.location);
+  });
   const [authError, setAuthError] = useState<string | null>(null);
   const [accountAccessState, setAccountAccessState] = useState<AccountAccessState | null>(null);
   const [accountPermissions, setAccountPermissions] = useState<UserPermissions>({ ...DEFAULT_USER_PERMISSIONS });
@@ -301,6 +307,16 @@ function StudioApp() {
   const userRecordUnsubRef = useRef<(() => void) | null>(null);
   const [verifyEmailBusy, setVerifyEmailBusy] = useState(false);
   const [geminiReady, setGeminiReady] = useState(false);
+
+  useEffect(() => {
+    const syncRoute = () => setIsLinkRoute(isLinkAccountRoute(window.location));
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
+  }, []);
 
   const [mode, setMode] = useState<AppMode>('projects');
   const [highlightProvider, setHighlightProvider] = useState<ProviderId | undefined>(undefined);
@@ -2330,6 +2346,27 @@ function StudioApp() {
         <BrandMark size={36} />
         <span>Initializing TriCode Studio…</span>
       </div>
+    );
+  }
+
+  if (isLinkRoute) {
+    return (
+      <LinkAccountMigrationView
+        currentUser={user}
+        onUserUpdated={(u) => setUser(u)}
+        onExitToLogin={async (signOutFirst) => {
+          if (signOutFirst) {
+            await handleSignOut();
+          }
+          window.history.replaceState({}, '', '/');
+          setIsLinkRoute(false);
+        }}
+        onContinueToStudio={() => {
+          window.history.replaceState({}, '', '/');
+          setIsLinkRoute(false);
+        }}
+        onToast={toast}
+      />
     );
   }
 

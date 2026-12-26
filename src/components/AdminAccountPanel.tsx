@@ -221,8 +221,12 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
     }
     setLinkBusy(true);
     setNeedsRecentReauth(false);
+    const expectedUid = currentUser.uid;
     try {
-      const updatedUser = await linkPasswordToCurrentUser(linkPassword);
+      const updatedUser = await linkPasswordToCurrentUser(linkPassword, expectedUid);
+      if (updatedUser.uid !== expectedUid) {
+        throw new Error('Security abort: Firebase UID changed unexpectedly during linking.');
+      }
       setLinkPassword('');
       setLinkPasswordConfirm('');
       setPasswordLinked(true);
@@ -568,6 +572,63 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
             <span>Send Password Reset Email</span>
           </button>
         </div>
+
+        {!passwordLinked && googleLinked && emailVerified && (
+          <form
+            id="user-link-password-form"
+            onSubmit={handleLinkPassword}
+            className="space-y-2 rounded-lg border border-tc-accent/35 bg-tc-surface p-3"
+          >
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-tc-text">
+              <KeyRound className="h-3.5 w-3.5 text-tc-accent-text" />
+              <span>Link Password to Existing UID</span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-tc-muted">
+              Uses Firebase <code className="font-mono">linkWithCredential</code> on UID{' '}
+              <code className="font-mono text-tc-text-2">{currentUser.uid}</code> so you can use Private Sign In without creating a duplicate account or unlinking Google.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={linkPassword}
+                onChange={(e) => setLinkPassword(e.target.value)}
+                placeholder={`New password (min ${MIN_ACCOUNT_PASSWORD_LENGTH} chars)`}
+                className="rounded-lg border border-tc-border bg-tc-panel px-2.5 py-1.5 text-[12px] text-tc-text placeholder:text-tc-subtle"
+                required
+              />
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={linkPasswordConfirm}
+                onChange={(e) => setLinkPasswordConfirm(e.target.value)}
+                placeholder="Confirm new password"
+                className="rounded-lg border border-tc-border bg-tc-panel px-2.5 py-1.5 text-[12px] text-tc-text placeholder:text-tc-subtle"
+                required
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={linkBusy}
+                className="tc-accent-gradient flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-60"
+              >
+                {linkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+                <span>{linkBusy ? 'Linking…' : 'Link Password'}</span>
+              </button>
+              {needsRecentReauth && (
+                <button
+                  type="button"
+                  onClick={() => void handleReauthGoogle()}
+                  disabled={linkBusy}
+                  className="rounded-lg border border-amber-500/45 bg-amber-500/10 px-3 py-1.5 text-[11.5px] font-medium text-amber-800 hover:bg-amber-500/20 disabled:opacity-60 dark:text-amber-200"
+                >
+                  Re-authenticate with Google
+                </button>
+              )}
+            </div>
+          </form>
+        )}
 
         {passwordLinked && (
           <form onSubmit={handleChangePassword} className="grid gap-2 pt-2 sm:grid-cols-3">
