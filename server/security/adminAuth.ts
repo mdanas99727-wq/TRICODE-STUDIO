@@ -236,11 +236,15 @@ export async function requireVerifiedCaller(
 
 /**
  * Resolves explicit server bind host from `TRICODE_BIND_HOST`.
- * Defaults strictly to `127.0.0.1`. `0.0.0.0` (or `::`) is only used when explicitly configured.
+ * Defaults strictly to `127.0.0.1` for local/self-hosted runs, and automatically
+ * binds to `0.0.0.0` on Cloud Run (`K_SERVICE` set) so external startup TCP probes succeed.
+ * Explicit `TRICODE_BIND_HOST` always takes precedence; invalid values fail safe to `127.0.0.1`.
  */
 export function resolveServerBindHost(env: NodeJS.ProcessEnv = process.env): string {
   const raw = String(env.TRICODE_BIND_HOST || '').trim();
-  if (!raw) return '127.0.0.1';
+  if (!raw) {
+    return String(env.K_SERVICE || '').trim() ? '0.0.0.0' : '127.0.0.1';
+  }
   if (raw === '0.0.0.0' || raw === '127.0.0.1' || raw === 'localhost' || raw === '::1' || raw === '::') {
     return raw;
   }

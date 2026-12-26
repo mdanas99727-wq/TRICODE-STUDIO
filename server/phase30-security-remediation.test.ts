@@ -542,12 +542,15 @@ test('P30 SEC-009: Authoritative device session binding, revocation, and Firesto
   assert.match(rules, /allow delete: if isValidId\(userId\) && isValidId\(deviceId\) && isVerifiedOwner\(userId\)\s+&& existing\(\)\.status != 'revoked';/);
 });
 
-test('P30 SEC-014: resolveServerBindHost defaults to 127.0.0.1 and honors explicit TRICODE_BIND_HOST', () => {
+test('P30 SEC-014: resolveServerBindHost defaults to 127.0.0.1, binds 0.0.0.0 on Cloud Run, and honors explicit TRICODE_BIND_HOST', () => {
   assert.equal(resolveServerBindHost({}), '127.0.0.1');
   assert.equal(resolveServerBindHost({ TRICODE_BIND_HOST: '' }), '127.0.0.1');
   assert.equal(resolveServerBindHost({ TRICODE_BIND_HOST: '0.0.0.0' }), '0.0.0.0');
   assert.equal(resolveServerBindHost({ TRICODE_BIND_HOST: '::1' }), '::1');
   assert.equal(resolveServerBindHost({ TRICODE_BIND_HOST: 'invalid host;rm -rf /' }), '127.0.0.1');
+  assert.equal(resolveServerBindHost({ K_SERVICE: 'tricode-studio' }), '0.0.0.0');
+  assert.equal(resolveServerBindHost({ K_SERVICE: 'tricode-studio', TRICODE_BIND_HOST: '127.0.0.1' }), '127.0.0.1');
+  assert.equal(resolveServerBindHost({ K_SERVICE: 'tricode-studio', TRICODE_BIND_HOST: 'invalid' }), '127.0.0.1');
 });
 
 test('P30 SEC-012: Generated Bridge script uses -EncodedCommand UTF-16LE Base64 for Windows terminal launches', () => {
