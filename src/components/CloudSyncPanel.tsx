@@ -73,6 +73,8 @@ export interface CloudSyncPanelProps {
   onDeleteCloudData: () => Promise<void>;
   totalSyncedRecords: number;
   offlineQueueCount: number;
+  cloudSyncDisabled?: boolean;
+  vaultDisabled?: boolean;
 }
 
 const CATEGORY_LABELS: Array<{ key: SyncCategoryKey; label: string; desc: string; sensitive?: boolean }> = [
@@ -148,6 +150,8 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
   onDeleteCloudData,
   totalSyncedRecords,
   offlineQueueCount,
+  cloudSyncDisabled = false,
+  vaultDisabled = false,
 }) => {
   const [passInput, setPassInput] = useState('');
   const [unlockInput, setUnlockInput] = useState('');
@@ -195,10 +199,15 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {userUid ? (
             <>
-              <label className="flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 cursor-pointer">
+              <label
+                className={`flex items-center gap-1.5 rounded border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] text-tc-text-2 ${
+                  cloudSyncDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
                 <input
                   type="checkbox"
-                  checked={autoSyncEnabled}
+                  checked={cloudSyncDisabled ? false : autoSyncEnabled}
+                  disabled={cloudSyncDisabled}
                   onChange={(e) => onToggleAutoSync(e.target.checked)}
                   className="accent-emerald-500"
                 />
@@ -206,7 +215,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
               </label>
               <button
                 type="button"
-                disabled={busyAction !== null || syncState === 'syncing' || syncState === 'revoked'}
+                disabled={cloudSyncDisabled || busyAction !== null || syncState === 'syncing' || syncState === 'revoked'}
                 onClick={() => runAction('sync', onSyncNow)}
                 className="inline-flex items-center gap-1.5 rounded border border-emerald-500/45 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
               >
@@ -225,6 +234,19 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           )}
         </div>
       </div>
+
+      {(cloudSyncDisabled || vaultDisabled) && (
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+          <span>
+            {cloudSyncDisabled && vaultDisabled
+              ? 'Cloud Sync and Cloud Key Vault are disabled for this account by the LORD administrator. Your API keys can still be kept session-only or encrypted locally with a personal Vault Passphrase.'
+              : cloudSyncDisabled
+              ? 'Cloud Sync is disabled for this account by the LORD administrator. Changes remain local to this browser session.'
+              : 'Cloud Key Vault is disabled for this account by the LORD administrator. Cloud key upload/unlock is blocked; use session-only memory or a local Vault Passphrase instead.'}
+          </span>
+        </div>
+      )}
 
       {/* Credential Persistence Status & Local Passphrase / Legacy Migration */}
       <div className="rounded-md border border-tc-border bg-tc-surface/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -402,7 +424,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           )}
 
           {/* Unlock cloud passphrase prompt (Device B) */}
-          {needsPassphraseUnlock && (
+          {needsPassphraseUnlock && !vaultDisabled && !cloudSyncDisabled && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
               <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-100">
                 <KeyRound className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
@@ -434,7 +456,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           )}
 
           {/* First-login Migration Reconciliation Box */}
-          {migrationSummary && migrationSummary.hasLocalData && (
+          {!cloudSyncDisabled && migrationSummary && migrationSummary.hasLocalData && (
             <div className="rounded-md border border-sky-500/35 bg-sky-500/[0.07] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-sky-800 dark:text-sky-100">
@@ -456,7 +478,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 <strong>{migrationSummary.localPromptCount}</strong> prompts, and{' '}
                 <strong>{migrationSummary.localChatCount}</strong> chat thread(s). Original local values stay intact until cloud write confirmation succeeds.
               </p>
-              {migrationSummary.requiresSecretConfirmation && (
+              {!vaultDisabled && migrationSummary.requiresSecretConfirmation && (
                 <div className="space-y-2 rounded border border-tc-border bg-tc-panel p-2.5">
                   <label className="flex items-start gap-2 text-[11px] text-tc-text-2 cursor-pointer">
                     <input
@@ -483,10 +505,10 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={busyAction === 'migrate'}
+                  disabled={cloudSyncDisabled || busyAction === 'migrate'}
                   onClick={() =>
                     runAction('migrate', async () => {
-                      await onConfirmMigrateAll(migrateIncludeSecrets, migratePass.trim() || undefined);
+                      await onConfirmMigrateAll(!vaultDisabled && migrateIncludeSecrets, migratePass.trim() || undefined);
                       setMigratePass('');
                     })
                   }
@@ -494,7 +516,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 >
                   {busyAction === 'migrate'
                     ? 'Migrating…'
-                    : migrateIncludeSecrets
+                    : !vaultDisabled && migrateIncludeSecrets
                     ? 'Migrate & Sync (incl. Encrypted Keys)'
                     : 'Sync Non-Secret Data Only'}
                 </button>
@@ -550,30 +572,38 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
           <div className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-tc-muted">Synced Data Categories</h3>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {CATEGORY_LABELS.map((cat) => (
-                <label
-                  key={cat.key}
-                  className={`flex items-start gap-2 rounded-md border p-2.5 cursor-pointer transition-colors ${
-                    categories[cat.key]
-                      ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
-                      : 'border-tc-border bg-tc-panel'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={categories[cat.key]}
-                    onChange={(e) => onToggleCategory(cat.key, e.target.checked)}
-                    className="mt-0.5 accent-emerald-500"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-tc-text truncate">
-                      {cat.label}
-                      {cat.sensitive && <span className="ml-1 text-[9px] text-amber-700 dark:text-amber-300">Vault</span>}
+              {CATEGORY_LABELS.map((cat) => {
+                const lockedByAdmin = cloudSyncDisabled || (cat.key === 'keys' && vaultDisabled);
+                return (
+                  <label
+                    key={cat.key}
+                    className={`flex items-start gap-2 rounded-md border p-2.5 transition-colors ${
+                      lockedByAdmin ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
+                      !lockedByAdmin && categories[cat.key]
+                        ? 'border-emerald-500/30 bg-emerald-500/[0.05]'
+                        : 'border-tc-border bg-tc-panel'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={lockedByAdmin ? false : categories[cat.key]}
+                      disabled={lockedByAdmin}
+                      onChange={(e) => onToggleCategory(cat.key, e.target.checked)}
+                      className="mt-0.5 accent-emerald-500"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium text-tc-text truncate">
+                        {cat.label}
+                        {cat.sensitive && <span className="ml-1 text-[9px] text-amber-700 dark:text-amber-300">Vault</span>}
+                      </div>
+                      <div className="text-[10px] text-tc-subtle truncate">
+                        {lockedByAdmin ? 'Disabled by administrator' : cat.desc}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-tc-subtle truncate">{cat.desc}</div>
-                  </div>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
           </div>
 
@@ -610,7 +640,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                         {!revoked && (
                           <button
                             type="button"
-                            disabled={busyAction === `rev_${d.id}`}
+                            disabled={cloudSyncDisabled || busyAction === `rev_${d.id}`}
                             onClick={() => runAction(`rev_${d.id}`, () => onRevokeDevice(d.id))}
                             className="shrink-0 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 text-[10px] text-red-800 dark:text-red-200 hover:bg-red-500/20 disabled:opacity-50"
                           >
@@ -675,7 +705,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 />
                 <button
                   type="button"
-                  disabled={busyAction === 'backup'}
+                  disabled={cloudSyncDisabled || busyAction === 'backup'}
                   onClick={() =>
                     runAction('backup', async () => {
                       await onCreateBackup(backupLabel.trim() || `Snapshot ${new Date().toLocaleDateString()}`);
@@ -707,7 +737,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={busyAction === `rst_${b.id}`}
+                      disabled={cloudSyncDisabled || busyAction === `rst_${b.id}`}
                       onClick={() => runAction(`rst_${b.id}`, () => onRestoreBackup(b))}
                       className="shrink-0 rounded border border-tc-border-strong bg-tc-elevated px-2 py-0.5 text-[10px] text-tc-text-2 hover:border-emerald-500/40 disabled:opacity-50"
                     >
@@ -739,8 +769,9 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
             <span>Signing out keeps all cloud data intact for your next device.</span>
             <button
               type="button"
+              disabled={cloudSyncDisabled}
               onClick={() => setConfirmDeleteOpen(true)}
-              className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/[0.07] px-2 py-1 text-[10.5px] text-red-700 dark:text-red-300 hover:bg-red-500/15"
+              className="inline-flex items-center gap-1 rounded border border-red-500/30 bg-red-500/[0.07] px-2 py-1 text-[10.5px] text-red-700 dark:text-red-300 hover:bg-red-500/15 disabled:opacity-50"
             >
               <Trash2 className="h-3 w-3" />
               Delete All Cloud Data

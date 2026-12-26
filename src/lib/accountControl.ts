@@ -9,6 +9,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   setDoc,
@@ -111,6 +112,47 @@ export async function getAppUserRecord(uid: string): Promise<ManagedUserRecord |
     createdAt: String(d.createdAt || ''),
     updatedAt: String(d.updatedAt || ''),
   };
+}
+
+/**
+ * Live single-document listener for the signed-in USER's allowlist record so
+ * status suspensions, removals, or permission toggles made by LORD apply immediately.
+ */
+export function subscribeAppUserRecord(
+  uid: string,
+  onRecord: (record: ManagedUserRecord | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  if (!isValidFirebaseUid(uid)) return () => {};
+  return onSnapshot(
+    doc(db, APP_USERS_COLLECTION, uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onRecord(null);
+        return;
+      }
+      const d = snap.data() as Record<string, unknown>;
+      const permissions = parsePermissionsJson(d.permissionsJson);
+      const status: ManagedAccountStatus =
+        d.status === 'suspended' || d.status === 'removed' ? d.status : 'active';
+      onRecord({
+        uid: String(d.uid || uid),
+        username: String(d.username || ''),
+        email: normalizeEmail(String(d.email || '')),
+        role: 'USER',
+        status,
+        permissions,
+        permissionsJson: JSON.stringify(permissions),
+        notes: typeof d.notes === 'string' ? d.notes : '',
+        createdByUid: String(d.createdByUid || ''),
+        createdAt: String(d.createdAt || ''),
+        updatedAt: String(d.updatedAt || ''),
+      });
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
 }
 
 export async function listManagedUsers(): Promise<ManagedUserRecord[]> {

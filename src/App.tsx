@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Clock,
+  Lock,
   LogOut,
   Menu,
   RefreshCw,
@@ -58,11 +59,15 @@ import {
 import {
   DEFAULT_USER_PERMISSIONS,
   LORD_EMAIL,
+  canAccessFeature,
   evaluateAccountAccessState,
   formatAccountAuthError,
   getAppUserRecord,
+  getFirstAllowedMode,
   getLordLockRecord,
+  isModeAllowed,
   normalizeEmail,
+  subscribeAppUserRecord,
   type AccountAccessState,
   type UserPermissions,
 } from './lib/accountControl';
@@ -289,6 +294,11 @@ function StudioApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [accountAccessState, setAccountAccessState] = useState<AccountAccessState | null>(null);
   const [accountPermissions, setAccountPermissions] = useState<UserPermissions>({ ...DEFAULT_USER_PERMISSIONS });
+  const accountAccessStateRef = useRef<AccountAccessState | null>(null);
+  accountAccessStateRef.current = accountAccessState;
+  const accountPermissionsRef = useRef<UserPermissions>({ ...DEFAULT_USER_PERMISSIONS });
+  accountPermissionsRef.current = accountPermissions;
+  const userRecordUnsubRef = useRef<(() => void) | null>(null);
   const [verifyEmailBusy, setVerifyEmailBusy] = useState(false);
   const [geminiReady, setGeminiReady] = useState(false);
 
@@ -944,10 +954,16 @@ function StudioApp() {
         liveSyncUnsubRef.current();
         liveSyncUnsubRef.current = null;
       }
+      if (userRecordUnsubRef.current) {
+        userRecordUnsubRef.current();
+        userRecordUnsubRef.current = null;
+      }
 
       setUser(u);
       setAuthReady(true);
       if (!u) {
+        accountAccessStateRef.current = null;
+        accountPermissionsRef.current = { ...DEFAULT_USER_PERMISSIONS };
         setAccountAccessState(null);
         setAccountPermissions({ ...DEFAULT_USER_PERMISSIONS });
         setSyncState('signed_out');
@@ -967,6 +983,8 @@ function StudioApp() {
       wasSignedInRef.current = true;
 
       // Fail-closed LORD / USER allowlist & status gate BEFORE touching cloud data or Vault
+      let resolvedAccessState: AccountAccessState = 'pending_approval';
+      let resolvedPermissions: UserPermissions = { ...DEFAULT_USER_PERMISSIONS };
       try {
         const isLordEmail = normalizeEmail(u.email || '') === LORD_EMAIL;
         let lockedLordUid: string | null = null;
@@ -984,6 +1002,10 @@ function StudioApp() {
           lockedLordUid,
           managedRecord,
         });
+        resolvedAccessState = evaluated.state;
+        resolvedPermissions = evaluated.permissions;
+        accountAccessStateRef.current = evaluated.state;
+        accountPermissionsRef.current = evaluated.permissions;
         setAccountAccessState(evaluated.state);
         setAccountPermissions(evaluated.permissions);
         if (evaluated.state !== 'lord' && evaluated.state !== 'user') {
@@ -994,12 +1016,88 @@ function StudioApp() {
       } catch {
         // Fail closed for non-LORD accounts if allowlist check cannot complete
         if (normalizeEmail(u.email || '') !== LORD_EMAIL || !u.emailVerified) {
+          accountAccessStateRef.current = 'pending_approval';
           setAccountAccessState('pending_approval');
           setSyncState('signed_out');
           scrubDecryptedRuntimeCredentials();
           return;
         }
+        resolvedAccessState = 'lord';
+        accountAccessStateRef.current = 'lord';
         setAccountAccessState('lord');
+      }
+
+      // Redirect away immediately if current mode is disallowed for this USER
+      setMode((cur) =>
+        isModeAllowed(cur, resolvedAccessState, resolvedPermissions)
+          ? cur
+          : (getFirstAllowedMode(resolvedAccessState, resolvedPermissions) as AppMode)
+      );
+
+      // Live allowlist/permission listener for non-LORD accounts
+      if (resolvedAccessState === 'user') {
+        userRecordUnsubRef.current = subscribeAppUserRecord(
+          u.uid,
+          (liveRec) => {
+            const nextEval = evaluateAccountAccessState({
+              uid: u.uid,
+              email: u.email,
+              emailVerified: u.emailVerified,
+              lockedLordUid: null,
+              managedRecord: liveRec,
+            });
+            accountAccessStateRef.current = nextEval.state;
+            accountPermissionsRef.current = nextEval.permissions;
+            setAccountAccessState(nextEval.state);
+            setAccountPermissions(nextEval.permissions);
+
+            if (nextEval.state !== 'user') {
+              if (liveSyncUnsubRef.current) {
+                liveSyncUnsubRef.current();
+                liveSyncUnsubRef.current = null;
+              }
+              setSyncState('signed_out');
+              setNeedsPassphraseUnlock(false);
+              scrubDecryptedRuntimeCredentials();
+              return;
+            }
+
+            if (!nextEval.permissions.canUseCloudSync && liveSyncUnsubRef.current) {
+              liveSyncUnsubRef.current();
+              liveSyncUnsubRef.current = null;
+              setSyncState('signed_out');
+              setSyncKeysOptIn(false);
+            }
+            if (!nextEval.permissions.canUseVault) {
+              setSyncKeysOptIn(false);
+              setNeedsPassphraseUnlock(false);
+            }
+            setMode((cur) => {
+              if (isModeAllowed(cur, nextEval.state, nextEval.permissions)) return cur;
+              const fallback = getFirstAllowedMode(nextEval.state, nextEval.permissions) as AppMode;
+              toast('That workspace was disabled by your administrator.', 'info');
+              return fallback;
+            });
+          },
+          () => {
+            // Keep existing evaluated state on transient listener hiccup; rules remain authoritative
+          }
+        );
+      }
+
+      const canSyncNow = canAccessFeature(resolvedAccessState, resolvedPermissions, 'canUseCloudSync');
+      const canVaultNow = canAccessFeature(resolvedAccessState, resolvedPermissions, 'canUseVault');
+      if (!canVaultNow) {
+        setSyncKeysOptIn(false);
+        setNeedsPassphraseUnlock(false);
+      }
+      if (!canSyncNow) {
+        setSyncState('signed_out');
+        setSyncError(null);
+        setDevices([]);
+        setBackups([]);
+        setMigrationSummary(null);
+        return;
       }
 
       setSyncState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing');
@@ -1061,8 +1159,8 @@ function StudioApp() {
         const bkpList = await listCloudBackups(u.uid).catch(() => []);
         setBackups(bkpList);
 
-        // Attempt fetching/decrypting cloud vault secrets if verified
-        if (u.emailVerified && cloudInfo.cloudSecretExists) {
+        // Attempt fetching/decrypting cloud vault secrets if verified AND Vault permission allowed
+        if (u.emailVerified && canVaultNow && cloudInfo.cloudSecretExists) {
           const vaultRes = await fetchAndDecryptVaultSecrets({
             uid: u.uid,
             passphrase: vaultPassphraseRef.current || undefined,
@@ -1164,7 +1262,10 @@ function StudioApp() {
             });
           },
           onSecretUpdated: () => {
-            if (u.emailVerified) {
+            if (
+              u.emailVerified &&
+              canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseVault')
+            ) {
               void fetchAndDecryptVaultSecrets({
                 uid: u.uid,
                 passphrase: vaultPassphraseRef.current || undefined,
@@ -1202,7 +1303,10 @@ function StudioApp() {
 
     const onOnline = () => {
       const curUser = auth.currentUser;
-      if (curUser) {
+      if (
+        curUser &&
+        canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')
+      ) {
         void flushOfflineQueue(curUser.uid).then((r) => {
           setOfflineQueueCount(r.remaining);
           if (r.remaining === 0) setSyncState('synced');
@@ -1210,7 +1314,12 @@ function StudioApp() {
       }
     };
     const onOffline = () => {
-      if (auth.currentUser) setSyncState('offline');
+      if (
+        auth.currentUser &&
+        canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')
+      ) {
+        setSyncState('offline');
+      }
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -1220,6 +1329,10 @@ function StudioApp() {
       if (liveSyncUnsubRef.current) {
         liveSyncUnsubRef.current();
         liveSyncUnsubRef.current = null;
+      }
+      if (userRecordUnsubRef.current) {
+        userRecordUnsubRef.current();
+        userRecordUnsubRef.current = null;
       }
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
@@ -1303,7 +1416,10 @@ function StudioApp() {
   }, [bridge]);
   useEffect(() => {
     safeStorageSet(LS_KEYS.activeSelection, { provider: activeProviderId, model: activeModel });
-    if (user?.emailVerified) {
+    if (
+      user?.emailVerified &&
+      canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')
+    ) {
       setDoc(
         doc(db, 'users', user.uid),
         {
@@ -1352,8 +1468,24 @@ function StudioApp() {
 
       const activePassphrase = vaultPassphraseRef.current.trim();
       const canUsePassphrase = activePassphrase.length >= MIN_VAULT_PASSPHRASE_LENGTH;
-      const canUseServerVault =
-        Boolean(optInSync && user?.emailVerified && syncState !== 'revoked' && vaultStatus?.persistentMasterKey);
+      const syncAllowed = canAccessFeature(
+        accountAccessStateRef.current,
+        accountPermissionsRef.current,
+        'canUseCloudSync'
+      );
+      const vaultAllowed = canAccessFeature(
+        accountAccessStateRef.current,
+        accountPermissionsRef.current,
+        'canUseVault'
+      );
+      const canUseServerVault = Boolean(
+        optInSync &&
+          user?.emailVerified &&
+          syncAllowed &&
+          vaultAllowed &&
+          syncState !== 'revoked' &&
+          vaultStatus?.persistentMasterKey
+      );
 
       // Durable local persistence requires a genuine user passphrase.
       // NEVER silently fall back to encryption using a salt stored alongside ciphertext.
@@ -1404,7 +1536,7 @@ function StudioApp() {
         setCredentialPersistenceMode('session_only');
       }
 
-      if (optInSync && user?.emailVerified && syncState !== 'revoked') {
+      if (optInSync && user?.emailVerified && syncAllowed && vaultAllowed && syncState !== 'revoked') {
         if (!canUsePassphrase && !vaultStatus?.persistentMasterKey) {
           setSyncError(
             'Server Vault master key is not configured. Set a Vault Passphrase for durable encrypted sync, or keep keys session-only.'
@@ -1711,7 +1843,12 @@ function StudioApp() {
 
   const handleUpdateWorkspace = (next: WorkspaceProject) => {
     setWorkspaces((prev) => prev.map((w) => (w.id === next.id ? next : w)));
-    if (user?.emailVerified && syncCategories.workspaces && syncState !== 'revoked') {
+    if (
+      user?.emailVerified &&
+      canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync') &&
+      syncCategories.workspaces &&
+      syncState !== 'revoked'
+    ) {
       const sanitized = sanitizeWorkspaceForCloudSync(next, user.uid, syncRevisionRef.current++);
       setDoc(doc(db, 'users', user.uid, 'workspaces', sanitized.id), sanitized).catch(() => {});
     }
@@ -1740,7 +1877,9 @@ function StudioApp() {
     );
     if (existing) {
       setActiveWorkspaceId(existing.id);
-      setMode('terminal');
+      if (isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+        setMode('terminal');
+      }
       toast(`Switched to local folder ${existing.name}`, 'info');
       return;
     }
@@ -1764,8 +1903,15 @@ function StudioApp() {
     const s = makeEmptySession(id, 'Main Session', activeProviderId, activeModel);
     setSessions((prev) => [s, ...prev]);
     setActiveSessionId(s.id);
-    setMode('terminal');
-    if (user?.emailVerified && syncCategories.workspaces && syncState !== 'revoked') {
+    if (isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+      setMode('terminal');
+    }
+    if (
+      user?.emailVerified &&
+      canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync') &&
+      syncCategories.workspaces &&
+      syncState !== 'revoked'
+    ) {
       const sanitized = sanitizeWorkspaceForCloudSync(ws, user.uid, syncRevisionRef.current++);
       setDoc(doc(db, 'users', user.uid, 'workspaces', sanitized.id), sanitized).catch(() => {});
     }
@@ -1786,7 +1932,11 @@ function StudioApp() {
         const next = typeof updater === 'function' ? updater(prev) : updater;
         const targetId = streamingChatThreadIdRef.current || activeChatIdRef.current;
         const active = next.find((c) => c.id === targetId) || next[0];
-        if (user?.emailVerified && active) {
+        if (
+          user?.emailVerified &&
+          active &&
+          canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')
+        ) {
           const payload = sanitizeChatForFirestore(active, user.uid);
           setDoc(doc(db, 'users', user.uid, 'chats', active.id), payload).catch((err) => {
             const msg = redactSecrets(err);
@@ -1809,7 +1959,12 @@ function StudioApp() {
       setAutoCliRuns((prev) => {
         const exists = prev.some((r) => r.id === log.id);
         const next = exists ? prev.map((r) => (r.id === log.id ? log : r)) : [log, ...prev].slice(0, 20);
-        if (user?.emailVerified && syncCategories.history && syncState !== 'revoked') {
+        if (
+          user?.emailVerified &&
+          canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync') &&
+          syncCategories.history &&
+          syncState !== 'revoked'
+        ) {
           void pushTaskHistoryToCloud(user.uid, [log]).catch(() => {});
         }
         return next;
@@ -1823,7 +1978,10 @@ function StudioApp() {
       const exists = prev.some((r) => r.id === run.id);
       return exists ? prev.map((r) => (r.id === run.id ? run : r)) : [run, ...prev];
     });
-    if (user?.emailVerified) {
+    if (
+      user?.emailVerified &&
+      canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')
+    ) {
       setDoc(doc(db, 'users', user.uid, 'comparisons', run.id), {
         id: run.id,
         ownerId: user.uid,
@@ -1839,7 +1997,11 @@ function StudioApp() {
 
   const handleUpdatePrompts = (next: PromptTemplate[]) => {
     setPrompts(next);
-    if (user?.emailVerified && next[0]) {
+    if (
+      user?.emailVerified &&
+      canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync') &&
+      next[0]
+    ) {
       const p = next[0];
       setDoc(doc(db, 'users', user.uid, 'prompts', p.id), {
         id: p.id,
@@ -1881,6 +2043,10 @@ function StudioApp() {
   const handleCloudSyncNow = useCallback(
     async (opts?: { includeSecrets?: boolean; passphraseOverride?: string }) => {
       if (!user) return;
+      if (!canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')) {
+        toast('Cloud Sync is disabled for this account by the administrator.', 'error');
+        return;
+      }
       if (!user.emailVerified) {
         setSyncError('Verify your Google email address before syncing changes to the cloud.');
         setSyncState('error');
@@ -1888,7 +2054,12 @@ function StudioApp() {
       }
       if (syncState === 'revoked') return;
 
-      const useKeys = opts?.includeSecrets ?? (syncKeysOptIn || syncCategories.keys);
+      const vaultAllowed = canAccessFeature(
+        accountAccessStateRef.current,
+        accountPermissionsRef.current,
+        'canUseVault'
+      );
+      const useKeys = vaultAllowed && (opts?.includeSecrets ?? (syncKeysOptIn || syncCategories.keys));
       const effectivePass = opts?.passphraseOverride ?? vaultPassphraseRef.current;
 
       setSyncState('syncing');
@@ -2006,6 +2177,13 @@ function StudioApp() {
   const handleUnlockCloudVault = useCallback(
     async (passphrase: string) => {
       if (!user) return;
+      if (
+        !canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync') ||
+        !canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseVault')
+      ) {
+        toast('Cloud Key Vault is disabled for this account by the administrator.', 'error');
+        return;
+      }
       const res = await fetchAndDecryptVaultSecrets({ uid: user.uid, passphrase });
       if (res.decrypted) {
         setVaultPassphrase(passphrase);
@@ -2028,6 +2206,10 @@ function StudioApp() {
   const handleRevokeDevice = useCallback(
     async (deviceId: string) => {
       if (!user) return;
+      if (!canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')) {
+        toast('Cloud Sync is disabled for this account by the administrator.', 'error');
+        return;
+      }
       await revokeDeviceRecord(user.uid, deviceId);
       setDevices((prev) =>
         prev.map((d) =>
@@ -2042,6 +2224,10 @@ function StudioApp() {
   const handleCreateBackup = useCallback(
     async (label: string) => {
       if (!user) return;
+      if (!canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')) {
+        toast('Cloud Sync is disabled for this account by the administrator.', 'error');
+        return;
+      }
       const bkp = await createCloudBackup({
         uid: user.uid,
         label,
@@ -2059,6 +2245,10 @@ function StudioApp() {
 
   const handleRestoreBackup = useCallback(
     async (backup: CloudBackupRecord) => {
+      if (!canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')) {
+        toast('Cloud Sync is disabled for this account by the administrator.', 'error');
+        return;
+      }
       try {
         const parsed = JSON.parse(backup.summaryJson) as {
           memories?: Parameters<typeof saveMemoryStore>[0];
@@ -2085,6 +2275,10 @@ function StudioApp() {
 
   const handleDeleteCloudData = useCallback(async () => {
     if (!user) return;
+    if (!canAccessFeature(accountAccessStateRef.current, accountPermissionsRef.current, 'canUseCloudSync')) {
+      toast('Cloud Sync is disabled for this account by the administrator.', 'error');
+      return;
+    }
     try {
       await deleteAllUserCloudData(user.uid);
       setDevices([]);
@@ -2249,6 +2443,57 @@ function StudioApp() {
     );
   }
 
+  const cloudSyncPermitted =
+    !user || canAccessFeature(accountAccessState, accountPermissions, 'canUseCloudSync');
+  const vaultPermitted =
+    !user || canAccessFeature(accountAccessState, accountPermissions, 'canUseVault');
+  const cloudSyncDisabled = Boolean(user && !cloudSyncPermitted);
+  const vaultDisabled = Boolean(user && !vaultPermitted);
+
+  const allowedModes: Partial<Record<AppMode, boolean>> = {
+    projects: isModeAllowed('projects', accountAccessState, accountPermissions),
+    terminal: isModeAllowed('terminal', accountAccessState, accountPermissions),
+    'auto-cli': isModeAllowed('auto-cli', accountAccessState, accountPermissions),
+    'anime-studio': isModeAllowed('anime-studio', accountAccessState, accountPermissions),
+    chat: isModeAllowed('chat', accountAccessState, accountPermissions),
+    arena: isModeAllowed('arena', accountAccessState, accountPermissions),
+    library: isModeAllowed('library', accountAccessState, accountPermissions),
+    settings: isModeAllowed('settings', accountAccessState, accountPermissions),
+  };
+
+  const navigateToMode = (target: AppMode) => {
+    if (!isModeAllowed(target, accountAccessStateRef.current, accountPermissionsRef.current)) {
+      toast('This feature is disabled for your account by the LORD administrator.', 'error');
+      return;
+    }
+    setMode(target);
+  };
+
+  const renderDisabledFeature = (featureLabel: string) => (
+    <div className="flex h-full items-center justify-center bg-tc-canvas p-6">
+      <div className="w-full max-w-md space-y-3 rounded-2xl border border-tc-border-strong bg-tc-panel p-6 text-center tc-shadow-md">
+        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+          <Lock className="h-5 w-5" />
+        </div>
+        <h2 className="font-display text-base font-semibold text-tc-text">
+          {featureLabel} Disabled by Administrator
+        </h2>
+        <p className="text-[12.5px] leading-relaxed text-tc-muted">
+          Your account does not currently have permission to use {featureLabel}. Ask the LORD administrator to enable this feature if you need access.
+        </p>
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setMode(getFirstAllowedMode(accountAccessState, accountPermissions) as AppMode)}
+            className="rounded-lg border border-tc-border-strong bg-tc-surface px-4 py-1.5 text-xs font-medium text-tc-text hover:bg-tc-elevated"
+          >
+            Return to Allowed Workspace
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   const activeNavItem = STUDIO_NAV_ITEMS.find((it) => it.id === mode) || STUDIO_NAV_ITEMS[0];
   const ActiveNavIcon = activeNavItem.Icon;
 
@@ -2257,7 +2502,9 @@ function StudioApp() {
       {/* Primary Vertical Navigation Sidebar (Collapsible on desktop, drawer on mobile) */}
       <StudioSidebar
         mode={mode}
-        onSelectMode={setMode}
+        onSelectMode={navigateToMode}
+        allowedModes={allowedModes}
+        cloudSyncDisabled={cloudSyncDisabled}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapsed}
         mobileOpen={mobileNavOpen}
@@ -2522,59 +2769,64 @@ function StudioApp() {
       {/* Main Content Area (Claude Code & Automatic CLI stay mounted via CSS hidden so active loops survive tab switches) */}
       <main className="flex-1 min-h-0 overflow-hidden">
         <div className={mode === 'terminal' ? 'h-full' : 'hidden'}>
-          <ErrorBoundary scope="Claude Code" inline>
-            <ClaudeCodeTerminal
-              workspace={activeWorkspace}
-              workspaces={workspaces}
-              onSelectWorkspace={(wid) => setActiveWorkspaceId(wid)}
-              onOpenLocalFolder={(m = 'workspace') => setLocalFolderModal({ open: true, mode: m })}
-              onUpdateWorkspace={handleUpdateWorkspace}
-              providers={providers}
-              statuses={statuses}
-              activeProviderId={activeProviderId}
-              activeModel={activeModel}
-              onSelectProviderModel={handleSelectProviderModel}
-              onSyncProvider={(pid) => handleSyncProviderModels(pid)}
-              syncingProviderId={syncingProviderId}
-              onOpenSettings={openSettingsFor}
-              session={activeSession}
-              sessions={workspaceSessions.length > 0 ? workspaceSessions : [activeSession]}
-              onUpdateSession={handleUpdateSession}
-              onNewSession={(label) => {
-                const s = makeEmptySession(activeWorkspace.id, label, activeProviderId, activeModel);
-                setSessions((prev) => [s, ...prev]);
-                setActiveSessionId(s.id);
-              }}
-              onSwitchSession={(sid) => setActiveSessionId(sid)}
-              onForkSession={() => {
-                const fork: TerminalSession = {
-                  ...activeSession,
-                  id: `sess_fork_${Date.now()}`,
-                  label: `${activeSession.label} (fork)`,
-                  entries: [...activeSession.entries],
-                  todos: [...activeSession.todos],
-                  checkpoints: [...activeSession.checkpoints],
-                  updatedAt: Date.now(),
-                };
-                setSessions((prev) => [fork, ...prev]);
-                setActiveSessionId(fork.id);
-              }}
-              bridge={bridge}
-              onRetryBridge={() => handleRetryBridge(false)}
-              onApprovedRootsChange={(roots) =>
-                setBridge((prev) => ({ ...prev, approvedRoots: roots }))
-              }
-              mcpServers={mcpServers}
-              onUpdateMcpServers={setMcpServers}
-              pendingSnippet={pendingTerminalSnippet}
-              onClearPendingSnippet={() => setPendingTerminalSnippet(null)}
-              onToast={toast}
-            />
-          </ErrorBoundary>
+          {allowedModes.terminal ? (
+            <ErrorBoundary scope="Claude Code" inline>
+              <ClaudeCodeTerminal
+                workspace={activeWorkspace}
+                workspaces={workspaces}
+                onSelectWorkspace={(wid) => setActiveWorkspaceId(wid)}
+                onOpenLocalFolder={(m = 'workspace') => setLocalFolderModal({ open: true, mode: m })}
+                onUpdateWorkspace={handleUpdateWorkspace}
+                providers={providers}
+                statuses={statuses}
+                activeProviderId={activeProviderId}
+                activeModel={activeModel}
+                onSelectProviderModel={handleSelectProviderModel}
+                onSyncProvider={(pid) => handleSyncProviderModels(pid)}
+                syncingProviderId={syncingProviderId}
+                onOpenSettings={openSettingsFor}
+                session={activeSession}
+                sessions={workspaceSessions.length > 0 ? workspaceSessions : [activeSession]}
+                onUpdateSession={handleUpdateSession}
+                onNewSession={(label) => {
+                  const s = makeEmptySession(activeWorkspace.id, label, activeProviderId, activeModel);
+                  setSessions((prev) => [s, ...prev]);
+                  setActiveSessionId(s.id);
+                }}
+                onSwitchSession={(sid) => setActiveSessionId(sid)}
+                onForkSession={() => {
+                  const fork: TerminalSession = {
+                    ...activeSession,
+                    id: `sess_fork_${Date.now()}`,
+                    label: `${activeSession.label} (fork)`,
+                    entries: [...activeSession.entries],
+                    todos: [...activeSession.todos],
+                    checkpoints: [...activeSession.checkpoints],
+                    updatedAt: Date.now(),
+                  };
+                  setSessions((prev) => [fork, ...prev]);
+                  setActiveSessionId(fork.id);
+                }}
+                bridge={bridge}
+                onRetryBridge={() => handleRetryBridge(false)}
+                onApprovedRootsChange={(roots) =>
+                  setBridge((prev) => ({ ...prev, approvedRoots: roots }))
+                }
+                mcpServers={mcpServers}
+                onUpdateMcpServers={setMcpServers}
+                pendingSnippet={pendingTerminalSnippet}
+                onClearPendingSnippet={() => setPendingTerminalSnippet(null)}
+                onToast={toast}
+              />
+            </ErrorBoundary>
+          ) : mode === 'terminal' ? (
+            renderDisabledFeature('Terminal')
+          ) : null}
         </div>
 
         <div className={mode === 'auto-cli' ? 'h-full' : 'hidden'}>
-          <ErrorBoundary scope="Automatic CLI" inline>
+          {allowedModes['auto-cli'] ? (
+            <ErrorBoundary scope="Automatic CLI" inline>
             <AutomaticCliView
               workspace={activeWorkspace}
               workspaces={workspaces}
@@ -2618,41 +2870,60 @@ function StudioApp() {
               onToast={toast}
             />
           </ErrorBoundary>
+          ) : mode === 'auto-cli' ? (
+            renderDisabledFeature('Auto CLI')
+          ) : null}
         </div>
 
         <div className={mode === 'anime-studio' ? 'h-full' : 'hidden'}>
-          <ErrorBoundary scope="Anime Studio" inline>
-            <AnimeStudioView
-              unifiedSnap={unifiedSnap}
-              localWorkspacePath={activeWorkspace.localPath}
-              onLaunchPipelineTemplate={(templateId) => {
-                setPipelineLaunch({ templateId, nonce: Date.now() });
-                setMode('auto-cli');
-              }}
-              onToast={toast}
-            />
-          </ErrorBoundary>
+          {allowedModes['anime-studio'] ? (
+            <ErrorBoundary scope="Anime Studio" inline>
+              <AnimeStudioView
+                unifiedSnap={unifiedSnap}
+                localWorkspacePath={activeWorkspace.localPath}
+                onLaunchPipelineTemplate={(templateId) => {
+                  if (!isModeAllowed('auto-cli', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                    toast('Auto CLI is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
+                  setPipelineLaunch({ templateId, nonce: Date.now() });
+                  navigateToMode('auto-cli');
+                }}
+                onToast={toast}
+              />
+            </ErrorBoundary>
+          ) : mode === 'anime-studio' ? (
+            renderDisabledFeature('Anime Studio')
+          ) : null}
         </div>
 
         <div className={mode === 'projects' ? 'h-full' : 'hidden'}>
-          <ErrorBoundary scope="Projects Workspace" inline>
-            <ProjectsWorkspaceView
-              unifiedSnap={unifiedSnap}
-              userId={user?.uid}
-              localWorkspacePath={activeWorkspace.localPath}
-              workspaces={workspaces}
-              activeWorkspace={activeWorkspace}
-              onSelectWorkspace={(id) => setActiveWorkspaceId(id)}
-              onOpenTerminal={() => setMode('terminal')}
-              onOpenLocalFolder={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
-              onLaunchPipelineTemplate={(templateId) => {
-                setPipelineLaunch({ templateId, nonce: Date.now() });
-                setMode('auto-cli');
-              }}
-              onOpenAnimeStudio={() => setMode('anime-studio')}
-              onToast={toast}
-            />
-          </ErrorBoundary>
+          {allowedModes.projects ? (
+            <ErrorBoundary scope="Projects Workspace" inline>
+              <ProjectsWorkspaceView
+                unifiedSnap={unifiedSnap}
+                userId={user?.uid}
+                localWorkspacePath={activeWorkspace.localPath}
+                workspaces={workspaces}
+                activeWorkspace={activeWorkspace}
+                onSelectWorkspace={(id) => setActiveWorkspaceId(id)}
+                onOpenTerminal={() => navigateToMode('terminal')}
+                onOpenLocalFolder={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
+                onLaunchPipelineTemplate={(templateId) => {
+                  if (!isModeAllowed('auto-cli', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                    toast('Auto CLI is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
+                  setPipelineLaunch({ templateId, nonce: Date.now() });
+                  navigateToMode('auto-cli');
+                }}
+                onOpenAnimeStudio={() => navigateToMode('anime-studio')}
+                onToast={toast}
+              />
+            </ErrorBoundary>
+          ) : mode === 'projects' ? (
+            renderDisabledFeature('Projects')
+          ) : null}
         </div>
 
         {mode === 'chat' && (
@@ -2672,8 +2943,12 @@ function StudioApp() {
                 syncingProviderId={syncingProviderId}
                 onOpenSettings={openSettingsFor}
                 onSendCodeToTerminal={(code, lang) => {
+                  if (!isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                    toast('Terminal is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
                   setPendingTerminalSnippet(`Apply or review this ${lang || ''} snippet:\n\`\`\`${lang || ''}\n${code}\n\`\`\``);
-                  setMode('terminal');
+                  navigateToMode('terminal');
                 }}
                 bridge={bridge}
                 prefillPrompt={prefillChatPrompt}
@@ -2684,33 +2959,40 @@ function StudioApp() {
           </ErrorBoundary>
         )}
 
-        {mode === 'arena' && (
-          <ErrorBoundary scope="Compare Arena" inline>
-            <React.Suspense fallback={<TabLoadingFallback label="Compare Arena" />}>
-              <CompareArena
-                providers={providers}
-                statuses={statuses}
-                runs={runs}
-                onSaveRun={handleSaveComparisonRun}
-                onSyncProvider={(pid) => handleSyncProviderModels(pid)}
-                syncingProviderId={syncingProviderId}
-                onOpenSettings={openSettingsFor}
-                onContinueInChat={(text) => {
-                  setPrefillChatPrompt(`Continue and refine this solution:\n\n${text.slice(0, 3000)}`);
-                  setMode('chat');
-                }}
-                onApplyToWorkspace={(code, lang) => {
-                  setPendingTerminalSnippet(`Apply this code to the workspace:\n\`\`\`${lang || ''}\n${code}\n\`\`\``);
-                  setMode('terminal');
-                }}
-                bridge={bridge}
-                prefillPrompt={prefillArenaPrompt}
-                onClearPrefill={() => setPrefillArenaPrompt(null)}
-                onToast={toast}
-              />
-            </React.Suspense>
-          </ErrorBoundary>
-        )}
+        {mode === 'arena' &&
+          (allowedModes.arena ? (
+            <ErrorBoundary scope="Compare Arena" inline>
+              <React.Suspense fallback={<TabLoadingFallback label="Compare Arena" />}>
+                <CompareArena
+                  providers={providers}
+                  statuses={statuses}
+                  runs={runs}
+                  onSaveRun={handleSaveComparisonRun}
+                  onSyncProvider={(pid) => handleSyncProviderModels(pid)}
+                  syncingProviderId={syncingProviderId}
+                  onOpenSettings={openSettingsFor}
+                  onContinueInChat={(text) => {
+                    setPrefillChatPrompt(`Continue and refine this solution:\n\n${text.slice(0, 3000)}`);
+                    navigateToMode('chat');
+                  }}
+                  onApplyToWorkspace={(code, lang) => {
+                    if (!isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                      toast('Terminal is disabled for your account by the LORD administrator.', 'error');
+                      return;
+                    }
+                    setPendingTerminalSnippet(`Apply this code to the workspace:\n\`\`\`${lang || ''}\n${code}\n\`\`\``);
+                    navigateToMode('terminal');
+                  }}
+                  bridge={bridge}
+                  prefillPrompt={prefillArenaPrompt}
+                  onClearPrefill={() => setPrefillArenaPrompt(null)}
+                  onToast={toast}
+                />
+              </React.Suspense>
+            </ErrorBoundary>
+          ) : (
+            renderDisabledFeature('Compare Arena')
+          ))}
 
         {mode === 'library' && (
           <ErrorBoundary scope="Prompt Library" inline>
@@ -2719,16 +3001,24 @@ function StudioApp() {
                 prompts={prompts}
                 onUpdatePrompts={handleUpdatePrompts}
                 onRunInArena={(text) => {
+                  if (!isModeAllowed('arena', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                    toast('Compare Arena is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
                   setPrefillArenaPrompt(text);
-                  setMode('arena');
+                  navigateToMode('arena');
                 }}
                 onRunInChat={(text) => {
                   setPrefillChatPrompt(text);
-                  setMode('chat');
+                  navigateToMode('chat');
                 }}
                 onRunInTerminal={(text) => {
+                  if (!isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                    toast('Terminal is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
                   setPendingTerminalSnippet(text);
-                  setMode('terminal');
+                  navigateToMode('terminal');
                 }}
                 providers={providers}
                 statuses={statuses}
@@ -2770,6 +3060,10 @@ function StudioApp() {
                 onUpdateBridge={setBridge}
                 syncKeysOptIn={syncKeysOptIn}
                 onToggleSyncKeys={(val) => {
+                  if (val && (cloudSyncDisabled || vaultDisabled)) {
+                    toast('Cloud Key Vault sync is disabled for your account by the LORD administrator.', 'error');
+                    return;
+                  }
                   setSyncKeysOptIn(val);
                   setSyncCategories((prev) => ({ ...prev, keys: val }));
                   persistProviders(providers, val);
@@ -2800,13 +3094,25 @@ function StudioApp() {
                   syncState,
                   syncError,
                   lastSyncedAt,
-                  autoSyncEnabled,
-                  onToggleAutoSync: setAutoSyncEnabled,
+                  autoSyncEnabled: cloudSyncDisabled ? false : autoSyncEnabled,
+                  onToggleAutoSync: (val: boolean) => {
+                    if (cloudSyncDisabled) {
+                      toast('Cloud Sync is disabled for your account by the LORD administrator.', 'error');
+                      return;
+                    }
+                    setAutoSyncEnabled(val);
+                  },
                   categories: syncCategories,
                   onToggleCategory: (key: SyncCategoryKey, val: boolean) => {
+                    if (cloudSyncDisabled || (key === 'keys' && vaultDisabled)) {
+                      toast('That sync category is disabled by your administrator.', 'error');
+                      return;
+                    }
                     setSyncCategories((prev) => ({ ...prev, [key]: val }));
                     if (key === 'keys') setSyncKeysOptIn(val);
                   },
+                  cloudSyncDisabled,
+                  vaultDisabled,
                   vaultStatus,
                   vaultPassphraseSet: Boolean(vaultPassphrase),
                   credentialPersistenceMode,
@@ -2906,16 +3212,23 @@ function StudioApp() {
             onClose={() => setCommandPaletteOpen(false)}
             workspaces={workspaces}
             providers={providers}
-            onSelectMode={(m) => setMode(m)}
+            allowedModes={allowedModes}
+            onSelectMode={navigateToMode}
             onSelectWorkspace={(wid) => {
               setActiveWorkspaceId(wid);
-              setMode('terminal');
+              if (isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                navigateToMode('terminal');
+              }
             }}
             onOpenLocalFolder={() => setLocalFolderModal({ open: true, mode: 'workspace' })}
             onSelectModel={handleSelectProviderModel}
             onRunSlashCommand={(cmd) => {
+              if (!isModeAllowed('terminal', accountAccessStateRef.current, accountPermissionsRef.current)) {
+                toast('Terminal is disabled for your account by the LORD administrator.', 'error');
+                return;
+              }
               setPendingTerminalSnippet(cmd);
-              setMode('terminal');
+              navigateToMode('terminal');
             }}
             onOpenShortcuts={() => setShortcutsOpen(true)}
             onOpenDiagnostics={() => {

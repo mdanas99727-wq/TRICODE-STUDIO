@@ -607,10 +607,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Appearance, provider routing, FreeLLMAPI Desktop, Claude CLI, Ollama, and Local Companion Bridge.
             </p>
           </div>
-          <label className="flex shrink-0 items-center gap-2 rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-[11.5px] text-tc-text-2 cursor-pointer whitespace-nowrap tc-shadow-sm">
+          <label
+            className={`flex shrink-0 items-center gap-2 rounded-xl border border-tc-border bg-tc-surface px-3.5 py-2 text-[11.5px] text-tc-text-2 whitespace-nowrap tc-shadow-sm ${
+              cloudSyncProps?.cloudSyncDisabled || cloudSyncProps?.vaultDisabled
+                ? 'opacity-50 cursor-not-allowed'
+                : 'cursor-pointer'
+            }`}
+            title={
+              cloudSyncProps?.cloudSyncDisabled || cloudSyncProps?.vaultDisabled
+                ? 'Disabled by administrator'
+                : undefined
+            }
+          >
             <input
               type="checkbox"
-              checked={syncKeysOptIn}
+              checked={
+                cloudSyncProps?.cloudSyncDisabled || cloudSyncProps?.vaultDisabled
+                  ? false
+                  : syncKeysOptIn
+              }
+              disabled={Boolean(cloudSyncProps?.cloudSyncDisabled || cloudSyncProps?.vaultDisabled)}
               onChange={(e) => onToggleSyncKeys(e.target.checked)}
               className="accent-cyan-500"
             />

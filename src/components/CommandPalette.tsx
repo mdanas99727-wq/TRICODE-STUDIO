@@ -28,6 +28,7 @@ export interface CommandPaletteProps {
   onRunSlashCommand: (cmd: string) => void;
   onOpenShortcuts?: () => void;
   onOpenDiagnostics?: () => void;
+  allowedModes?: Partial<Record<AppMode, boolean>>;
 }
 
 interface PaletteItem {
@@ -51,6 +52,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onRunSlashCommand,
   onOpenShortcuts,
   onOpenDiagnostics,
+  allowedModes,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -65,13 +67,50 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
+    const canNav = (m: AppMode) => allowedModes?.[m] !== false;
+    const navItems: Array<{ id: string; mode: AppMode; label: string; Icon: React.ElementType }> = [
+      { id: 'mode_terminal', mode: 'terminal', label: 'Claude Code Terminal', Icon: Terminal },
+      { id: 'mode_auto_cli', mode: 'auto-cli', label: 'Automatic CLI (Brain ↔ CLI Loop)', Icon: Workflow },
+      { id: 'mode_chat', mode: 'chat', label: 'Multi-AI Chat', Icon: MessageSquareCode },
+      { id: 'mode_arena', mode: 'arena', label: 'Compare Arena (Live)', Icon: Columns2 },
+      { id: 'mode_library', mode: 'library', label: 'Prompt Library', Icon: BookMarked },
+      { id: 'mode_settings', mode: 'settings', label: 'Settings & Connected Accounts', Icon: UserCheck },
+    ];
+    const slashItems = canNav('terminal')
+      ? [
+          { cmd: '/init', desc: 'Initialize CLAUDE.md memory file' },
+          { cmd: '/plan', desc: 'Switch to read-only Plan mode' },
+          { cmd: '/skills', desc: 'Open Skills manager' },
+          { cmd: '/plugin', desc: 'Open Plugins & Marketplaces manager' },
+          { cmd: '/reload-plugins', desc: 'Rescan local plugins, skills, agents & hooks' },
+          { cmd: '/agents', desc: 'Open Subagents manager' },
+          { cmd: '/hooks', desc: 'Open Hooks viewer & safe editor' },
+          { cmd: '/status', desc: 'Show workspace & extension status' },
+          { cmd: '/review', desc: 'Run code review' },
+        ].map((c) => ({
+          id: `cmd_${c.cmd}`,
+          group: 'Slash Commands',
+          label: c.cmd,
+          hint: c.desc,
+          Icon: Settings,
+          action: () => {
+            onSelectMode('terminal');
+            onRunSlashCommand(c.cmd);
+          },
+        }))
+      : [];
+
     const out: PaletteItem[] = [
-      { id: 'mode_terminal', group: 'Navigate', label: 'Claude Code Terminal', hint: 'Tab', Icon: Terminal, action: () => onSelectMode('terminal') },
-      { id: 'mode_auto_cli', group: 'Navigate', label: 'Automatic CLI (Brain ↔ CLI Loop)', hint: 'Tab', Icon: Workflow, action: () => onSelectMode('auto-cli') },
-      { id: 'mode_chat', group: 'Navigate', label: 'Multi-AI Chat', hint: 'Tab', Icon: MessageSquareCode, action: () => onSelectMode('chat') },
-      { id: 'mode_arena', group: 'Navigate', label: 'Compare Arena (Live)', hint: 'Tab', Icon: Columns2, action: () => onSelectMode('arena') },
-      { id: 'mode_library', group: 'Navigate', label: 'Prompt Library', hint: 'Tab', Icon: BookMarked, action: () => onSelectMode('library') },
-      { id: 'mode_settings', group: 'Navigate', label: 'Settings & Connected Accounts', hint: 'Tab', Icon: UserCheck, action: () => onSelectMode('settings') },
+      ...navItems
+        .filter((it) => canNav(it.mode))
+        .map((it) => ({
+          id: it.id,
+          group: 'Navigate',
+          label: it.label,
+          hint: 'Tab',
+          Icon: it.Icon,
+          action: () => onSelectMode(it.mode),
+        })),
       ...(onOpenDiagnostics
         ? [{ id: 'act_diagnostics', group: 'Tools', label: 'Diagnostics (Recent Errors & Health)', hint: 'Log', Icon: Activity, action: onOpenDiagnostics }]
         : []),
@@ -97,27 +136,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           action: () => onSelectModel(p.id, m),
         }))
       ),
-      ...[
-        { cmd: '/init', desc: 'Initialize CLAUDE.md memory file' },
-        { cmd: '/plan', desc: 'Switch to read-only Plan mode' },
-        { cmd: '/skills', desc: 'Open Skills manager' },
-        { cmd: '/plugin', desc: 'Open Plugins & Marketplaces manager' },
-        { cmd: '/reload-plugins', desc: 'Rescan local plugins, skills, agents & hooks' },
-        { cmd: '/agents', desc: 'Open Subagents manager' },
-        { cmd: '/hooks', desc: 'Open Hooks viewer & safe editor' },
-        { cmd: '/status', desc: 'Show workspace & extension status' },
-        { cmd: '/review', desc: 'Run code review' },
-      ].map((c) => ({
-        id: `cmd_${c.cmd}`,
-        group: 'Slash Commands',
-        label: c.cmd,
-        hint: c.desc,
-        Icon: Settings,
-        action: () => {
-          onSelectMode('terminal');
-          onRunSlashCommand(c.cmd);
-        },
-      })),
+      ...slashItems,
     ];
 
     const q = query.trim().toLowerCase();
@@ -130,7 +149,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           (it.hint || '').toLowerCase().includes(q)
       )
       .slice(0, 24);
-  }, [query, workspaces, providers, onSelectMode, onSelectWorkspace, onOpenLocalFolder, onSelectModel, onRunSlashCommand, onOpenShortcuts, onOpenDiagnostics]);
+  }, [query, workspaces, providers, allowedModes, onSelectMode, onSelectWorkspace, onOpenLocalFolder, onSelectModel, onRunSlashCommand, onOpenShortcuts, onOpenDiagnostics]);
 
   if (!open) return null;
 

@@ -10,7 +10,9 @@ import {
   canAccessFeature,
   evaluateAccountAccessState,
   formatAccountAuthError,
+  getFirstAllowedMode,
   isLordIdentity,
+  isModeAllowed,
   parsePermissionsJson,
   resolveLoginEmail,
   sanitizeUserPermissions,
@@ -41,6 +43,12 @@ test('LORD alias resolves strictly to mdanas997@gmail.com and rejects invalid id
   }
 
   assert.equal(resolveLoginEmail('').ok, false);
+  const bareUser = resolveLoginEmail('USER');
+  assert.equal(bareUser.ok, false);
+  if (!bareUser.ok) {
+    assert.match(bareUser.error, /assigned email/i);
+    assert.match(bareUser.error, /public username lookup is disabled/i);
+  }
   assert.equal(resolveLoginEmail('random_username').ok, false);
   assert.equal(LORD_USERNAME, 'LORD');
 });
@@ -213,4 +221,87 @@ test('Auth implementation uses linkWithCredential and contains no hardcoded pass
   assert.match(authGateSrc, /Sign in with Google/); // Fallback kept until tested
   assert.doesNotMatch(firebaseSrc, /createUserWithEmailAndPassword/); // No public signup path
   assert.doesNotMatch(authGateSrc, /createUserWithEmailAndPassword/); // No public signup path
+});
+
+test('isModeAllowed and getFirstAllowedMode enforce every studio mode permission cleanly', () => {
+  const allOff = {
+    canUseCloudSync: false,
+    canUseVault: false,
+    canUseTerminal: false,
+    canUseArena: false,
+    canUseProjects: false,
+    canUseAnimeStudio: false,
+    canUseAutoCli: false,
+  };
+
+  // Unauthenticated local studio mode keeps local access intact
+  assert.equal(isModeAllowed('terminal', null, allOff), true);
+  assert.equal(isModeAllowed('projects', null, allOff), true);
+
+  // LORD always retains full access
+  assert.equal(isModeAllowed('terminal', 'lord', allOff), true);
+  assert.equal(isModeAllowed('auto-cli', 'lord', allOff), true);
+  assert.equal(isModeAllowed('anime-studio', 'lord', allOff), true);
+  assert.equal(isModeAllowed('projects', 'lord', allOff), true);
+  assert.equal(isModeAllowed('arena', 'lord', allOff), true);
+
+  // Blocked states fail closed
+  for (const blocked of ['pending_approval', 'suspended', 'removed', 'unverified_email', 'lord_uid_mismatch'] as const) {
+    assert.equal(isModeAllowed('chat', blocked, DEFAULT_USER_PERMISSIONS), false);
+    assert.equal(isModeAllowed('settings', blocked, DEFAULT_USER_PERMISSIONS), false);
+  }
+
+  // Active USER with all 5 mode permissions disabled falls back to chat; chat/library/settings remain open
+  assert.equal(isModeAllowed('projects', 'user', allOff), false);
+  assert.equal(isModeAllowed('terminal', 'user', allOff), false);
+  assert.equal(isModeAllowed('auto-cli', 'user', allOff), false);
+  assert.equal(isModeAllowed('anime-studio', 'user', allOff), false);
+  assert.equal(isModeAllowed('arena', 'user', allOff), false);
+  assert.equal(isModeAllowed('chat', 'user', allOff), true);
+  assert.equal(isModeAllowed('library', 'user', allOff), true);
+  assert.equal(isModeAllowed('settings', 'user', allOff), true);
+  assert.equal(getFirstAllowedMode('user', allOff), 'chat');
+
+  // Re-enabling projects makes it the first allowed mode
+  assert.equal(getFirstAllowedMode('user', { ...allOff, canUseProjects: true }), 'projects');
+  assert.equal(isModeAllowed('auto-cli', 'user', { ...allOff, canUseAutoCli: true }), true);
+  assert.equal(isModeAllowed('terminal', 'user', { ...allOff, canUseAutoCli: true }), false);
+});
+
+test('App-wide permission enforcement and USER email-login wording are wired across UI', () => {
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  const sidebarSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/shell/StudioSidebar.tsx'), 'utf8');
+  const paletteSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CommandPalette.tsx'), 'utf8');
+  const syncPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CloudSyncPanel.tsx'), 'utf8');
+  const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsView.tsx'), 'utf8');
+  const authGateSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AuthGate.tsx'), 'utf8');
+  const adminPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AdminAccountPanel.tsx'), 'utf8');
+
+  // All 7 permissions are enforced (cloud sync, vault, and 5 studio modes via isModeAllowed / MODE_PERMISSION_MAP)
+  assert.match(appSrc, /subscribeAppUserRecord/);
+  assert.match(appSrc, /canUseCloudSync/);
+  assert.match(appSrc, /canUseVault/);
+  assert.match(appSrc, /isModeAllowed\(/);
+  assert.match(appSrc, /navigateToMode/);
+  assert.match(appSrc, /allowedModes\.terminal/);
+  assert.match(appSrc, /allowedModes\['auto-cli'\]/);
+  assert.match(appSrc, /allowedModes\['anime-studio'\]/);
+  assert.match(appSrc, /allowedModes\.projects/);
+  assert.match(appSrc, /allowedModes\.arena/);
+  assert.match(appSrc, /cloudSyncDisabled/);
+  assert.match(appSrc, /vaultDisabled/);
+
+  assert.match(sidebarSrc, /allowedModes/);
+  assert.match(sidebarSrc, /cloudSyncDisabled/);
+  assert.match(paletteSrc, /allowedModes/);
+  assert.match(syncPanelSrc, /cloudSyncDisabled/);
+  assert.match(syncPanelSrc, /vaultDisabled/);
+  assert.match(settingsSrc, /cloudSyncProps\?\.cloudSyncDisabled \|\| cloudSyncProps\?\.vaultDisabled/);
+
+  // No misleading USER username-login claim
+  assert.match(authGateSrc, /Email address \(or \{LORD_USERNAME\}\)/);
+  assert.match(authGateSrc, /assigned email address/i);
+  assert.doesNotMatch(authGateSrc, />Username or Email</);
+  assert.match(adminPanelSrc, /Display handle \(e\.g\. USER\)/);
+  assert.match(adminPanelSrc, /assigned email address/i);
 });

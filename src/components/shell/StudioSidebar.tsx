@@ -7,6 +7,7 @@ import {
   Film,
   FolderKanban,
   FolderOpen,
+  Lock,
   LogOut,
   MessageSquareCode,
   PanelLeftClose,
@@ -82,6 +83,8 @@ interface StudioSidebarProps {
   userEmail?: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
+  allowedModes?: Partial<Record<AppMode, boolean>>;
+  cloudSyncDisabled?: boolean;
 }
 
 export const StudioSidebar: React.FC<StudioSidebarProps> = ({
@@ -108,12 +111,16 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   userEmail,
   onSignIn,
   onSignOut,
+  allowedModes,
+  cloudSyncDisabled = false,
 }) => {
   const renderNavContent = (isCompact: boolean, isMobileDrawer: boolean) => {
     const groups: Array<'studio' | 'explore' | 'system'> = ['studio', 'explore', 'system'];
 
     const syncLabel =
-      syncState === 'synced'
+      cloudSyncDisabled
+        ? 'Sync off'
+        : syncState === 'synced'
         ? 'Synced'
         : syncState === 'syncing'
         ? 'Syncing'
@@ -147,7 +154,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           <button
             type="button"
             onClick={() => {
-              onSelectMode('projects');
+              onSelectMode(allowedModes?.projects === false ? 'chat' : 'projects');
               if (isMobileDrawer) onCloseMobile();
             }}
             className="flex min-w-0 items-center gap-2.5 text-left focus-visible:outline-none"
@@ -304,37 +311,52 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 )}
                 {items.map(({ id, label, Icon }) => {
                   const active = mode === id;
+                  const locked = allowedModes?.[id] === false;
                   const autoBusy =
+                    !locked &&
                     id === 'auto-cli' &&
                     (autoCliBadge.status === 'generating_prompt' ||
                       autoCliBadge.status === 'running_cli' ||
                       autoCliBadge.status === 'reviewing');
-                  const autoApproval = id === 'auto-cli' && autoCliBadge.waitingApproval;
-                  const autoStalled = id === 'auto-cli' && Boolean(autoCliBadge.isStalled);
-                  const autoPausedErr = id === 'auto-cli' && autoCliBadge.status === 'paused_error';
-                  const autoUnseenDone = id === 'auto-cli' && autoCliBadge.unseenDone;
+                  const autoApproval = !locked && id === 'auto-cli' && autoCliBadge.waitingApproval;
+                  const autoStalled = !locked && id === 'auto-cli' && Boolean(autoCliBadge.isStalled);
+                  const autoPausedErr = !locked && id === 'auto-cli' && autoCliBadge.status === 'paused_error';
+                  const autoUnseenDone = !locked && id === 'auto-cli' && autoCliBadge.unseenDone;
 
                   return (
                     <button
                       key={id}
                       type="button"
+                      disabled={locked}
                       onClick={() => {
+                        if (locked) return;
                         onSelectMode(id);
                         if (isMobileDrawer) onCloseMobile();
                       }}
-                      title={isCompact ? label : undefined}
+                      title={
+                        locked
+                          ? `${label} — disabled by administrator`
+                          : isCompact
+                          ? label
+                          : undefined
+                      }
                       aria-current={active ? 'page' : undefined}
+                      aria-disabled={locked || undefined}
                       className={`group relative flex w-full items-center gap-2.5 rounded-lg text-[12.5px] font-medium transition-all ${
                         isCompact ? 'justify-center p-2' : 'px-2.5 py-1.5'
                       } ${
-                        active
+                        locked
+                          ? 'opacity-45 cursor-not-allowed text-tc-subtle'
+                          : active
                           ? 'bg-tc-accent-soft text-tc-text'
                           : 'text-tc-muted hover:bg-tc-hover/70 hover:text-tc-text'
                       }`}
                     >
                       <Icon
                         className={`h-4 w-4 shrink-0 transition-colors ${
-                          active
+                          locked
+                            ? 'text-tc-subtle'
+                            : active
                             ? 'text-tc-accent-text'
                             : 'text-tc-subtle group-hover:text-tc-text-2'
                         }`}
@@ -343,7 +365,9 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                         <>
                           <span className="truncate whitespace-nowrap">{label}</span>
                           <span className="ml-auto shrink-0">
-                            {autoPausedErr ? (
+                            {locked ? (
+                              <Lock className="h-3 w-3 text-tc-subtle" aria-hidden="true" />
+                            ) : autoPausedErr ? (
                               <span className="inline-flex items-center gap-1 font-mono text-[9.5px] text-red-700 dark:text-red-300">
                                 <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
                                 Paused

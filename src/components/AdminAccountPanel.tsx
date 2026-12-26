@@ -719,6 +719,7 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
         <p className="text-[11px] leading-relaxed text-tc-muted">
           Because public sign-up is disabled in Firebase Console, add each new <code className="font-mono">USER</code> under{' '}
           <strong>Firebase Console → Authentication → Users → Add user</strong>, copy their UID, and approve them below.
+          Managed <code className="font-mono">USER</code> accounts sign in with their <strong>assigned email address</strong> and password (display handles are in-app labels only — public username lookup is disabled to protect email-enumeration privacy).
           Suspended or removed users lose Firestore access immediately via <code className="font-mono">firestore.rules</code>.
         </p>
 
@@ -737,7 +738,8 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
               type="text"
               value={formUsername}
               onChange={(e) => setFormUsername(e.target.value)}
-              placeholder="Username (e.g. USER)"
+              placeholder="Display handle (e.g. USER)"
+              title="In-app display label only. USER signs in with their assigned email address."
               className="rounded-lg border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[12px] text-tc-text placeholder:text-tc-subtle"
               required
             />
@@ -745,7 +747,7 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
               type="email"
               value={formEmail}
               onChange={(e) => setFormEmail(e.target.value)}
-              placeholder="Email address"
+              placeholder="Sign-in email address"
               className="rounded-lg border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[12px] text-tc-text placeholder:text-tc-subtle"
               required
             />

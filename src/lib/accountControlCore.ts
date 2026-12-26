@@ -124,8 +124,9 @@ export function isValidUsername(raw: string): boolean {
 
 /**
  * Resolves a login identifier typed in the private login form.
- * Maps the `LORD` alias directly to the verified admin email (`mdanas997@gmail.com`).
- * Accepts valid email addresses directly for `USER` accounts.
+ * Maps the `LORD` username alias directly to the verified admin email (`mdanas997@gmail.com`).
+ * Managed `USER` accounts must enter their assigned email address because public
+ * username-to-email lookup is intentionally disabled to preserve email-enumeration privacy.
  */
 export function resolveLoginEmail(identifier: string): {
   ok: true;
@@ -137,7 +138,7 @@ export function resolveLoginEmail(identifier: string): {
 } {
   const trimmed = String(identifier || '').trim();
   if (!trimmed) {
-    return { ok: false, error: 'Enter your username (LORD) or email address.' };
+    return { ok: false, error: 'Enter your assigned email address (or username "LORD").' };
   }
   if (trimmed.toUpperCase() === LORD_USERNAME) {
     return { ok: true, email: LORD_EMAIL, isLordAlias: true };
@@ -152,7 +153,8 @@ export function resolveLoginEmail(identifier: string): {
   }
   return {
     ok: false,
-    error: 'Use username "LORD" or the email address assigned by your administrator.',
+    error:
+      'Only "LORD" resolves automatically as a username. Managed USER accounts must sign in with their assigned email address (public username lookup is disabled for privacy).',
   };
 }
 
@@ -267,6 +269,25 @@ export function evaluateAccountAccessState(params: {
   };
 }
 
+export const MODE_PERMISSION_MAP: Partial<Record<string, keyof UserPermissions>> = {
+  terminal: 'canUseTerminal',
+  'auto-cli': 'canUseAutoCli',
+  'anime-studio': 'canUseAnimeStudio',
+  projects: 'canUseProjects',
+  arena: 'canUseArena',
+};
+
+export const STUDIO_MODE_ORDER = [
+  'projects',
+  'terminal',
+  'auto-cli',
+  'anime-studio',
+  'chat',
+  'arena',
+  'library',
+  'settings',
+] as const;
+
 export function canAccessFeature(
   accessState: AccountAccessState | null,
   permissions: UserPermissions,
@@ -275,6 +296,37 @@ export function canAccessFeature(
   if (accessState === 'lord') return true;
   if (accessState !== 'user') return false;
   return Boolean(permissions[feature]);
+}
+
+/**
+ * Checks whether a workspace view mode may be opened under the current account state.
+ * Signed-out local mode (`accessState === null`) retains access to local studio views.
+ * `LORD` retains full access. Active `USER` accounts are checked against `MODE_PERMISSION_MAP`.
+ * All blocked account states are denied fail-closed.
+ */
+export function isModeAllowed(
+  mode: string,
+  accessState: AccountAccessState | null,
+  permissions: UserPermissions
+): boolean {
+  if (accessState === null) return true;
+  if (accessState === 'lord') return true;
+  if (accessState !== 'user') return false;
+  const requiredPerm = MODE_PERMISSION_MAP[mode];
+  if (!requiredPerm) return true;
+  return Boolean(permissions[requiredPerm]);
+}
+
+export function getFirstAllowedMode(
+  accessState: AccountAccessState | null,
+  permissions: UserPermissions
+): string {
+  for (const candidate of STUDIO_MODE_ORDER) {
+    if (isModeAllowed(candidate, accessState, permissions)) {
+      return candidate;
+    }
+  }
+  return 'chat';
 }
 
 /**
@@ -289,7 +341,7 @@ export function formatAccountAuthError(err: unknown): string {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Invalid username/email or password.';
+      return 'Invalid email address or password.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a while before trying again.';
     case 'auth/requires-recent-login':

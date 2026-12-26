@@ -173,7 +173,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       setPassword('');
       setLoginOpen(false);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Invalid username/email or password.');
+      setLocalError(err instanceof Error ? err.message : 'Invalid email address or password.');
     } finally {
       setSigningIn(false);
     }
@@ -984,7 +984,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <form onSubmit={handlePasswordSubmit} className="mt-5 space-y-3.5">
                 <div className="space-y-1">
                   <label htmlFor="tc-login-identifier" className="block text-[11.5px] font-medium text-tc-text-2">
-                    Username or Email
+                    Email address (or {LORD_USERNAME})
                   </label>
                   <input
                     id="tc-login-identifier"
@@ -992,10 +992,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={`e.g. ${LORD_USERNAME} or user@example.com`}
+                    placeholder={`${LORD_USERNAME} or assigned user@example.com`}
                     className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[13px] text-tc-text placeholder:text-tc-subtle focus:border-tc-accent focus:outline-none"
                     required
                   />
+                  <p className="text-[10.5px] leading-snug text-tc-subtle">
+                    Managed <span className="font-mono">USER</span> accounts sign in with their assigned email address (no public username lookup, preserving email-enumeration privacy).
+                  </p>
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="tc-login-password" className="block text-[11.5px] font-medium text-tc-text-2">
@@ -1068,7 +1071,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <form onSubmit={handleResetSubmit} className="mt-5 space-y-3.5">
                 <div className="space-y-1">
                   <label htmlFor="tc-reset-identifier" className="block text-[11.5px] font-medium text-tc-text-2">
-                    Username (LORD) or Account Email
+                    Email address (or {LORD_USERNAME})
                   </label>
                   <input
                     id="tc-reset-identifier"
@@ -1076,10 +1079,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={`e.g. ${LORD_USERNAME} or user@example.com`}
+                    placeholder={`${LORD_USERNAME} or assigned user@example.com`}
                     className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[13px] text-tc-text placeholder:text-tc-subtle focus:border-tc-accent focus:outline-none"
                     required
                   />
+                  <p className="text-[10.5px] leading-snug text-tc-subtle">
+                    Enter your assigned account email (or <span className="font-mono">{LORD_USERNAME}</span> for the administrator account).
+                  </p>
                 </div>
 
                 {localError && (
