@@ -134,24 +134,62 @@ function cleanupAllActiveProcesses() {
   activeProcesses.clear();
 }
 
-function buildSanitizedToolEnv(extraEnv) {
+const ALLOWED_ENV_KEYS_POSIX = new Set([
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
+  'TMPDIR', 'TZ', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
+  'NODE_ENV', 'FORCE_COLOR', 'NO_COLOR', 'COLORTERM', 'PYTHONUNBUFFERED',
+]);
+const ALLOWED_ENV_KEYS_WIN = new Set([
+  'PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'SYSTEMDRIVE',
+  'USERPROFILE', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME',
+  'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA',
+  'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+  'COMMONPROGRAMFILES', 'COMMONPROGRAMFILES(X86)',
+  'COMPUTERNAME', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
+  'LANG', 'LC_ALL', 'TERM', 'NODE_ENV', 'FORCE_COLOR', 'NO_COLOR', 'PYTHONUNBUFFERED',
+]);
+const BLOCKED_EXTRA_ENV_RE = /(TOKEN|SECRET|API[_-]?KEY|PASSWORD|CREDENTIAL|PRIVATE[_-]?KEY|VAULT_MASTER_KEY|DATABASE_URL|CONNECTION[_-]?STRING|AWS_|GCP_|GOOGLE_APPLICATION_CREDENTIALS|AZURE_|COOKIE|AUTH)/i;
+
+function buildSanitizedToolEnv(extraEnv, internalEnv) {
   const clean = {};
-  const secretKeyRe = /(TOKEN|SECRET|API[_-]?KEY|PASSWORD|CREDENTIAL|PRIVATE[_-]?KEY|VAULT_MASTER_KEY)/i;
+  const isWin = process.platform === 'win32';
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue;
-    if (secretKeyRe.test(k)) continue;
+    if (v === undefined || typeof v !== 'string') continue;
+    const lookupKey = isWin ? k.toUpperCase() : k;
+    const allowed = isWin ? ALLOWED_ENV_KEYS_WIN.has(lookupKey) : ALLOWED_ENV_KEYS_POSIX.has(lookupKey);
+    if (!allowed) continue;
     clean[k] = v;
   }
   if (extraEnv && typeof extraEnv === 'object') {
     for (const [k, v] of Object.entries(extraEnv)) {
       if (typeof k !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) continue;
-      if (secretKeyRe.test(k)) continue;
+      if (BLOCKED_EXTRA_ENV_RE.test(k)) continue;
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
         clean[k] = String(v);
       }
     }
   }
+  if (internalEnv && typeof internalEnv === 'object') {
+    for (const [k, v] of Object.entries(internalEnv)) {
+      if (typeof k !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) continue;
+      if (typeof v === 'string' && v.length > 0) {
+        clean[k] = v;
+      }
+    }
+  }
   return clean;
+}
+
+function encodePowerShellSingleQuoted(value) {
+  const s = String(value ?? '');
+  if (/[\\r\\n\\0]/.test(s)) {
+    throw new Error('Control characters are not allowed in PowerShell arguments.');
+  }
+  return "'" + s.replace(/'/g, "''") + "'";
+}
+
+function encodePowerShellEncodedCommand(script) {
+  return Buffer.from(String(script ?? ''), 'utf16le').toString('base64');
 }
 
 function resolveExecutableCandidates(toolId, spec, workspaceDir, overridePath) {
@@ -164,21 +202,11 @@ function resolveExecutableCandidates(toolId, spec, workspaceDir, overridePath) {
       candidates.push({ path: clean, source });
     }
   };
+
+  // Explicit override recorded first, but execution is gated on explicit consent in /tools/discover
   if (overridePath) push(overridePath, 'override');
 
-  // Project-local venv / node_modules/.bin
-  if (workspaceDir && fs.existsSync(workspaceDir)) {
-    if (toolId === 'python') {
-      push(path.join(workspaceDir, '.venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python3'), 'project-venv');
-      push(path.join(workspaceDir, 'venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python3'), 'project-venv');
-    } else if (toolId === 'node' || toolId === 'npm') {
-      push(path.join(workspaceDir, 'node_modules', '.bin', isWin ? toolId + '.cmd' : toolId), 'project-local');
-    } else {
-      push(path.join(workspaceDir, 'node_modules', '.bin', isWin ? toolId + '.cmd' : toolId), 'project-local');
-    }
-  }
-
-  // Known Windows install locations
+  // Known Windows system install locations (checked BEFORE project-local candidates)
   if (isWin) {
     const pf = process.env['ProgramFiles'] || 'C:\\\\Program Files';
     const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\\\Program Files (x86)';
@@ -241,6 +269,16 @@ function resolveExecutableCandidates(toolId, spec, workspaceDir, overridePath) {
   for (const bin of spec.bins) {
     push(bin, 'path');
   }
+
+  // Project-local venv / node_modules/.bin appended LAST and never auto-executed without consent
+  if (workspaceDir && fs.existsSync(workspaceDir)) {
+    if (toolId === 'python') {
+      push(path.join(workspaceDir, '.venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python3'), 'project-venv');
+      push(path.join(workspaceDir, 'venv', isWin ? 'Scripts' : 'bin', isWin ? 'python.exe' : 'python3'), 'project-venv');
+    } else {
+      push(path.join(workspaceDir, 'node_modules', '.bin', isWin ? toolId + '.cmd' : toolId), 'project-local');
+    }
+  }
   return candidates;
 }
 
@@ -248,7 +286,7 @@ function locateOnPath(binName) {
   return new Promise((resolve) => {
     const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
     try {
-      execFile(cmd, [binName], { timeout: 2500, windowsHide: true, shell: false }, (err, stdout) => {
+      execFile(cmd, [binName], { timeout: 2500, windowsHide: true, shell: false, env: buildSanitizedToolEnv() }, (err, stdout) => {
         if (err || !stdout) { resolve(''); return; }
         const first = String(stdout).split(/\\r?\\n/).map((l) => l.trim()).find(Boolean) || '';
         resolve(first);
@@ -314,7 +352,7 @@ function discoverPythonVenvs(workspaceDir) {
     const altExe = path.join(dir, isWin ? 'Scripts' : 'bin', 'python');
     const chosen = fs.existsSync(exe) ? exe : (fs.existsSync(altExe) ? altExe : '');
     if (chosen) {
-      found.push({ name, path: dir, executablePath: chosen, active: true });
+      found.push({ name, path: dir, executablePath: chosen, active: false, probed: false, requiresConsent: true });
     }
   }
   return found;
@@ -391,6 +429,13 @@ function redactBridgeSecrets(input) {
 function isUncPath(rawPath) {
   const s = String(rawPath || '').trim();
   return /^(\\\\\\\\|\\/\\/)/.test(s) || /^\\\\\\\\[?.]\\\\/.test(s);
+}
+
+function hasWindowsAds(rawPath) {
+  const s = String(rawPath || '').trim();
+  if (!s) return false;
+  const withoutDrive = /^[a-zA-Z]:/.test(s) ? s.slice(2) : s;
+  return withoutDrive.includes(':');
 }
 
 function isWindowsReservedName(rawPath) {
@@ -525,14 +570,106 @@ function realpathOrNearestAncestor(p) {
   const trailing = [];
   let cur = resolved;
   while (true) {
-    if (fs.existsSync(cur)) {
-      const base = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+    let lst = null;
+    try {
+      lst = fs.lstatSync(cur);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        const parent = path.dirname(cur);
+        if (parent === cur) return resolved;
+        trailing.push(path.basename(cur));
+        cur = parent;
+        continue;
+      }
+      const denied = new Error('Access denied: unable to inspect path component.');
+      denied.statusCode = 403;
+      throw denied;
+    }
+    if (lst.isSymbolicLink()) {
+      let base;
+      try {
+        base = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      } catch {
+        const denied = new Error('Access denied: dangling symbolic link is blocked.');
+        denied.statusCode = 403;
+        throw denied;
+      }
       return trailing.length > 0 ? path.join(base, ...trailing.reverse()) : base;
     }
-    const parent = path.dirname(cur);
-    if (parent === cur) return resolved;
-    trailing.push(path.basename(cur));
-    cur = parent;
+    try {
+      const base = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      return trailing.length > 0 ? path.join(base, ...trailing.reverse()) : base;
+    } catch {
+      const denied = new Error('Access denied: cannot canonicalize path.');
+      denied.statusCode = 403;
+      throw denied;
+    }
+  }
+}
+
+function writeFileNoFollowSync(targetPath, content) {
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(targetPath, flags, 0o644);
+  try {
+    fs.writeFileSync(fd, content, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function assertNoSymlinkEscapeComponents(realRoot, candidatePath, opts) {
+  const rejectFinalSymlink = Boolean(opts && opts.rejectFinalSymlink);
+  const realRootKey = normalizePathKeyCrossPlatform(realRoot);
+  const realRootWithSep = realRootKey.endsWith(path.sep) ? realRootKey : realRootKey + path.sep;
+  const rel = path.relative(realRoot, candidatePath);
+  if (!rel || rel === '.') return;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    const denied = new Error('Access denied: path escapes approved root.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  const parts = rel.split(/[\\\\/]+/).filter(Boolean);
+  let cur = realRoot;
+  for (let i = 0; i < parts.length; i++) {
+    cur = path.join(cur, parts[i]);
+    const isFinal = i === parts.length - 1;
+    let lst;
+    try {
+      lst = fs.lstatSync(cur);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        break;
+      }
+      const denied = new Error('Access denied: cannot verify path containment.');
+      denied.statusCode = 403;
+      throw denied;
+    }
+    if (lst.isSymbolicLink()) {
+      if (isFinal && rejectFinalSymlink) {
+        const denied = new Error('Access denied: refusing to modify or traverse a symbolic link target.');
+        denied.statusCode = 403;
+        throw denied;
+      }
+      let linkReal;
+      try {
+        linkReal = fs.realpathSync.native ? fs.realpathSync.native(cur) : fs.realpathSync(cur);
+      } catch {
+        const denied = new Error('Access denied: dangling symbolic link is blocked.');
+        denied.statusCode = 403;
+        throw denied;
+      }
+      const linkRealKey = normalizePathKeyCrossPlatform(linkReal);
+      if (linkRealKey !== realRootKey && !linkRealKey.startsWith(realRootWithSep)) {
+        const denied = new Error('Access denied: symlink target escapes approved root.');
+        denied.statusCode = 403;
+        throw denied;
+      }
+      if (rejectFinalSymlink) {
+        const denied = new Error('Access denied: refusing to traverse symbolic link during write/mutation.');
+        denied.statusCode = 403;
+        throw denied;
+      }
+    }
   }
 }
 
@@ -546,6 +683,11 @@ function findApprovedRoot(rawRoot) {
   const trimmed = input.trim();
   if (isUncPath(trimmed)) {
     const denied = new Error('Access denied: UNC/device paths are blocked.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  if (hasWindowsAds(trimmed)) {
+    const denied = new Error('Access denied: alternate data streams are blocked.');
     denied.statusCode = 403;
     throw denied;
   }
@@ -599,11 +741,21 @@ function findApprovedRoot(rawRoot) {
   throw denied;
 }
 
-function safeResolveInRoot(rootDir, relPath) {
+function safeResolveInRoot(rootDir, relPath, opts) {
   const root = path.resolve(rootDir || WORKSPACE_ROOT);
   const input = String(relPath || '.');
+  if (input.includes('\\0')) {
+    const denied = new Error('Access denied: invalid path.');
+    denied.statusCode = 403;
+    throw denied;
+  }
   if (isUncPath(input)) {
     const denied = new Error('Access denied: UNC/device paths are blocked.');
+    denied.statusCode = 403;
+    throw denied;
+  }
+  if (hasWindowsAds(input)) {
+    const denied = new Error('Access denied: alternate data streams are blocked.');
     denied.statusCode = 403;
     throw denied;
   }
@@ -624,8 +776,12 @@ function safeResolveInRoot(rootDir, relPath) {
     denied.statusCode = 403;
     throw denied;
   }
-  // Defend against symlink / junction escapes using realpath on root and target (or nearest existing ancestor)
-  const realRoot = normalizeRootKey(realpathOrNearestAncestor(root));
+  const realRootPath = fs.realpathSync.native ? fs.realpathSync.native(root) : fs.realpathSync(root);
+  const candidateInsideRealRoot = path.isAbsolute(normalizedInput)
+    ? candidate
+    : path.resolve(realRootPath, normalizedInput || '.');
+  assertNoSymlinkEscapeComponents(realRootPath, candidateInsideRealRoot, opts);
+  const realRoot = normalizeRootKey(realRootPath);
   const realCand = normalizeRootKey(realpathOrNearestAncestor(candidate));
   const realRootWithSep = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
   if (realCand !== realRoot && !realCand.startsWith(realRootWithSep)) {
@@ -715,19 +871,46 @@ function isLoopbackProxyTarget(rawUrl) {
   }
 }
 
+function parseAllowedOrigins(rawAllowed) {
+  const set = new Set();
+  const entries = String(rawAllowed || '').split(',').map((s) => s.trim()).filter(Boolean);
+  for (const entry of entries) {
+    if (entry.includes('*')) continue;
+    try {
+      const parsed = new URL(entry);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      if (parsed.username || parsed.password) continue;
+      if (parsed.pathname !== '/' || parsed.search || parsed.hash) continue;
+      set.add(parsed.origin);
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return set;
+}
+
+const ALLOWED_ORIGINS = parseAllowedOrigins(config.allowedOrigin);
+
+function getCanonicalAllowedOrigin(reqOrigin) {
+  if (!reqOrigin || ALLOWED_ORIGINS.size === 0) return '';
+  try {
+    const parsed = new URL(String(reqOrigin).trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    if (parsed.origin === 'null') return '';
+    return ALLOWED_ORIGINS.has(parsed.origin) ? parsed.origin : '';
+  } catch {
+    return '';
+  }
+}
+
 function isOriginAllowed(reqOrigin) {
-  if (!reqOrigin) return false;
-  const cleanReq = String(reqOrigin).trim().replace(/\\/+$/, '');
-  const cleanAllowed = String(config.allowedOrigin || '').trim().replace(/\\/+$/, '');
-  if (cleanAllowed && cleanReq === cleanAllowed) return true;
-  if (/^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(cleanReq)) return true;
-  return false;
+  return Boolean(getCanonicalAllowedOrigin(reqOrigin));
 }
 
 function setCorsHeaders(req, res) {
-  const reqOrigin = req.headers.origin || '';
-  if (reqOrigin && isOriginAllowed(reqOrigin)) {
-    res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+  const canonical = getCanonicalAllowedOrigin(req.headers.origin || '');
+  if (canonical) {
+    res.setHeader('Access-Control-Allow-Origin', canonical);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Api-Key, Anthropic-Version');
@@ -1229,10 +1412,7 @@ function runFixedClaudeSubcommand(subArgs, customConfigDir, timeoutMs = 4000) {
       .then((target) => {
         const isWin = process.platform === 'win32';
         const useShell = Boolean(isWin && (target.useShell || target.isShim || target.bin === 'claude'));
-        const env = { ...process.env };
-        if (customConfigDir && String(customConfigDir).trim()) {
-          env.CLAUDE_CONFIG_DIR = path.resolve(String(customConfigDir).trim());
-        }
+        const env = buildSanitizedToolEnv(null, (customConfigDir && String(customConfigDir).trim()) ? { CLAUDE_CONFIG_DIR: path.resolve(String(customConfigDir).trim()) } : null);
         const opts = { timeout: timeoutMs, windowsHide: true, shell: useShell, env };
         let runBin = target.bin;
         let runArgs = subArgs;
@@ -1533,9 +1713,10 @@ const server = http.createServer(async (req, res) => {
       let target;
       if (body.root) {
         const rootDir = findApprovedRoot(body.root);
-        target = safeResolveInRoot(rootDir, rawPath);
+        target = safeResolveInRoot(rootDir, rawPath, { rejectFinalSymlink: true });
       } else {
-        target = path.resolve(rawPath);
+        const approvedTarget = findApprovedRoot(rawPath);
+        target = safeResolveInRoot(approvedTarget, '.', { rejectFinalSymlink: true });
       }
       if (isBlockedSystemRoot(target)) {
         sendJson(res, 403, { error: 'Cannot create directory inside a blocked system root.' });
@@ -1637,11 +1818,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: 'Unsafe characters in CLAUDE_CONFIG_DIR path.' });
         return;
       }
-      const loginCmd = (configDir ? "$env:CLAUDE_CONFIG_DIR='" + configDir.replace(/'/g, "''") + "'; " : '') + 'claude auth login';
+      const loginCmd = (configDir ? '$env:CLAUDE_CONFIG_DIR=' + encodePowerShellSingleQuoted(configDir) + '; ' : '') + 'claude auth login';
+      const encodedLogin = encodePowerShellEncodedCommand(loginCmd);
       try {
-        const proc = spawn('wt.exe', ['powershell.exe', '-NoExit', '-Command', loginCmd], { detached: true, stdio: 'ignore', windowsHide: false });
+        const proc = spawn('wt.exe', ['powershell.exe', '-NoExit', '-EncodedCommand', encodedLogin], { detached: true, stdio: 'ignore', windowsHide: false });
         proc.on('error', () => {
-          spawn(resolveWindowsShellBin(), ['-NoExit', '-Command', loginCmd], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+          spawn(resolveWindowsShellBin(), ['-NoExit', '-EncodedCommand', encodedLogin], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
         });
         proc.unref();
         sendJson(res, 200, { ok: true, launched: true });
@@ -1663,9 +1845,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && (url.pathname === '/fs/write' || url.pathname === '/tool/write')) {
       const body = await readJson(req);
       const rootDir = findApprovedRoot(body.root);
-      const target = safeResolveInRoot(rootDir, body.path);
+      const target = safeResolveInRoot(rootDir, body.path, { rejectFinalSymlink: true });
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, String(body.content ?? ''), 'utf8');
+      safeResolveInRoot(rootDir, body.path, { rejectFinalSymlink: true });
+      writeFileNoFollowSync(target, String(body.content ?? ''));
       sendJson(res, 200, { ok: true, root: rootDir, path: body.path });
       return;
     }
@@ -1673,7 +1856,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && (url.pathname === '/fs/edit' || url.pathname === '/tool/edit')) {
       const body = await readJson(req);
       const rootDir = findApprovedRoot(body.root);
-      const target = safeResolveInRoot(rootDir, body.path);
+      const target = safeResolveInRoot(rootDir, body.path, { rejectFinalSymlink: true });
       const prev = fs.readFileSync(target, 'utf8');
       const oldStr = String(body.old_string ?? '');
       const newStr = String(body.new_string ?? '');
@@ -1681,7 +1864,8 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: 'old_string not found in file.' });
         return;
       }
-      fs.writeFileSync(target, prev.replace(oldStr, newStr), 'utf8');
+      safeResolveInRoot(rootDir, body.path, { rejectFinalSymlink: true });
+      writeFileNoFollowSync(target, prev.replace(oldStr, newStr));
       sendJson(res, 200, { ok: true, root: rootDir, path: body.path });
       return;
     }
@@ -1689,13 +1873,14 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/fs/rename') {
       const body = await readJson(req);
       const rootDir = findApprovedRoot(body.root);
-      const fromTarget = safeResolveInRoot(rootDir, body.from);
-      const toTarget = safeResolveInRoot(rootDir, body.to);
+      const fromTarget = safeResolveInRoot(rootDir, body.from, { rejectFinalSymlink: true });
+      const toTarget = safeResolveInRoot(rootDir, body.to, { rejectFinalSymlink: true });
       if (fromTarget === rootDir) {
         sendJson(res, 400, { error: 'Cannot rename workspace root.' });
         return;
       }
       fs.mkdirSync(path.dirname(toTarget), { recursive: true });
+      safeResolveInRoot(rootDir, body.to, { rejectFinalSymlink: true });
       fs.renameSync(fromTarget, toTarget);
       sendJson(res, 200, { ok: true, from: body.from, to: body.to });
       return;
@@ -1704,7 +1889,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/fs/delete') {
       const body = await readJson(req);
       const rootDir = findApprovedRoot(body.root);
-      const target = safeResolveInRoot(rootDir, body.path);
+      const target = safeResolveInRoot(rootDir, body.path, { rejectFinalSymlink: true });
       if (normalizeRootKey(target) === normalizeRootKey(rootDir)) {
         sendJson(res, 400, { error: 'Cannot delete workspace root.' });
         return;
@@ -1795,19 +1980,19 @@ const server = http.createServer(async (req, res) => {
       }
 
       const claudeCmd = launchClaude
-        ? 'claude ' + argsList.map((a) => (/\\s/.test(a) ? "'" + a.replace(/'/g, "''") + "'" : a)).join(' ')
+        ? 'claude ' + argsList.map((a) => encodePowerShellSingleQuoted(a)).join(' ')
         : '';
+      const encodedLaunch = launchClaude
+        ? encodePowerShellEncodedCommand('Set-Location -LiteralPath ' + encodePowerShellSingleQuoted(rootDir) + '; ' + claudeCmd)
+        : encodePowerShellEncodedCommand('Set-Location -LiteralPath ' + encodePowerShellSingleQuoted(rootDir));
 
       try {
         const wtArgs = launchClaude
-          ? ['-d', rootDir, 'powershell.exe', '-NoExit', '-Command', claudeCmd]
+          ? ['-d', rootDir, 'powershell.exe', '-NoExit', '-EncodedCommand', encodedLaunch]
           : ['-d', rootDir];
         const proc = spawn('wt.exe', wtArgs, { detached: true, stdio: 'ignore', windowsHide: false });
         proc.on('error', () => {
-          const psArgs = launchClaude
-            ? ['-NoExit', '-Command', "Set-Location -LiteralPath '" + rootDir.replace(/'/g, "''") + "'; " + claudeCmd]
-            : ['-NoExit', '-Command', "Set-Location -LiteralPath '" + rootDir.replace(/'/g, "''") + "'"];
-          spawn(resolveWindowsShellBin(), psArgs, { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+          spawn(resolveWindowsShellBin(), ['-NoExit', '-EncodedCommand', encodedLaunch], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
         });
         proc.unref();
         sendJson(res, 200, { ok: true, action, root: rootDir });
@@ -1830,10 +2015,11 @@ const server = http.createServer(async (req, res) => {
       const isWin = process.platform === 'win32';
       const bin = resolveWindowsShellBin();
       const args = isWin ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-lc', command];
+      const safeShellEnv = buildSanitizedToolEnv(body.env);
 
       if (url.pathname === '/tool/exec' && !body.stream) {
         try {
-          execFile(bin, args, { cwd: rootDir, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+          execFile(bin, args, { cwd: rootDir, env: safeShellEnv, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
             sendJson(res, 200, {
               stdout: String(stdout || ''),
               stderr: String(stderr || ''),
@@ -1859,7 +2045,7 @@ const server = http.createServer(async (req, res) => {
       const ac = new AbortController();
       let child;
       try {
-        child = spawn(bin, args, { cwd: rootDir, windowsHide: true, shell: false, signal: ac.signal });
+        child = spawn(bin, args, { cwd: rootDir, env: safeShellEnv, windowsHide: true, shell: false, signal: ac.signal });
       } catch (spawnErr) {
         emit({ type: 'error', message: spawnErr instanceof Error ? spawnErr.message : String(spawnErr) });
         res.write('data: [DONE]\\n\\n');
@@ -1922,8 +2108,20 @@ const server = http.createServer(async (req, res) => {
         body: method === 'GET' || method === 'HEAD' || body.body === undefined
           ? undefined
           : (typeof body.body === 'string' ? body.body : JSON.stringify(body.body)),
+        redirect: 'manual',
         signal: ac.signal,
       });
+
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const location = upstream.headers.get('location') || '';
+        const isLoopbackLoc = location ? isLoopbackProxyTarget(new URL(location, targetUrl).toString()) : false;
+        sendJson(res, 502, {
+          error: isLoopbackLoc
+            ? 'Bridge /proxy refused upstream redirect for safety.'
+            : 'Bridge /proxy blocked redirect to non-loopback destination.',
+        });
+        return;
+      }
 
       const outHeaders = {};
       const blocked = new Set([
@@ -2038,10 +2236,7 @@ const server = http.createServer(async (req, res) => {
         cliArgs.push('--permission-prompts', 'none');
       }
 
-      const env = { ...process.env };
-      if (typeof body.claudeConfigDir === 'string' && body.claudeConfigDir.trim()) {
-        env.CLAUDE_CONFIG_DIR = path.resolve(body.claudeConfigDir.trim());
-      }
+      const env = buildSanitizedToolEnv(null, (typeof body.claudeConfigDir === 'string' && body.claudeConfigDir.trim()) ? { CLAUDE_CONFIG_DIR: path.resolve(body.claudeConfigDir.trim()) } : null);
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -2799,8 +2994,8 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 404, { error: 'Source skill directory not found.' });
         return;
       }
-      const managedBase = safeResolveInRoot(dstRoot, '.tricode/skills');
-      const targetDir = safeResolveInRoot(dstRoot, path.join('.tricode/skills', slug));
+      const managedBase = safeResolveInRoot(dstRoot, '.tricode/skills', { rejectFinalSymlink: true });
+      const targetDir = safeResolveInRoot(dstRoot, path.join('.tricode/skills', slug), { rejectFinalSymlink: true });
       const realSrcKey = normalizeRootKey(realpathOrNearestAncestor(srcDir));
       const realDstKey = normalizeRootKey(realpathOrNearestAncestor(targetDir));
       const srcWithSep = realSrcKey.endsWith(path.sep) ? realSrcKey : realSrcKey + path.sep;
@@ -2871,13 +3066,7 @@ const server = http.createServer(async (req, res) => {
         };
         let child;
         try {
-          const safeEnv = {};
-          for (const [ek, ev] of Object.entries(process.env)) {
-            if (!/(TOKEN|SECRET|API[_-]?KEY|PASSWORD|CREDENTIAL|PRIVATE[_-]?KEY)/i.test(ek)) {
-              safeEnv[ek] = ev;
-            }
-          }
-          safeEnv.CLAUDE_PROJECT_DIR = rootDir;
+          const safeEnv = buildSanitizedToolEnv(null, { CLAUDE_PROJECT_DIR: rootDir });
           child = spawn(bin, args, {
             cwd: rootDir,
             windowsHide: true,
@@ -2953,14 +3142,7 @@ const server = http.createServer(async (req, res) => {
         return 'Invalid MCP endpoint URL.';
       }
     };
-    const buildSafeMcpEnv = () => {
-      const clean = {};
-      const secretRe = /(TOKEN|SECRET|API[_-]?KEY|PASSWORD|CREDENTIAL|PRIVATE[_-]?KEY)/i;
-      for (const [k, v] of Object.entries(process.env)) {
-        if (!secretRe.test(k) && typeof v === 'string') clean[k] = v;
-      }
-      return clean;
-    };
+    const buildSafeMcpEnv = () => buildSanitizedToolEnv();
     const parseMcpHttpBody = async (httpRes) => {
       const sessionId = httpRes.headers.get('mcp-session-id') || undefined;
       const ct = (httpRes.headers.get('content-type') || '').toLowerCase();
@@ -3258,7 +3440,7 @@ const server = http.createServer(async (req, res) => {
       ];
       const probeBin = (spec) => new Promise((resolve) => {
         try {
-          execFile(spec.bin, spec.args, { timeout: 3500, windowsHide: true }, (err, stdout, stderr) => {
+          execFile(spec.bin, spec.args, { timeout: 3500, windowsHide: true, env: buildSanitizedToolEnv() }, (err, stdout, stderr) => {
             if (err) {
               resolve({ key: spec.key, available: false, detail: String(err.code || err.message || 'not found').slice(0, 80) });
               return;
@@ -3306,9 +3488,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/fs/move') {
       const body = await readJson(req);
       const rootDir = findApprovedRoot(body.root);
-      const src = safeResolveInRoot(rootDir, body.from || body.src);
+      const src = safeResolveInRoot(rootDir, body.from || body.src, { rejectFinalSymlink: true });
       const destRoot = body.destRoot ? findApprovedRoot(body.destRoot) : rootDir;
-      const dest = safeResolveInRoot(destRoot, body.to || body.dest);
+      const dest = safeResolveInRoot(destRoot, body.to || body.dest, { rejectFinalSymlink: true });
       if (!fs.existsSync(src)) {
         sendJson(res, 404, { ok: false, error: 'Source path does not exist.' });
         return;
@@ -3318,6 +3500,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       fs.mkdirSync(path.dirname(dest), { recursive: true });
+      safeResolveInRoot(destRoot, body.to || body.dest, { rejectFinalSymlink: true });
       try {
         fs.renameSync(src, dest);
       } catch (err) {
@@ -3432,12 +3615,21 @@ const server = http.createServer(async (req, res) => {
         { id: 'claude', name: 'Claude CLI', bins: ['claude'], args: ['--version'] },
       ].filter((s) => !filterIds || filterIds.has(s.id));
 
+      const consentedSet = new Set(
+        Array.isArray(body.consentedPaths)
+          ? body.consentedPaths.map((p) => normalizeRootKey(String(p || '').trim())).filter(Boolean)
+          : []
+      );
+      const isConsentedCandidate = (candPath) => consentedSet.has(normalizeRootKey(candPath));
+
       const results = await Promise.all(specs.map(async (spec) => {
         const overridePath = typeof overrides[spec.id] === 'string' ? overrides[spec.id].trim() : '';
         const candidates = resolveExecutableCandidates(spec.id, spec, requestedRoot, overridePath);
         let foundPath = '';
         let foundSource = 'missing';
         let probeRes = null;
+        let consentCandidate = null;
+        const unconsentedCandidates = [];
 
         for (const cand of candidates) {
           let targetBin = cand.path;
@@ -3448,6 +3640,15 @@ const server = http.createServer(async (req, res) => {
           } else if (!fs.existsSync(targetBin)) {
             continue;
           }
+
+          const needsConsent = cand.source === 'project-venv' || cand.source === 'project-local' || cand.source === 'override';
+          if (needsConsent && !isConsentedCandidate(targetBin)) {
+            const entry = { executablePath: targetBin, source: cand.source, requiresConsent: true };
+            unconsentedCandidates.push(entry);
+            if (!consentCandidate) consentCandidate = entry;
+            continue;
+          }
+
           const pr = await execProbe(targetBin, spec.args, 4000);
           if (pr.ok) {
             foundPath = targetBin;
@@ -3476,6 +3677,20 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (!foundPath) {
+          if (consentCandidate) {
+            return {
+              id: spec.id,
+              name: spec.name,
+              installed: true,
+              verified: false,
+              status: 'consent_required',
+              requiresConsent: true,
+              executablePath: consentCandidate.executablePath,
+              source: consentCandidate.source,
+              unconsentedCandidates,
+              error: 'Explicit path consent required before executing project-local or overridden binary.',
+            };
+          }
           return {
             id: spec.id,
             name: spec.name,
@@ -3735,7 +3950,7 @@ const server = http.createServer(async (req, res) => {
         'Get-Process | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Length -gt 0 } |',
         'Select-Object Id, ProcessName, MainWindowTitle, Path | ConvertTo-Json -Compress',
       ].join(' ');
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false }, (err, stdout) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false, env: buildSanitizedToolEnv() }, (err, stdout) => {
         if (err) {
           sendJson(res, 500, { ok: false, apps: [], error: redactBridgeSecrets(err.message) });
           return;
@@ -3774,7 +3989,7 @@ const server = http.createServer(async (req, res) => {
         'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } |',
         'Select-Object Id, ProcessName, MainWindowTitle, @{N="Handle";E={[string]$_.MainWindowHandle}} | ConvertTo-Json -Compress',
       ].join(' ');
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false }, (err, stdout) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 8000, windowsHide: true, shell: false, env: buildSanitizedToolEnv() }, (err, stdout) => {
         if (err) {
           sendJson(res, 500, { ok: false, windows: [], error: redactBridgeSecrets(err.message) });
           return;
@@ -3835,7 +4050,7 @@ const server = http.createServer(async (req, res) => {
         timeout: 9000,
         windowsHide: true,
         shell: false,
-        env: { ...process.env, TRICODE_HWND: rawHandle },
+        env: buildSanitizedToolEnv(null, { TRICODE_HWND: rawHandle }),
       }, (err, stdout) => {
         if (err) {
           sendJson(res, 500, { ok: false, elements: [], error: redactBridgeSecrets(err.message) });
@@ -3891,7 +4106,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { accepted: false, error: 'Invalid numeric window handle.' });
         return;
       }
-      const env = { ...process.env, TRICODE_HWND: rawHandle, TRICODE_ACTION: action };
+      const env = buildSanitizedToolEnv(null, { TRICODE_HWND: rawHandle, TRICODE_ACTION: action });
       let psScript = '';
 
       if (action === 'focus_window') {
@@ -3987,7 +4202,7 @@ const server = http.createServer(async (req, res) => {
         '$g.Dispose(); $bmp.Dispose();',
         '[pscustomobject]@{ width = $b.Width; height = $b.Height; b64 = [Convert]::ToBase64String($ms.ToArray()) } | ConvertTo-Json -Compress',
       ].join(' ');
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 10000, windowsHide: true, shell: false, maxBuffer: 14 * 1024 * 1024 }, (err, stdout) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 10000, windowsHide: true, shell: false, maxBuffer: 14 * 1024 * 1024, env: buildSanitizedToolEnv() }, (err, stdout) => {
         if (err) {
           sendJson(res, 500, { ok: false, error: redactBridgeSecrets(err.message) });
           return;
@@ -4028,10 +4243,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(config.port, '127.0.0.1', () => {
-  console.log('TriCode Studio Companion Bridge ready (v' + BRIDGE_VERSION + ') at http://127.0.0.1:' + config.port);
+  const addr = server.address();
+  const boundPort = addr && typeof addr === 'object' ? addr.port : config.port;
+  console.log('TriCode Studio Companion Bridge ready (v' + BRIDGE_VERSION + ') at http://127.0.0.1:' + boundPort);
   console.log('Default workspace root:', WORKSPACE_ROOT);
   console.log('Approved roots (' + APPROVED_ROOTS.length + '):', APPROVED_ROOTS.join(', '));
-  console.log('Allowed origin:', config.allowedOrigin || 'localhost/127.0.0.1 only');
+  console.log('Allowed origins:', ALLOWED_ORIGINS.size > 0 ? Array.from(ALLOWED_ORIGINS).join(', ') : 'none (browser Origin headers rejected)');
 });
 `;
 }

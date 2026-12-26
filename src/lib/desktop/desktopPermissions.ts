@@ -233,16 +233,7 @@ export function evaluateDesktopPermission(params: {
     };
   }
 
-  // 6. Delegate reversible vs read-only checks to central Phase 1 permission engine
-  const mappedTool = risk === 'read_only' ? 'Read' : 'Bash';
-  const baseEval = evaluatePermission({
-    toolName: mappedTool,
-    args: { command: `${request.action} ${request.targetElementName || request.windowId || ''}` },
-    mode: permissionMode,
-    allowRules: [],
-    denyRules: [],
-  });
-
+  // 6. Evaluate read-only and reversible GUI actions explicitly (never disguised as shell Bash)
   if (risk === 'read_only') {
     return {
       allowed: true,
@@ -254,6 +245,26 @@ export function evaluateDesktopPermission(params: {
       requiresExplicitApproval: false,
     };
   }
+
+  if (permissionMode === 'auto' || permissionMode === 'bypassPermissions') {
+    return {
+      allowed: true,
+      decision: 'allow',
+      risk,
+      reason: `Reversible desktop UI action "${request.action}" allowed under "${permissionMode}" mode and "${profile}" profile.`,
+      profile,
+      permissionMode,
+      requiresExplicitApproval: false,
+    };
+  }
+
+  const baseEval = evaluatePermission({
+    toolName: 'Edit',
+    args: { file_path: request.filePath || request.windowId || request.action },
+    mode: permissionMode,
+    allowRules: [],
+    denyRules: [],
+  });
 
   if (baseEval.decision === 'deny') {
     return {

@@ -29,6 +29,7 @@ import { ConfirmModal } from './ConfirmModal';
 import {
   CredentialPersistenceMode,
   describeCredentialPersistenceMode,
+  MIN_VAULT_PASSPHRASE_LENGTH,
 } from '../lib/crypto';
 
 export interface CloudSyncPanelProps {
@@ -46,6 +47,9 @@ export interface CloudSyncPanelProps {
   vaultPassphraseSet: boolean;
   credentialPersistenceMode?: CredentialPersistenceMode;
   legacyLocalVaultDetected?: boolean;
+  legacyMigrationPendingConfirm?: boolean;
+  onLoadLegacyLocalVault?: () => Promise<void>;
+  onConfirmLegacyMigration?: () => void;
   localPassphraseNeedsUnlock?: boolean;
   localVaultError?: string | null;
   onUnlockLocalPassphrase?: (passphrase: string) => Promise<void>;
@@ -118,6 +122,9 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
   vaultPassphraseSet,
   credentialPersistenceMode = 'session_only',
   legacyLocalVaultDetected = false,
+  legacyMigrationPendingConfirm = false,
+  onLoadLegacyLocalVault,
+  onConfirmLegacyMigration,
   localPassphraseNeedsUnlock = false,
   localVaultError = null,
   onUnlockLocalPassphrase,
@@ -232,11 +239,40 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
       </div>
 
       {legacyLocalVaultDetected && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+        <div className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <span>
+              Older browser-local key ciphertext was detected and preserved intact (not auto-decrypted or deleted). Load it explicitly into session memory, then set a <strong>{MIN_VAULT_PASSPHRASE_LENGTH}+ character Vault Passphrase</strong> (or authenticated Server Vault) to re-encrypt securely. Note: browser-side encryption protects at rest, not against same-origin XSS.
+            </span>
+          </div>
+          {onLoadLegacyLocalVault && (
+            <div>
+              <button
+                type="button"
+                disabled={busyAction === 'load_legacy'}
+                onClick={() => runAction('load_legacy', onLoadLegacyLocalVault)}
+                className="rounded border border-amber-500/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
+              >
+                {busyAction === 'load_legacy' ? 'Loading…' : 'Load Legacy Keys into Session (weak format)'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {legacyMigrationPendingConfirm && onConfirmLegacyMigration && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200">
           <span>
-            Older browser-local key ciphertext was detected and preserved intact (not deleted). Set a <strong>Vault Passphrase</strong> below (or enable authenticated Server Vault sync) to migrate securely. New keys without a passphrase remain session-only.
+            A backup copy of your legacy key ciphertext is still preserved locally. Confirm migration only after verifying your re-encrypted keys work.
           </span>
+          <button
+            type="button"
+            onClick={onConfirmLegacyMigration}
+            className="rounded border border-emerald-500/50 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/30"
+          >
+            Confirm Migration &amp; Remove Old Backup
+          </button>
         </div>
       )}
 
@@ -301,12 +337,12 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 type="password"
                 value={passInput}
                 onChange={(e) => setPassInput(e.target.value)}
-                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : 'Set passphrase (min 6 chars) — never uploaded'}
+                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : `Set passphrase (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars) — never uploaded`}
                 className="min-w-[220px] flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11px] text-tc-text outline-none"
               />
               <button
                 type="button"
-                disabled={passInput.trim().length < 6}
+                disabled={passInput.trim().length < MIN_VAULT_PASSPHRASE_LENGTH}
                 onClick={() => {
                   onSaveVaultPassphrase(passInput.trim());
                   setPassInput('');
@@ -438,7 +474,7 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                       type="password"
                       value={migratePass}
                       onChange={(e) => setMigratePass(e.target.value)}
-                      placeholder="Set a Vault Passphrase (min 6 chars) for multi-device unlock"
+                      placeholder={`Set a Vault Passphrase (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars) for multi-device unlock`}
                       className="w-full rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none"
                     />
                   )}
@@ -493,12 +529,12 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
                 type="password"
                 value={passInput}
                 onChange={(e) => setPassInput(e.target.value)}
-                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : 'Set passphrase (min 6 chars) — never uploaded'}
+                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : `Set passphrase (min ${MIN_VAULT_PASSPHRASE_LENGTH} chars) — never uploaded`}
                 className="min-w-[220px] flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11px] text-tc-text outline-none"
               />
               <button
                 type="button"
-                disabled={passInput.trim().length < 6}
+                disabled={passInput.trim().length < MIN_VAULT_PASSPHRASE_LENGTH}
                 onClick={() => {
                   onSaveVaultPassphrase(passInput.trim());
                   setPassInput('');

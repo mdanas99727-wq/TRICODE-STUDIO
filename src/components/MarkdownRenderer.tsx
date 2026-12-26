@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy, Terminal } from 'lucide-react';
+import { Check, Copy, ExternalLink, Terminal } from 'lucide-react';
 
 import { isSafeExternalUrl } from '../lib/security';
 
@@ -22,6 +22,41 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
         remarkPlugins={[remarkGfm]}
         skipHtml
         components={{
+          img({ src, alt }) {
+            const rawSrc = typeof src === 'string' ? src.trim() : '';
+            const safeSrc = isSafeExternalUrl(rawSrc) ? rawSrc : undefined;
+            const label = (typeof alt === 'string' && alt.trim()) || '';
+            let hostLabel = '';
+            if (safeSrc) {
+              try {
+                hostLabel = new URL(safeSrc).hostname;
+              } catch {
+                hostLabel = '';
+              }
+            }
+            if (!safeSrc) {
+              return (
+                <span className="inline-flex items-center gap-1 rounded border border-tc-border bg-tc-panel px-2 py-0.5 text-[11px] text-tc-muted">
+                  Blocked image{label ? `: ${label}` : ''}
+                </span>
+              );
+            }
+            return (
+              <a
+                href={safeSrc}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-markdown-image-link="true"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-tc-border bg-tc-panel px-2.5 py-1 text-[11.5px] text-tc-text-2 transition-colors hover:border-tc-border-strong hover:text-tc-text"
+                title={`External image not auto-loaded for privacy & security: ${safeSrc}`}
+              >
+                <ExternalLink className="h-3 w-3 shrink-0 text-tc-muted" />
+                <span>
+                  External image (click to open){label ? `: ${label}` : hostLabel ? ` · ${hostLabel}` : ''}
+                </span>
+              </a>
+            );
+          },
           a({ href, children, ...props }) {
             const safeHref = isSafeExternalUrl(href, { allowMailto: true, allowHash: true })
               ? href

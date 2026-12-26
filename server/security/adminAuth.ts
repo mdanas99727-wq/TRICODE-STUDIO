@@ -209,6 +209,53 @@ export async function requireAdminCaller(
 }
 
 /**
+ * Enforces a verified Firebase ID token (verified email) WITHOUT requiring ADMIN_UIDS.
+ * Used for external relay routes such as /api/webfetch and remote /api/mcp/*.
+ */
+export async function requireVerifiedCaller(
+  req: Request,
+  res: Response,
+  options?: VerifyCallerAuthOptions & { featureLabel?: string }
+): Promise<VerifiedFirebaseToken | null> {
+  const label = options?.featureLabel || 'this endpoint';
+  const auth = await verifyCallerAuth(req, options);
+  if (auth.status === 'invalid') {
+    res.status(auth.httpStatus).json({ ok: false, code: auth.code, error: auth.error });
+    return null;
+  }
+  if (auth.status === 'anonymous') {
+    res.status(401).json({
+      ok: false,
+      code: 'AUTH_REQUIRED',
+      error: `Authentication required to use ${label}. Please sign in with a verified account.`,
+    });
+    return null;
+  }
+  return auth.user;
+}
+
+/**
+ * Resolves explicit server bind host from `TRICODE_BIND_HOST`.
+ * Defaults strictly to `127.0.0.1`. `0.0.0.0` (or `::`) is only used when explicitly configured.
+ */
+export function resolveServerBindHost(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = String(env.TRICODE_BIND_HOST || '').trim();
+  if (!raw) return '127.0.0.1';
+  if (raw === '0.0.0.0' || raw === '127.0.0.1' || raw === 'localhost' || raw === '::1' || raw === '::') {
+    return raw;
+  }
+  // Allow valid IPv4 or bare IPv6 literals only
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(raw)) {
+    const octets = raw.split('.').map(Number);
+    if (octets.every((n) => n >= 0 && n <= 255)) return raw;
+  }
+  if (/^[0-9a-fA-F:]+$/.test(raw) && raw.includes(':')) {
+    return raw;
+  }
+  return '127.0.0.1';
+}
+
+/**
  * Explicit self-hosted deployment mode flag.
  * Defaults strictly to `false` (hosted / fail-closed) unless `SELF_HOSTED=true`.
  */

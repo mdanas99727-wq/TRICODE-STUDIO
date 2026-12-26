@@ -59,6 +59,8 @@ import {
   isLegacyDeviceEncryptedBlob,
   isPassphraseLocalEnvelope,
   MIN_VAULT_PASSPHRASE_LENGTH,
+  sanitizeBridgeConfigForStorage,
+  sanitizeMcpServerForStorage,
   StoredLocalSecretEnvelope,
 } from './lib/crypto';
 import { dispatchProviderRequest } from './lib/llmClient';
@@ -391,6 +393,7 @@ function StudioApp() {
   const [credentialPersistenceMode, setCredentialPersistenceMode] =
     useState<CredentialPersistenceMode>('session_only');
   const [legacyLocalVaultDetected, setLegacyLocalVaultDetected] = useState(false);
+  const [legacyMigrationPendingConfirm, setLegacyMigrationPendingConfirm] = useState(false);
   const [localPassphraseNeedsUnlock, setLocalPassphraseNeedsUnlock] = useState(false);
   const [localVaultError, setLocalVaultError] = useState<string | null>(null);
   const wasSignedInRef = useRef<boolean>(false);
@@ -407,10 +410,13 @@ function StudioApp() {
   const [bridge, setBridge] = useState<BridgeConfig>(() => ({
     ...DEFAULT_BRIDGE_CONFIG,
     ...loadJson<Partial<BridgeConfig>>(LS_KEYS.bridge, {}),
+    token: '',
     connected: false,
   }));
   const [mcpServers, setMcpServers] = useState<McpServerDef[]>(() =>
-    loadJson<McpServerDef[]>(LS_KEYS.mcp, [])
+    loadJson<McpServerDef[]>(LS_KEYS.mcp, []).map((srv) =>
+      sanitizeMcpServerForStorage(srv as unknown as Record<string, unknown>) as unknown as McpServerDef
+    )
   );
 
   const [workspaces, setWorkspaces] = useState<WorkspaceProject[]>(() =>
@@ -607,20 +613,46 @@ function StudioApp() {
       if (isLegacyDeviceEncryptedBlob(parsed)) {
         setLegacyLocalVaultDetected(true);
         setCredentialPersistenceMode('session_only');
-        decryptLegacyDeviceBlobForMigration(parsed.ciphertext, parsed.iv).then((plain) => {
-          if (!plain) return;
-          try {
-            const data = JSON.parse(plain) as Record<string, unknown>;
-            applyHydratedSecretBundle(data);
-          } catch {
-            // Preserve raw ciphertext untouched on malformed JSON
-          }
-        });
+      }
+      if (localStorage.getItem('tricode_encrypted_keys_legacy_backup_v1')) {
+        setLegacyMigrationPendingConfirm(true);
       }
     } catch {
       // Preserve raw storage untouched on corrupt JSON
     }
-  }, [applyHydratedSecretBundle]);
+  }, []);
+
+  const handleLoadLegacyLocalVault = useCallback(async () => {
+    const raw =
+      localStorage.getItem(LS_KEYS.encryptedKeys) ||
+      localStorage.getItem('tricode_encrypted_keys_legacy_backup_v1');
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!isLegacyDeviceEncryptedBlob(parsed)) return;
+      const plain = await decryptLegacyDeviceBlobForMigration(parsed.ciphertext, parsed.iv);
+      if (!plain) {
+        toast('Could not decrypt legacy browser-local vault blob (missing or mismatched legacy salt).', 'error');
+        return;
+      }
+      const data = JSON.parse(plain) as Record<string, unknown>;
+      applyHydratedSecretBundle(data);
+      toast('Legacy keys loaded into session memory only. Set a 12+ character Vault Passphrase or Server Vault to re-encrypt securely.', 'info');
+    } catch {
+      toast('Legacy vault data could not be parsed; preserved untouched.', 'error');
+    }
+  }, [applyHydratedSecretBundle, toast]);
+
+  const handleConfirmLegacyMigration = useCallback(() => {
+    try {
+      localStorage.removeItem('tricode_encrypted_keys_legacy_backup_v1');
+    } catch {
+      // Ignore storage errors
+    }
+    setLegacyMigrationPendingConfirm(false);
+    setLegacyLocalVaultDetected(false);
+    toast('Legacy vault backup removed after confirmed migration.', 'success');
+  }, [toast]);
 
   // Keep global pool store synced into React state + show subtle failover toasts & exhausted banner
   useEffect(() => {
@@ -1205,10 +1237,13 @@ function StudioApp() {
     }
   }, [autoCliRuns]);
   useEffect(() => {
-    safeStorageSet(LS_KEYS.mcp, mcpServers);
+    safeStorageSet(
+      LS_KEYS.mcp,
+      mcpServers.map((srv) => sanitizeMcpServerForStorage(srv as unknown as Record<string, unknown>))
+    );
   }, [mcpServers]);
   useEffect(() => {
-    safeStorageSet(LS_KEYS.bridge, { ...bridge, connected: false });
+    safeStorageSet(LS_KEYS.bridge, sanitizeBridgeConfigForStorage(bridge));
   }, [bridge]);
   useEffect(() => {
     safeStorageSet(LS_KEYS.activeSelection, { provider: activeProviderId, model: activeModel });
@@ -1272,6 +1307,19 @@ function StudioApp() {
             JSON.stringify(secretPayload),
             activePassphrase
           );
+          const existingRaw = localStorage.getItem(LS_KEYS.encryptedKeys);
+          let preservedLegacyBackup = false;
+          if (existingRaw) {
+            try {
+              const existingParsed = JSON.parse(existingRaw) as unknown;
+              if (isLegacyDeviceEncryptedBlob(existingParsed)) {
+                localStorage.setItem('tricode_encrypted_keys_legacy_backup_v1', existingRaw);
+                preservedLegacyBackup = true;
+              }
+            } catch {
+              // Ignore malformed existing value
+            }
+          }
           const saveRes = safeStorageSet(LS_KEYS.encryptedKeys, enc);
           if (!saveRes.ok) {
             recordDiagnostic({
@@ -1280,6 +1328,9 @@ function StudioApp() {
               message: saveRes.error || 'Failed to save passphrase-encrypted key bundle.',
             });
           } else {
+            if (preservedLegacyBackup) {
+              setLegacyMigrationPendingConfirm(true);
+            }
             setLegacyLocalVaultDetected(false);
             setLocalPassphraseNeedsUnlock(false);
             setCredentialPersistenceMode('passphrase_encrypted');
@@ -2579,6 +2630,9 @@ function StudioApp() {
                   vaultPassphraseSet: Boolean(vaultPassphrase),
                   credentialPersistenceMode,
                   legacyLocalVaultDetected,
+                  legacyMigrationPendingConfirm,
+                  onLoadLegacyLocalVault: handleLoadLegacyLocalVault,
+                  onConfirmLegacyMigration: handleConfirmLegacyMigration,
                   localPassphraseNeedsUnlock,
                   localVaultError,
                   onUnlockLocalPassphrase: handleUnlockLocalPassphrase,

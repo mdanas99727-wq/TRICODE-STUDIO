@@ -25,9 +25,31 @@
 const STORAGE_SALT_KEY = 'tricode_studio_device_salt_v1';
 export const CLIENT_PASSPHRASE_MODE = 'client-passphrase-v1' as const;
 export const CLIENT_LEGACY_MODE = 'client-legacy-v1' as const;
-export const MIN_VAULT_PASSPHRASE_LENGTH = 6;
+export const MIN_VAULT_PASSPHRASE_LENGTH = 12;
+export const LEGACY_MIN_VAULT_PASSPHRASE_LENGTH = 6;
 const LOCAL_BUNDLE_AAD = 'tricode-local-v2|byok';
 const PBKDF2_ITERATIONS = 120_000;
+
+export function sanitizeBridgeConfigForStorage<T extends { token?: string; connected?: boolean }>(
+  cfg: T
+): T {
+  return {
+    ...cfg,
+    token: '',
+    connected: false,
+  };
+}
+
+export function sanitizeMcpServerForStorage<T extends Record<string, unknown>>(server: T): T {
+  const out: Record<string, unknown> = { ...server };
+  if ('env' in out) delete out.env;
+  if ('headers' in out) delete out.headers;
+  if ('apiKey' in out) delete out.apiKey;
+  if ('token' in out) delete out.token;
+  if ('secret' in out) delete out.secret;
+  if ('authorization' in out) delete out.authorization;
+  return out as T;
+}
 
 export type CredentialPersistenceMode =
   | 'session_only'
@@ -66,7 +88,7 @@ export function describeCredentialPersistenceMode(
         label: 'Session-only',
         shortLabel: 'Session-only',
         description:
-          'Kept in runtime memory for this tab only. Not written to localStorage without a Vault Passphrase or authenticated Server Vault.',
+          'Kept in runtime memory for this tab only. Not written to localStorage without a 12+ character Vault Passphrase or authenticated Server Vault. Note: browser-side keys in memory are never immune to same-origin XSS.',
         tone: 'neutral',
       };
   }

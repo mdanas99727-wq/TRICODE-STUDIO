@@ -24,6 +24,12 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isDeviceActive(userId, deviceId) {
+      return isValidId(deviceId)
+        && exists(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId))
+        && get(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId)).data.status == 'active';
+    }
+
     function isDeviceNotRevoked(userId, deviceId) {
       return !exists(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId))
         || get(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId)).data.status != 'revoked';
@@ -32,6 +38,14 @@ service cloud.firestore {
     function isIncomingDeviceAllowed(userId, data) {
       return !('sourceDeviceId' in data)
         || (data.sourceDeviceId is string && isValidId(data.sourceDeviceId) && isDeviceNotRevoked(userId, data.sourceDeviceId));
+    }
+
+    // Fail-closed device enforcement for /secrets: sourceDeviceId MUST be present,
+    // reference an existing device record owned by this user, and have status == 'active'.
+    function isSecretDeviceAllowed(userId, data) {
+      return ('sourceDeviceId' in data)
+        && data.sourceDeviceId is string
+        && isDeviceActive(userId, data.sourceDeviceId);
     }
 
     function incoming() {
@@ -352,10 +366,10 @@ service cloud.firestore {
       match /secrets/{secretId} {
         allow get: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
         allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isValidSecret(incoming(), userId) && isIncomingDeviceAllowed(userId, incoming());
+        allow create: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isValidSecret(incoming(), userId) && isSecretDeviceAllowed(userId, incoming());
         allow update: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId)
           && isValidSecret(incoming(), userId)
-          && isIncomingDeviceAllowed(userId, incoming())
+          && isSecretDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().diff(existing()).affectedKeys().hasOnly(['ciphertext', 'iv', 'wrappedDek', 'dekIv', 'keyVersion', 'version', 'encryptionMode', 'sourceDeviceId', 'maskedPreview', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
@@ -369,8 +383,11 @@ service cloud.firestore {
           && isValidDevice(incoming(), userId, deviceId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
+          && (existing().status != 'revoked' || incoming().status == 'revoked')
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'platform', 'browser', 'status', 'lastActiveAt', 'revokedAt', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId);
+        // Revoked device tombstones cannot be deleted by clients to bypass revocation checks.
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId)
+          && existing().status != 'revoked';
       }
 
       match /providerSettings/{configId} {

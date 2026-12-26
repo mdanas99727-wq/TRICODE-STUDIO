@@ -78,6 +78,7 @@ import {
 } from '../lib/geminiHistory';
 import {
   evaluatePermission,
+  extractStrictExternalHostname,
   getNextPermissionMode,
   getPermissionModeMeta,
   normalizeLegacyPermissionMode,
@@ -87,6 +88,7 @@ import {
   redactSecretsInSettingsJson,
   suggestRuleForToolCall,
 } from '../lib/permissions';
+import { attachOptionalBearerAuthHeader } from '../lib/authHeaderProvider';
 import {
   bridgeCallMcpTool,
   bridgeDeleteEntry,
@@ -433,6 +435,7 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
   const composerRef = useRef<HTMLDivElement | null>(null);
   const lastAbortNonceRef = useRef<number>(externalAbortNonce || 0);
   const sessionAllowedToolsRef = useRef<Set<string>>(new Set());
+  const sessionAllowedDomainsRef = useRef<Set<string>>(new Set());
   const lastEscTimeRef = useRef<number>(0);
   const streamEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1114,12 +1117,13 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
 
       case 'WebFetch': {
         const url = String(args.url || '');
+        const wfHeaders = await attachOptionalBearerAuthHeader({ 'Content-Type': 'application/json' });
         const r = await fetch('/api/webfetch', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: wfHeaders,
           body: JSON.stringify({ url }),
         });
-        const data = await r.json();
+        const data = await r.json().catch(() => ({ ok: false, error: 'Invalid response from /api/webfetch' }));
         if (!data.ok) return { output: data.error || 'WebFetch failed', isError: true };
         return { output: String(data.content || '').slice(0, 6000) };
       }
@@ -1378,15 +1382,27 @@ export const ClaudeCodeTerminal: React.FC<ClaudeCodeTerminalProps> = ({
                 if (!server.url) {
                   return { ok: false, isError: true, error: `MCP server "${server.name}" is missing an endpoint URL.` };
                 }
+                const mcpHeaders = await attachOptionalBearerAuthHeader({ 'Content-Type': 'application/json' });
+                const authzRes = await fetch('/api/mcp/authorize', {
+                  method: 'POST',
+                  headers: mcpHeaders,
+                  body: JSON.stringify({
+                    url: server.url,
+                    userConfirmedTrust: server.trusted === true,
+                  }),
+                  signal,
+                }).catch(() => null);
+                const authzData = authzRes && authzRes.ok ? await authzRes.json().catch(() => null) : null;
+                const trustToken = typeof authzData?.trustToken === 'string' ? authzData.trustToken : undefined;
                 const res = await fetch('/api/mcp/call', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: mcpHeaders,
                   body: JSON.stringify({
-                    trusted: server.trusted,
                     url: server.url,
                     toolName,
                     args: toolArgs,
                     sessionId: server.sessionId,
+                    ...(trustToken ? { trustToken } : {}),
                   }),
                   signal,
                 });
@@ -2362,6 +2378,7 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
             askRules: sessionRef.current.askRules || [],
             denyRules: sessionRef.current.denyRules || [],
             sessionAllowedTools: sessionAllowedToolsRef.current,
+            sessionAllowedDomains: sessionAllowedDomainsRef.current,
           });
           const perm = permEval.decision;
           const suggestedRule = suggestRuleForToolCall(call.name, call.arguments);
@@ -2437,7 +2454,12 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
               continue;
             }
             if (decision.action === 'allow_session') {
-              sessionAllowedToolsRef.current.add(call.name);
+              if (call.name === 'WebFetch') {
+                const host = extractStrictExternalHostname(String(call.arguments.url || ''));
+                if (host) sessionAllowedDomainsRef.current.add(host);
+              } else {
+                sessionAllowedToolsRef.current.add(call.name);
+              }
             } else if (decision.action === 'save_local_rule') {
               const nextAllow = Array.from(new Set([...(sessionRef.current.allowRules || []), suggestedRule]));
               const updated = { ...sessionRef.current, allowRules: nextAllow, updatedAt: Date.now() };
@@ -3109,12 +3131,13 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
       );
       return;
     }
+    const inspectHeaders = await attachOptionalBearerAuthHeader({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/mcp/inspect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: inspectHeaders,
       body: JSON.stringify({ url: srv.url }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({ ok: false, error: 'Invalid response from /api/mcp/inspect' }));
     onUpdateMcpServers(
       mcpServers.map((s) =>
         s.id === srv.id
@@ -4171,9 +4194,14 @@ Use the declared tools (Read, Write, Edit, Glob, Grep, Bash, WebFetch, TodoWrite
                   <button
                     type="button"
                     onClick={async () => {
-                      sessionAllowedToolsRef.current.add(d.toolName);
+                      if (d.toolName === 'WebFetch') {
+                        const host = extractStrictExternalHostname(String((d as { rawInput?: Record<string, unknown> }).rawInput?.url || ''));
+                        if (host) sessionAllowedDomainsRef.current.add(host);
+                      } else {
+                        sessionAllowedToolsRef.current.add(d.toolName);
+                      }
                       setCliDenials([]);
-                      await runClaudeCliTurn(d.promptText, { extraAllowRules: [d.toolName] });
+                      await runClaudeCliTurn(d.promptText, { extraAllowRules: [d.toolName === 'WebFetch' ? d.suggestedRule : d.toolName] });
                     }}
                     className="rounded border border-emerald-600/60 bg-emerald-500/60 px-2 py-0.5 text-[10px] text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/60"
                   >

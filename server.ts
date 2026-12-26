@@ -12,7 +12,7 @@ import {
   GEMINI_BYOK_REQUIRED_MESSAGE,
   testGeminiConnection,
 } from './server/providers/gemini.js';
-import { routeLLMStream } from './server/providers/router.js';
+import { routeLLMStream, validateFallbackChain } from './server/providers/router.js';
 import {
   buildAuthHeaders,
   diagnoseProviderError,
@@ -46,8 +46,15 @@ import {
   isSelfHostedEnabled,
   parseTrustProxySetting,
   requireAdminCaller,
+  requireVerifiedCaller,
   resolveFreeLlmApiEnv,
+  resolveServerBindHost,
 } from './server/security/adminAuth.js';
+import {
+  isMcpOriginServerTrusted,
+  issueMcpTrustTicket,
+  verifyMcpTrustTicket,
+} from './server/security/mcpTrust.js';
 import {
   assertServerKeyDestination,
   isUrlInLocalAllowlist,
@@ -256,6 +263,7 @@ app.use('/api/llm/test', createRateLimiter(60, 60_000, 'llm-test'), lightJson);
 app.use('/api/github/import', createRateLimiter(20, 60_000, 'github-import'), lightJson);
 app.use('/api/webfetch', createRateLimiter(30, 60_000, 'webfetch'), lightJson);
 app.use('/api/mcp/inspect', createRateLimiter(30, 60_000, 'mcp-inspect'), lightJson);
+app.use('/api/mcp/authorize', createRateLimiter(30, 60_000, 'mcp-authorize'), lightJson);
 app.use('/api/mcp/call', createRateLimiter(30, 60_000, 'mcp-call'), lightJson);
 app.use('/api/vault', createRateLimiter(60, 60_000, 'vault'), lightJson, createVaultRouter());
 app.use('/api/integrations', createRateLimiter(45, 60_000, 'integrations'), lightJson, createIntegrationsRouter());
@@ -306,6 +314,12 @@ app.post('/api/llm/stream', asyncHandler(async (req: Request, res: Response) => 
     res.status(400).json({ error: `Incompatible provider (${body.provider}) and protocol (${body.protocol}) pairing.` });
     return;
   }
+  const chainCheck = validateFallbackChain(body.fallbackChain);
+  if (!chainCheck.ok) {
+    res.status(400).json({ error: chainCheck.error });
+    return;
+  }
+  body.fallbackChain = chainCheck.value;
 
   const isGeminiReq = body.provider === 'gemini' || body.protocol === 'gemini-interactions';
   const headerGeminiKey = extractGeminiApiKeyHeader(req.headers['x-gemini-api-key']);
@@ -1055,6 +1069,8 @@ app.post('/api/github/import', asyncHandler(async (req: Request, res: Response) 
 
 // Safe WebFetch tool endpoint for terminal (blocks private/loopback/metadata IPs, re-validates redirects, bounded read)
 app.post('/api/webfetch', asyncHandler(async (req: Request, res: Response) => {
+  const caller = await requireVerifiedCaller(req, res, { featureLabel: 'WebFetch relay' });
+  if (!caller) return;
   if (!isPlainObject(req.body) || typeof req.body.url !== 'string') {
     res.status(400).json({ ok: false, error: 'Invalid request body. url must be a string.' });
     return;
@@ -1094,6 +1110,8 @@ app.post('/api/webfetch', asyncHandler(async (req: Request, res: Response) => {
 
 // Inspect remote HTTP/SSE MCP server definitions
 app.post('/api/mcp/inspect', asyncHandler(async (req: Request, res: Response) => {
+  const caller = await requireVerifiedCaller(req, res, { featureLabel: 'remote MCP inspection' });
+  if (!caller) return;
   if (!isPlainObject(req.body) || typeof req.body.url !== 'string') {
     res.status(400).json({ ok: false, error: 'Invalid request body. url must be a string.' });
     return;
@@ -1154,26 +1172,80 @@ app.post('/api/mcp/inspect', asyncHandler(async (req: Request, res: Response) =>
   }
 }));
 
-// Remote public HTTPS MCP tool invocation (strict SSRF protection — loopback/private servers must use Local Companion Bridge)
+// Issue a short-lived server-signed trust ticket for a verified user and exact remote MCP origin
+app.post('/api/mcp/authorize', asyncHandler(async (req: Request, res: Response) => {
+  const caller = await requireVerifiedCaller(req, res, { featureLabel: 'remote MCP trust authorization' });
+  if (!caller) return;
+  if (!isPlainObject(req.body) || typeof req.body.url !== 'string') {
+    res.status(400).json({ ok: false, error: 'Invalid request body. url must be a string.' });
+    return;
+  }
+  const rawUrl = req.body.url.trim();
+  const userConfirmed = req.body.userConfirmedTrust === true;
+  const envTrusted = isMcpOriginServerTrusted(rawUrl);
+  if (!userConfirmed && !envTrusted) {
+    res.status(403).json({
+      ok: false,
+      error: 'Explicit user confirmation or server TRUSTED_MCP_ORIGINS match is required to authorize this MCP server.',
+    });
+    return;
+  }
+  try {
+    const parsed = validateEndpointUrl(rawUrl, { allowLocal: false });
+    const issued = issueMcpTrustTicket({ uid: caller.uid, targetUrl: parsed.toString() });
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({
+      ok: true,
+      trustToken: issued.token,
+      origin: issued.origin,
+      expiresAt: issued.expiresAt,
+      source: envTrusted ? 'server_allowlist' : 'user_confirmed_ticket',
+    });
+  } catch (err) {
+    res.status(400).json({
+      ok: false,
+      error: redactErrorMessage(err instanceof Error ? err.message : 'Invalid MCP endpoint URL.'),
+    });
+  }
+}));
+
+// Remote public HTTPS MCP tool invocation (strict SSRF protection + verified auth + server trust proof)
 app.post('/api/mcp/call', asyncHandler(async (req: Request, res: Response) => {
+  const caller = await requireVerifiedCaller(req, res, { featureLabel: 'remote MCP tool calls' });
+  if (!caller) return;
   if (!isPlainObject(req.body)) {
     res.status(400).json({ ok: false, isError: true, error: 'Request body must be a JSON object.' });
     return;
   }
   const body = req.body as {
     url?: unknown;
-    trusted?: unknown;
+    trustToken?: unknown;
     toolName?: unknown;
     args?: unknown;
     sessionId?: unknown;
   };
-  if (body.trusted !== true) {
-    res.status(403).json({ ok: false, isError: true, error: 'MCP server must be explicitly trusted before calling tools.' });
-    return;
-  }
   if (typeof body.url !== 'string' || typeof body.toolName !== 'string') {
     res.status(400).json({ ok: false, isError: true, error: 'url and toolName must be strings.' });
     return;
+  }
+  const rawUrl = body.url.trim();
+  const envTrusted = isMcpOriginServerTrusted(rawUrl);
+  if (!envTrusted) {
+    const ticketToken = typeof body.trustToken === 'string' ? body.trustToken : '';
+    const verifiedTicket = verifyMcpTrustTicket({
+      token: ticketToken,
+      expectedUid: caller.uid,
+      targetUrl: rawUrl,
+    });
+    if (!verifiedTicket.ok) {
+      res.status(403).json({
+        ok: false,
+        isError: true,
+        code: 'MCP_TRUST_PROOF_REQUIRED',
+        error: verifiedTicket.error,
+      });
+      return;
+    }
   }
   const toolName = body.toolName.trim();
   if (!toolName) {
@@ -1292,8 +1364,9 @@ async function start() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`TriCode Studio server running on http://localhost:${port}`);
+  const bindHost = resolveServerBindHost();
+  app.listen(port, bindHost, () => {
+    console.log(`TriCode Studio server running on http://${bindHost}:${port}`);
   });
 }
 

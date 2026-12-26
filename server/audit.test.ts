@@ -854,7 +854,18 @@ test('all 6 permission modes, Shift+Tab cycle, compound Bash rules, and protecte
     'deny'
   );
 
-  // bypassPermissions skips prompts including protected paths
+  // bypassPermissions skips prompts including protected paths when no explicit deny rule matches,
+  // while explicit Deny rules ALWAYS win (Deny > Ask > Allow).
+  assert.equal(
+    evaluatePermission({
+      toolName: 'Write',
+      args: { path: '.git/config' },
+      mode: 'bypassPermissions',
+      allowRules: [],
+      denyRules: [],
+    }).decision,
+    'allow'
+  );
   assert.equal(
     evaluatePermission({
       toolName: 'Write',
@@ -863,7 +874,7 @@ test('all 6 permission modes, Shift+Tab cycle, compound Bash rules, and protecte
       allowRules: [],
       denyRules: ['Write'],
     }).decision,
-    'allow'
+    'deny'
   );
 });
 
