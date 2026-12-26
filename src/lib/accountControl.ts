@@ -40,19 +40,23 @@ import {
 
 export * from './accountControlCore';
 
+export async function getLordLockRecordStrict(): Promise<LordAccountLock | null> {
+  const snap = await getDoc(doc(db, LORD_LOCK_COLLECTION, LORD_LOCK_DOC_ID));
+  if (!snap.exists()) return null;
+  const data = snap.data() as Partial<LordAccountLock>;
+  if (!isValidFirebaseUid(data.lordUid) || typeof data.email !== 'string') return null;
+  return {
+    id: 'lordAccount',
+    lordUid: data.lordUid,
+    email: normalizeEmail(data.email),
+    lockedAt: String(data.lockedAt || ''),
+    updatedAt: String(data.updatedAt || ''),
+  };
+}
+
 export async function getLordLockRecord(): Promise<LordAccountLock | null> {
   try {
-    const snap = await getDoc(doc(db, LORD_LOCK_COLLECTION, LORD_LOCK_DOC_ID));
-    if (!snap.exists()) return null;
-    const data = snap.data() as Partial<LordAccountLock>;
-    if (!isValidFirebaseUid(data.lordUid) || typeof data.email !== 'string') return null;
-    return {
-      id: 'lordAccount',
-      lordUid: data.lordUid,
-      email: normalizeEmail(data.email),
-      lockedAt: String(data.lockedAt || ''),
-      updatedAt: String(data.updatedAt || ''),
-    };
+    return await getLordLockRecordStrict();
   } catch {
     return null;
   }

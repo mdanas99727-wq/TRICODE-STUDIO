@@ -335,7 +335,12 @@ export function getFirstAllowedMode(
  */
 export function formatAccountAuthError(err: unknown): string {
   const rawCode = (err as { code?: string })?.code || '';
-  const msg = err instanceof Error ? err.message : String(err || '');
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof (err as { message?: unknown })?.message === 'string'
+        ? String((err as { message: string }).message)
+        : String(err || '');
 
   switch (rawCode) {
     case 'auth/invalid-credential':
@@ -361,9 +366,11 @@ export function formatAccountAuthError(err: unknown): string {
       return 'Please enter a valid email address.';
     case 'auth/network-request-failed':
       return 'Network error while reaching Firebase Authentication. Check your connection and try again.';
+    case 'permission-denied':
+      return `Access denied by Firestore security rules. Check that updated firestore.rules are deployed, you are signed in as ${LORD_EMAIL}, and your email is verified (click Refresh Auth Status to update your token).`;
     default:
       if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-        return 'Access denied by Firestore security rules. Make sure updated firestore.rules are deployed and you are signed in as LORD.';
+        return `Access denied by Firestore security rules. Check that updated firestore.rules are deployed, you are signed in as ${LORD_EMAIL}, and your email is verified (click Refresh Auth Status to update your token).`;
       }
       return msg || 'Authentication request failed.';
   }

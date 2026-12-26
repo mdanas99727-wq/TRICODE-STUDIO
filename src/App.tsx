@@ -2383,50 +2383,79 @@ function StudioApp() {
             <p className="text-[13px] leading-relaxed text-tc-muted">{info.body}</p>
           </div>
           {accountAccessState === 'unverified_email' && (
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={verifyEmailBusy}
-                onClick={async () => {
-                  setVerifyEmailBusy(true);
-                  try {
-                    await sendVerificationToCurrentUser();
-                    toast('Verification email sent. Open the link in your inbox, then click Refresh.', 'success');
-                  } catch (err) {
-                    toast(formatAccountAuthError(err), 'error');
-                  } finally {
-                    setVerifyEmailBusy(false);
-                  }
-                }}
-                className="tc-accent-gradient rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
-              >
-                Send Verification Email
-              </button>
-              <button
-                type="button"
-                disabled={verifyEmailBusy}
-                onClick={async () => {
-                  setVerifyEmailBusy(true);
-                  try {
-                    const refreshed = await reloadCurrentUser();
-                    if (refreshed) {
-                      setUser(refreshed);
-                      if (refreshed.emailVerified) {
-                        window.location.reload();
-                      } else {
-                        toast('Email is not verified yet. Check your inbox and try again.', 'info');
-                      }
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-amber-700 dark:text-amber-300">
+                  Email: {user.emailVerified ? 'Verified' : 'Unverified'}
+                </span>
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono ${
+                    user.providerData.some((p) => p.providerId === 'google.com')
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-tc-border text-tc-subtle'
+                  }`}
+                >
+                  Google: {user.providerData.some((p) => p.providerId === 'google.com') ? 'Linked' : 'Not linked'}
+                </span>
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono ${
+                    user.providerData.some((p) => p.providerId === 'password')
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  Password: {user.providerData.some((p) => p.providerId === 'password') ? 'Linked' : 'Not linked'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={verifyEmailBusy}
+                  onClick={async () => {
+                    setVerifyEmailBusy(true);
+                    try {
+                      await sendVerificationToCurrentUser();
+                      toast('Verification email sent. Open the link in your inbox, then click Refresh.', 'success');
+                    } catch (err) {
+                      toast(formatAccountAuthError(err), 'error');
+                    } finally {
+                      setVerifyEmailBusy(false);
                     }
-                  } catch (err) {
-                    toast(formatAccountAuthError(err), 'error');
-                  } finally {
-                    setVerifyEmailBusy(false);
-                  }
-                }}
-                className="rounded-lg border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-xs font-medium text-tc-text disabled:opacity-60"
-              >
-                I&apos;ve Verified — Refresh
-              </button>
+                  }}
+                  className="tc-accent-gradient rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  Send Verification Email
+                </button>
+                <button
+                  type="button"
+                  disabled={verifyEmailBusy}
+                  onClick={async () => {
+                    setVerifyEmailBusy(true);
+                    try {
+                      const refreshed = await reloadCurrentUser();
+                      if (refreshed) {
+                        setUser(refreshed);
+                        if (refreshed.emailVerified) {
+                          window.location.reload();
+                        } else {
+                          const hasPw = refreshed.providerData.some((p) => p.providerId === 'password');
+                          toast(
+                            `Email is still unverified. Password provider: ${hasPw ? 'Linked' : 'Not linked'}. Check your inbox and try again.`,
+                            'info'
+                          );
+                        }
+                      }
+                    } catch (err) {
+                      toast(formatAccountAuthError(err), 'error');
+                    } finally {
+                      setVerifyEmailBusy(false);
+                    }
+                  }}
+                  className="rounded-lg border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-xs font-medium text-tc-text disabled:opacity-60"
+                >
+                  I&apos;ve Verified — Refresh
+                </button>
+              </div>
             </div>
           )}
           <div className="flex justify-end pt-2">

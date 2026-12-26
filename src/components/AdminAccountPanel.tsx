@@ -23,7 +23,7 @@ import {
   MIN_ACCOUNT_PASSWORD_LENGTH,
   appendAdminAuditLog,
   formatAccountAuthError,
-  getLordLockRecord,
+  getLordLockRecordStrict,
   listAdminAuditLogs,
   listManagedUsers,
   lockLordAdminUid,
@@ -43,7 +43,9 @@ import {
   hasLinkedPasswordProvider,
   linkPasswordToCurrentUser,
   reauthenticateCurrentWithGoogle,
+  reloadCurrentUser,
   sendPasswordResetForAccount,
+  sendVerificationToCurrentUser,
 } from '../lib/firebase';
 
 const PERMISSION_LABELS: Array<{ key: keyof UserPermissions; label: string }> = [
@@ -84,6 +86,10 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
   const [needsRecentReauth, setNeedsRecentReauth] = useState(false);
   const [passwordLinked, setPasswordLinked] = useState<boolean>(hasLinkedPasswordProvider(currentUser));
   const [googleLinked, setGoogleLinked] = useState<boolean>(hasLinkedGoogleProvider(currentUser));
+  const [emailVerified, setEmailVerified] = useState<boolean>(Boolean(currentUser?.emailVerified));
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [refreshAuthBusy, setRefreshAuthBusy] = useState(false);
+  const [firestoreDiagError, setFirestoreDiagError] = useState<string | null>(null);
   const [pwLoginTested, setPwLoginTested] = useState<boolean>(() => {
     try {
       return localStorage.getItem(LS_PW_LOGIN_TESTED_KEY) === 'true';
@@ -120,20 +126,36 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
   useEffect(() => {
     setPasswordLinked(hasLinkedPasswordProvider(currentUser));
     setGoogleLinked(hasLinkedGoogleProvider(currentUser));
+    setEmailVerified(Boolean(currentUser?.emailVerified));
   }, [currentUser]);
 
   const loadLordData = useCallback(async () => {
     if (!isLord || !currentUser) return;
     setUsersLoading(true);
+    setFirestoreDiagError(null);
     try {
-      const [lockRec, usersList] = await Promise.all([
-        getLordLockRecord(),
+      const [lockResult, usersResult] = await Promise.allSettled([
+        getLordLockRecordStrict(),
         listManagedUsers(),
       ]);
-      setLordLock(lockRec);
-      setManagedUsers(usersList);
+      const errors: string[] = [];
+      if (lockResult.status === 'fulfilled') {
+        setLordLock(lockResult.value);
+      } else {
+        errors.push(`UID lock read: ${formatAccountAuthError(lockResult.reason)}`);
+      }
+      if (usersResult.status === 'fulfilled') {
+        setManagedUsers(usersResult.value);
+      } else {
+        errors.push(`USER allowlist read: ${formatAccountAuthError(usersResult.reason)}`);
+      }
+      if (errors.length > 0) {
+        setFirestoreDiagError(errors[0]);
+      }
     } catch (err) {
-      onToast(formatAccountAuthError(err), 'error');
+      const formatted = formatAccountAuthError(err);
+      setFirestoreDiagError(formatted);
+      onToast(formatted, 'error');
     } finally {
       setUsersLoading(false);
     }
@@ -206,12 +228,14 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
       setPasswordLinked(true);
       onUserUpdated?.(updatedUser);
       // Lock LORD UID immediately on successful linking if not locked yet
+      let lockError: string | null = null;
       if (isLord && !lordLock) {
         try {
           const rec = await lockLordAdminUid(updatedUser);
           setLordLock(rec);
-        } catch {
-          // Rules may need to be deployed first — user can retry Lock Admin UID button
+        } catch (err) {
+          lockError = formatAccountAuthError(err);
+          setFirestoreDiagError(`UID lock write: ${lockError}`);
         }
       }
       if (isLord) {
@@ -222,7 +246,14 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
           summary: 'Linked Email/Password credential to existing LORD Google UID via linkWithCredential.',
         }).catch(() => {});
       }
-      onToast('Password linked to your existing UID. All 16 data subcollections are preserved.', 'success');
+      if (lockError) {
+        onToast(
+          `Password linked to your existing UID. UID lock was not saved yet (${lockError}). Do not re-link.`,
+          'info'
+        );
+      } else {
+        onToast('Password linked to your existing UID. All 16 data subcollections are preserved.', 'success');
+      }
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/requires-recent-login') {
@@ -292,6 +323,48 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
       onToast(formatAccountAuthError(err), 'error');
     } finally {
       setResetBusy(false);
+    }
+  };
+
+  const handleSendVerificationEmail = async () => {
+    setVerifyBusy(true);
+    try {
+      await sendVerificationToCurrentUser();
+      const emailLabel = currentUser.email || 'your email';
+      onToast(`Verification email sent to ${emailLabel}. Open the link, then click "Refresh Auth Status".`, 'success');
+    } catch (err) {
+      onToast(formatAccountAuthError(err), 'error');
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleRefreshAuthStatus = async (alsoLoadFirestore = false) => {
+    setRefreshAuthBusy(true);
+    try {
+      const refreshed = await reloadCurrentUser();
+      if (!refreshed) {
+        onToast('No signed-in Firebase user found.', 'error');
+        return;
+      }
+      const nextVerified = Boolean(refreshed.emailVerified);
+      const nextGoogle = hasLinkedGoogleProvider(refreshed);
+      const nextPassword = hasLinkedPasswordProvider(refreshed);
+      setEmailVerified(nextVerified);
+      setGoogleLinked(nextGoogle);
+      setPasswordLinked(nextPassword);
+      onUserUpdated?.(refreshed);
+      onToast(
+        `Auth refreshed — Email: ${nextVerified ? 'Verified' : 'Unverified'}, Google: ${nextGoogle ? 'Linked' : 'Not linked'}, Password: ${nextPassword ? 'Linked' : 'Not linked'}.`,
+        nextVerified ? 'success' : 'info'
+      );
+      if (alsoLoadFirestore && isLord && nextVerified) {
+        await loadLordData();
+      }
+    } catch (err) {
+      onToast(formatAccountAuthError(err), 'error');
+    } finally {
+      setRefreshAuthBusy(false);
     }
   };
 
@@ -420,6 +493,36 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+          <span
+            className={`rounded border px-2 py-0.5 font-mono ${
+              emailVerified
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            Email: {emailVerified ? 'Verified' : 'Unverified'}
+          </span>
+          <span
+            className={`rounded border px-2 py-0.5 font-mono ${
+              googleLinked
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-tc-border text-tc-subtle'
+            }`}
+          >
+            Google: {googleLinked ? 'Linked' : 'Not linked'}
+          </span>
+          <span
+            className={`rounded border px-2 py-0.5 font-mono ${
+              passwordLinked
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            Password: {passwordLinked ? 'Linked' : 'Not linked'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 text-[10.5px]">
           {PERMISSION_LABELS.map(({ key, label }) => (
             <span
               key={key}
@@ -435,6 +538,26 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          {!emailVerified && (
+            <button
+              type="button"
+              onClick={handleSendVerificationEmail}
+              disabled={verifyBusy}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11.5px] font-medium text-amber-700 hover:bg-amber-500/20 disabled:opacity-60 dark:text-amber-300"
+            >
+              {verifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+              <span>Send Verification Email</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleRefreshAuthStatus(false)}
+            disabled={refreshAuthBusy}
+            className="flex items-center gap-1.5 rounded-lg border border-tc-border bg-tc-surface px-3 py-1.5 text-[11.5px] font-medium text-tc-text hover:bg-tc-elevated disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshAuthBusy ? 'animate-spin' : ''}`} />
+            <span>Refresh Auth Status</span>
+          </button>
           <button
             type="button"
             onClick={handleSendSelfReset}
@@ -511,14 +634,67 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
 
         <button
           type="button"
-          onClick={() => void loadLordData()}
-          disabled={usersLoading}
+          onClick={() => void handleRefreshAuthStatus(true)}
+          disabled={usersLoading || refreshAuthBusy}
           className="flex items-center gap-1.5 rounded-lg border border-tc-border bg-tc-surface px-2.5 py-1.5 text-[11px] font-medium text-tc-text hover:bg-tc-elevated disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${usersLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${usersLoading || refreshAuthBusy ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
         </button>
       </div>
+
+      {!emailVerified && (
+        <div
+          id="lord-email-verification-banner"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[11.5px] text-amber-800 dark:text-amber-200"
+        >
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="space-y-0.5">
+              <p className="font-semibold">Email verification required for Firestore admin access</p>
+              <p className="text-[11px] opacity-90">
+                Firestore rules require <code className="font-mono">email_verified == true</code> on <span className="font-mono">{currentUser.email || LORD_EMAIL}</span> plus a refreshed ID token. Send a verification email, click the link, then refresh your status.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleSendVerificationEmail}
+              disabled={verifyBusy}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-tc-panel px-2.5 py-1.5 text-[11px] font-medium text-tc-text hover:bg-tc-elevated disabled:opacity-60"
+            >
+              {verifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+              <span>Send Verification Email</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRefreshAuthStatus(true)}
+              disabled={refreshAuthBusy}
+              className="flex items-center gap-1.5 rounded-lg border border-tc-border-strong bg-tc-panel px-2.5 py-1.5 text-[11px] font-medium text-tc-text hover:bg-tc-elevated disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshAuthBusy ? 'animate-spin' : ''}`} />
+              <span>Refresh Auth Status</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {firestoreDiagError && (
+        <div
+          id="lord-firestore-diagnostics"
+          className="flex items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-[11px] text-rose-700 dark:text-rose-200"
+        >
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="space-y-1">
+            <p className="font-semibold">Firestore access blocked (no data or keys were modified)</p>
+            <p className="leading-relaxed opacity-90">{firestoreDiagError}</p>
+            <p className="text-[10.5px] opacity-85">
+              Common causes: (1) updated <code className="font-mono">firestore.rules</code> are not deployed yet, (2) <code className="font-mono">email_verified</code> is false or your ID token is stale, or (3) a different account/UID is signed in.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 1. Identity, Providers & Immutable UID Lock */}
       <div className="grid gap-3 md:grid-cols-2">
@@ -551,6 +727,15 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
           <div className="flex flex-wrap gap-1.5 text-[10.5px]">
             <span
               className={`rounded border px-2 py-0.5 font-mono ${
+                emailVerified
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              Email: {emailVerified ? 'Verified' : 'Unverified'}
+            </span>
+            <span
+              className={`rounded border px-2 py-0.5 font-mono ${
                 googleLinked
                   ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                   : 'border-tc-border text-tc-subtle'
@@ -570,11 +755,32 @@ export const AdminAccountPanel: React.FC<AdminAccountPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
+            {!emailVerified && (
+              <button
+                type="button"
+                onClick={handleSendVerificationEmail}
+                disabled={verifyBusy}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/20 disabled:opacity-60 dark:text-amber-300"
+              >
+                {verifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                <span>Send Verification Email</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleRefreshAuthStatus(true)}
+              disabled={refreshAuthBusy}
+              className="flex items-center gap-1.5 rounded-lg border border-tc-border bg-tc-panel px-2.5 py-1.5 text-[11px] font-medium text-tc-text hover:bg-tc-elevated disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshAuthBusy ? 'animate-spin' : ''}`} />
+              <span>Refresh Auth Status</span>
+            </button>
             {!(lordLock && lordLock.lordUid === currentUser.uid) && (
               <button
                 type="button"
                 onClick={handleLockLordUid}
-                disabled={lockLoading}
+                disabled={lockLoading || !emailVerified}
+                title={!emailVerified ? 'Verify your email address first' : undefined}
                 className="flex items-center gap-1.5 rounded-lg border border-tc-accent/40 bg-tc-accent/10 px-2.5 py-1.5 text-[11px] font-medium text-tc-accent-text hover:bg-tc-accent/20 disabled:opacity-60"
               >
                 {lockLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}

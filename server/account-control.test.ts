@@ -317,3 +317,48 @@ test('App-wide permission enforcement and USER email-login wording are wired acr
   assert.match(adminPanelSrc, /Display handle \(e\.g\. USER\)/);
   assert.match(adminPanelSrc, /assigned email address/i);
 });
+
+test('Email verification UI, forced token refresh, and permission diagnostics are wired without unlink or auto-retry linking', () => {
+  const firebaseSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/firebase.ts'), 'utf8');
+  const adminPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/AdminAccountPanel.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  // No provider unlinking anywhere in auth layer or panel
+  assert.doesNotMatch(firebaseSrc, /\bunlink\b/);
+  assert.doesNotMatch(adminPanelSrc, /\bunlink\b/);
+
+  // reloadCurrentUser must reload user AND force-refresh ID token for email_verified claim
+  assert.match(firebaseSrc, /export async function reloadCurrentUser[\s\S]*?current\.reload\(\)[\s\S]*?current\.getIdToken\(true\)/);
+
+  // AdminAccountPanel includes email verification badge, send button, refresh button, and diagnostics
+  assert.match(adminPanelSrc, /sendVerificationToCurrentUser/);
+  assert.match(adminPanelSrc, /reloadCurrentUser/);
+  assert.match(adminPanelSrc, /getLordLockRecordStrict/);
+  assert.match(adminPanelSrc, /Email:\s*\{emailVerified \? 'Verified' : 'Unverified'\}/);
+  assert.match(adminPanelSrc, /Send Verification Email/);
+  assert.match(adminPanelSrc, /Refresh Auth Status/);
+  assert.match(adminPanelSrc, /lord-email-verification-banner/);
+  assert.match(adminPanelSrc, /lord-firestore-diagnostics/);
+  assert.match(adminPanelSrc, /Do not re-link/);
+
+  // linkPasswordToCurrentUser is only invoked inside the explicit form submit handler (never retried inside useEffect)
+  const linkCalls = adminPanelSrc.match(/linkPasswordToCurrentUser\(/g) || [];
+  assert.equal(linkCalls.length, 1);
+
+  // App unverified_email gate shows read-only Email/Google/Password status badges
+  assert.match(appSrc, /Email:\s*\{user\.emailVerified \? 'Verified' : 'Unverified'\}/);
+  assert.match(appSrc, /providerId === 'google\.com'/);
+  assert.match(appSrc, /providerId === 'password'/);
+
+  // Permission-denied error message guides user on rules, exact LORD email, and token refresh
+  const permFromPlain = formatAccountAuthError({ message: 'Missing or insufficient permissions' });
+  const permFromError = formatAccountAuthError(new Error('Missing or insufficient permissions'));
+  const permFromCode = formatAccountAuthError({ code: 'permission-denied' });
+  for (const permMsg of [permFromPlain, permFromError, permFromCode]) {
+    assert.match(permMsg, /mdanas99727@gmail\.com/);
+    assert.match(permMsg, /firestore\.rules/);
+    assert.match(permMsg, /Refresh Auth Status/);
+    assert.doesNotMatch(permMsg, /mdanas997@gmail\.com/);
+  }
+});
+
