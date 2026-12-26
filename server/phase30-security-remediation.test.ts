@@ -539,7 +539,7 @@ test('P30 SEC-009: Authoritative device session binding, revocation, and Firesto
   assert.match(rules, /function isSecretDeviceAllowed\(userId, data\)/);
   assert.match(rules, /isSecretDeviceAllowed\(incoming\(\)\)|isSecretDeviceAllowed\(userId, incoming\(\)\)/);
   assert.match(rules, /existing\(\)\.status != 'revoked' \|\| incoming\(\)\.status == 'revoked'/);
-  assert.match(rules, /allow delete: if isValidId\(userId\) && isValidId\(deviceId\) && isVerifiedOwner\(userId\)\s+&& existing\(\)\.status != 'revoked';/);
+  assert.match(rules, /allow delete: if isValidId\(userId\) && isValidId\(deviceId\) && isVerifiedOwner\(userId\)(?:\s*&&\s*isActiveAllowedUser\(userId\))?\s+&& existing\(\)\.status != 'revoked';/);
 });
 
 test('P30 SEC-014: resolveServerBindHost defaults to 127.0.0.1, binds 0.0.0.0 on Cloud Run, and honors explicit TRICODE_BIND_HOST', () => {

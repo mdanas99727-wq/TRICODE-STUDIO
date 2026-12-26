@@ -24,6 +24,32 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isVerifiedEmailLord() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mdanas997@gmail.com';
+    }
+
+    // Exclusively bound to verified mdanas997@gmail.com AND (once locked) the exact immutable UID.
+    function isLord() {
+      return isVerifiedEmailLord()
+        && (
+          !exists(/databases/$(database)/documents/systemConfig/lordAccount)
+          || get(/databases/$(database)/documents/systemConfig/lordAccount).data.lordUid == request.auth.uid
+        );
+    }
+
+    // LORD always retains access to their own 16 subcollections.
+    // Non-LORD accounts require an explicit active entry in /appUsers/{userId}.
+    function isActiveAllowedUser(userId) {
+      return isLord()
+        || (
+          exists(/databases/$(database)/documents/appUsers/$(userId))
+          && get(/databases/$(database)/documents/appUsers/$(userId)).data.status == 'active'
+        );
+    }
+
     function isDeviceActive(userId, deviceId) {
       return isValidId(deviceId)
         && exists(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId))
@@ -293,215 +319,304 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
-    // Strict PII isolation: only the owner can read/write their own profile and subcollections
+    function isValidLordLock(data) {
+      return data.keys().hasAll(['id', 'lordUid', 'email', 'lockedAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'lordUid', 'email', 'lockedAt', 'updatedAt'])
+        && data.id == 'lordAccount'
+        && data.lordUid is string && isValidId(data.lordUid)
+        && data.email is string && data.email.lower() == 'mdanas997@gmail.com'
+        && data.lockedAt is string && data.lockedAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAppUser(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'email', 'role', 'status', 'permissionsJson', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'email', 'role', 'status', 'permissionsJson', 'notes', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.username.matches('^[a-zA-Z0-9_.\\-]+$')
+        && data.username.upper() != 'LORD'
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 320
+        && data.email.lower() != 'mdanas997@gmail.com'
+        && data.role == 'USER'
+        && data.status in ['active', 'suspended', 'removed']
+        && data.permissionsJson is string && data.permissionsJson.size() >= 2 && data.permissionsJson.size() <= 2000
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAdminAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'actorUid', 'action', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'action', 'targetUid', 'targetLabel', 'summary', 'createdAt'])
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && data.actorUid is string && data.actorUid == request.auth.uid && isValidId(data.actorUid)
+        && data.action in [
+          'lord_uid_locked',
+          'lord_password_linked',
+          'lord_password_updated',
+          'lord_reset_sent',
+          'user_registered',
+          'user_permissions_updated',
+          'user_suspended',
+          'user_reactivated',
+          'user_removed',
+          'user_reset_sent'
+        ]
+        && (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128))
+        && (!('targetLabel' in data) || (data.targetLabel is string && data.targetLabel.size() <= 80))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 320
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // Singleton immutable lock binding LORD privileges strictly to the verified existing Firebase UID.
+    match /systemConfig/{docId} {
+      allow get: if docId == 'lordAccount' && isVerifiedEmailLord();
+      allow list: if false;
+      allow create: if docId == 'lordAccount'
+        && isVerifiedEmailLord()
+        && isValidLordLock(incoming())
+        && incoming().lordUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Managed USER allowlist registry — readable/writable strictly by LORD (users may read only their own entry).
+    match /appUsers/{userId} {
+      allow get: if isValidId(userId) && (isLord() || isOwner(userId));
+      allow list: if isLord();
+      allow create: if isValidId(userId)
+        && isLord()
+        && isValidAppUser(incoming(), userId)
+        && incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(userId)
+        && isLord()
+        && isValidAppUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'email', 'status', 'permissionsJson', 'notes', 'updatedAt']);
+      allow delete: if isValidId(userId) && isLord();
+    }
+
+    // Append-only admin & security audit trail — strictly LORD read/create, never updated or deleted.
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isLord();
+      allow list: if isLord();
+      allow create: if isValidId(logId) && isLord() && isValidAdminAuditLog(incoming(), logId);
+      allow update, delete: if false;
+    }
+
+    // Strict PII isolation: only the active owner (or LORD for their own account) can access their profile and 16 subcollections.
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
-      allow create: if isValidId(userId) && isVerifiedOwner(userId) && isValidUserProfile(incoming(), userId);
-      allow update: if isValidId(userId) && isVerifiedOwner(userId)
+      allow get: if isValidId(userId) && isOwner(userId) && isActiveAllowedUser(userId);
+      allow create: if isValidId(userId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'defaultProvider', 'defaultModel', 'syncKeysOptIn', 'autoSyncEnabled', 'syncCategoriesJson', 'updatedAt']);
-      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
 
       match /workspaces/{workspaceId} {
-        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId) && isValidWorkspace(incoming(), userId, workspaceId);
-        allow update: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(workspaceId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidWorkspace(incoming(), userId, workspaceId);
+        allow update: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidWorkspace(incoming(), userId, workspaceId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'mode', 'fileCount', 'version', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(workspaceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /chats/{chatId} {
-        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId) && isValidChat(incoming(), userId, chatId);
-        allow update: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidChat(incoming(), userId, chatId);
+        allow update: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidChat(incoming(), userId, chatId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'provider', 'model', 'systemPrompt', 'messagesJson', 'version', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(chatId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /comparisons/{comparisonId} {
-        allow get: if isValidId(userId) && isValidId(comparisonId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId) && isValidComparison(incoming(), userId, comparisonId);
-        allow update: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(comparisonId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidComparison(incoming(), userId, comparisonId);
+        allow update: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidComparison(incoming(), userId, comparisonId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['prompt', 'winnerModel', 'winnerProvider', 'columnsJson', 'synthesis', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(comparisonId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /prompts/{promptId} {
-        allow get: if isValidId(userId) && isValidId(promptId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId) && isValidPrompt(incoming(), userId, promptId);
-        allow update: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(promptId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidPrompt(incoming(), userId, promptId);
+        allow update: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidPrompt(incoming(), userId, promptId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'body', 'version', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(promptId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /sessions/{sessionId} {
-        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isValidSession(incoming(), userId, sessionId);
-        allow update: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidSession(incoming(), userId, sessionId);
+        allow update: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidSession(incoming(), userId, sessionId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceId', 'label', 'provider', 'model', 'goal', 'entryCount', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /secrets/{secretId} {
-        allow get: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
-        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isValidSecret(incoming(), userId) && isSecretDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isVerifiedOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidSecret(incoming(), userId) && isSecretDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidSecret(incoming(), userId)
           && isSecretDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().diff(existing()).affectedKeys().hasOnly(['ciphertext', 'iv', 'wrappedDek', 'dekIv', 'keyVersion', 'version', 'encryptionMode', 'sourceDeviceId', 'maskedPreview', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(secretId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /devices/{deviceId} {
-        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId) && isValidDevice(incoming(), userId, deviceId);
-        allow update: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(deviceId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidDevice(incoming(), userId, deviceId);
+        allow update: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidDevice(incoming(), userId, deviceId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && (existing().status != 'revoked' || incoming().status == 'revoked')
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'platform', 'browser', 'status', 'lastActiveAt', 'revokedAt', 'updatedAt']);
         // Revoked device tombstones cannot be deleted by clients to bypass revocation checks.
-        allow delete: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId)
+        allow delete: if isValidId(userId) && isValidId(deviceId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && existing().status != 'revoked';
       }
 
       match /providerSettings/{configId} {
-        allow get: if isValidId(userId) && isValidId(configId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId) && isValidProviderSetting(incoming(), userId, configId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(configId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidProviderSetting(incoming(), userId, configId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidProviderSetting(incoming(), userId, configId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(configId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /keyPools/{poolId} {
-        allow get: if isValidId(userId) && isValidId(poolId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId) && isValidKeyPoolMeta(incoming(), userId, poolId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(poolId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidKeyPoolMeta(incoming(), userId, poolId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidKeyPoolMeta(incoming(), userId, poolId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'label', 'maskedKey', 'active', 'priorityOrder', 'validationStatus', 'endpoint', 'modelsJson', 'statsJson', 'secretRefId', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(poolId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /memories/{memoryId} {
-        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId) && isValidMemoryRecord(incoming(), userId, memoryId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(memoryId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidMemoryRecord(incoming(), userId, memoryId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidMemoryRecord(incoming(), userId, memoryId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['scope', 'workspaceId', 'category', 'title', 'payloadJson', 'pinned', 'version', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(memoryId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /extensions/{extId} {
-        allow get: if isValidId(userId) && isValidId(extId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId) && isValidExtensionRecord(incoming(), userId, extId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(extId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidExtensionRecord(incoming(), userId, extId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidExtensionRecord(incoming(), userId, extId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['kind', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(extId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /taskHistory/{runId} {
-        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId) && isValidTaskHistory(incoming(), userId, runId);
-        allow update: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidTaskHistory(incoming(), userId, runId);
+        allow update: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidTaskHistory(incoming(), userId, runId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['workspaceId', 'goal', 'status', 'payloadJson', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /syncState/{docId} {
-        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId) && isValidSyncState(incoming(), userId, docId);
-        allow update: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidSyncState(incoming(), userId, docId);
+        allow update: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidSyncState(incoming(), userId, docId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'recordCount', 'lastDeviceId', 'lastSyncedAt', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /backups/{backupId} {
-        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId) && isValidBackup(incoming(), userId, backupId);
-        allow update: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(backupId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidBackup(incoming(), userId, backupId);
+        allow update: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidBackup(incoming(), userId, backupId)
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'category', 'summaryJson', 'recordCount', 'sourceDeviceId', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /projects/{projectId} {
-        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId) && isValidProjectRecord(incoming(), userId, projectId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidProjectRecord(incoming(), userId, projectId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidProjectRecord(incoming(), userId, projectId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'domainId', 'version', 'payloadJson', 'sourceDeviceId', 'deletedAt', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
 
       match /domainPacks/{packId} {
-        allow get: if isValidId(userId) && isValidId(packId) && isOwner(userId);
-        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId) && isValidDomainPackRecord(incoming(), userId, packId) && isIncomingDeviceAllowed(userId, incoming());
-        allow update: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId)
+        allow get: if isValidId(userId) && isValidId(packId) && isOwner(userId) && isActiveAllowedUser(userId);
+        allow list: if isOwner(userId) && isActiveAllowedUser(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId) && isValidDomainPackRecord(incoming(), userId, packId) && isIncomingDeviceAllowed(userId, incoming());
+        allow update: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId)
           && isValidDomainPackRecord(incoming(), userId, packId)
           && isIncomingDeviceAllowed(userId, incoming())
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'payloadJson', 'version', 'sourceDeviceId', 'updatedAt']);
-        allow delete: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(packId) && isVerifiedOwner(userId) && isActiveAllowedUser(userId);
       }
     }
   }

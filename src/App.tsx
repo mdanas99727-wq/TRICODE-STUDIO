@@ -44,13 +44,28 @@ import {
   onAuthStateChanged,
   OperationType,
   query,
+  reloadCurrentUser,
+  sendPasswordResetForAccount,
+  sendVerificationToCurrentUser,
   setDoc,
   signInWithGoogle,
+  signInWithPassword,
   signOutUser,
   testConnection,
   User,
   where,
 } from './lib/firebase';
+import {
+  DEFAULT_USER_PERMISSIONS,
+  LORD_EMAIL,
+  evaluateAccountAccessState,
+  formatAccountAuthError,
+  getAppUserRecord,
+  getLordLockRecord,
+  normalizeEmail,
+  type AccountAccessState,
+  type UserPermissions,
+} from './lib/accountControl';
 import {
   CredentialPersistenceMode,
   decryptLegacyDeviceBlobForMigration,
@@ -272,6 +287,9 @@ function StudioApp() {
     return new URLSearchParams(window.location.search).get('autostart') === '1';
   });
   const [authError, setAuthError] = useState<string | null>(null);
+  const [accountAccessState, setAccountAccessState] = useState<AccountAccessState | null>(null);
+  const [accountPermissions, setAccountPermissions] = useState<UserPermissions>({ ...DEFAULT_USER_PERMISSIONS });
+  const [verifyEmailBusy, setVerifyEmailBusy] = useState(false);
   const [geminiReady, setGeminiReady] = useState(false);
 
   const [mode, setMode] = useState<AppMode>('projects');
@@ -930,6 +948,8 @@ function StudioApp() {
       setUser(u);
       setAuthReady(true);
       if (!u) {
+        setAccountAccessState(null);
+        setAccountPermissions({ ...DEFAULT_USER_PERMISSIONS });
         setSyncState('signed_out');
         setSyncError(null);
         setDevices([]);
@@ -945,6 +965,42 @@ function StudioApp() {
         return;
       }
       wasSignedInRef.current = true;
+
+      // Fail-closed LORD / USER allowlist & status gate BEFORE touching cloud data or Vault
+      try {
+        const isLordEmail = normalizeEmail(u.email || '') === LORD_EMAIL;
+        let lockedLordUid: string | null = null;
+        let managedRecord = null;
+        if (isLordEmail) {
+          const lockRec = await getLordLockRecord();
+          lockedLordUid = lockRec?.lordUid || null;
+        } else {
+          managedRecord = await getAppUserRecord(u.uid).catch(() => null);
+        }
+        const evaluated = evaluateAccountAccessState({
+          uid: u.uid,
+          email: u.email,
+          emailVerified: u.emailVerified,
+          lockedLordUid,
+          managedRecord,
+        });
+        setAccountAccessState(evaluated.state);
+        setAccountPermissions(evaluated.permissions);
+        if (evaluated.state !== 'lord' && evaluated.state !== 'user') {
+          setSyncState('signed_out');
+          scrubDecryptedRuntimeCredentials();
+          return;
+        }
+      } catch {
+        // Fail closed for non-LORD accounts if allowlist check cannot complete
+        if (normalizeEmail(u.email || '') !== LORD_EMAIL || !u.emailVerified) {
+          setAccountAccessState('pending_approval');
+          setSyncState('signed_out');
+          scrubDecryptedRuntimeCredentials();
+          return;
+        }
+        setAccountAccessState('lord');
+      }
 
       setSyncState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing');
       setSyncError(null);
@@ -2048,8 +2104,23 @@ function StudioApp() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In was cancelled or blocked.');
+      setAuthError(formatAccountAuthError(err));
     }
+  };
+
+  const handlePasswordSignIn = async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      await signInWithPassword(email, password);
+    } catch (err) {
+      const msg = formatAccountAuthError(err);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const handlePasswordReset = async (email: string) => {
+    await sendPasswordResetForAccount(email);
   };
 
   const openSettingsFor = (pid?: ProviderId) => {
@@ -2072,10 +2143,109 @@ function StudioApp() {
     return (
       <AuthGate
         onGoogleSignIn={handleGoogleSignIn}
+        onPasswordSignIn={handlePasswordSignIn}
+        onPasswordReset={handlePasswordReset}
         onContinueLocal={() => setLocalAccess(true)}
         geminiReady={geminiReady}
         authError={authError}
       />
+    );
+  }
+
+  if (
+    user &&
+    accountAccessState &&
+    accountAccessState !== 'lord' &&
+    accountAccessState !== 'user'
+  ) {
+    const gateCopy: Record<string, { title: string; body: string }> = {
+      unverified_email: {
+        title: 'Verify Your Email Address',
+        body: `Your account (${user.email || 'unknown'}) must verify its email address before accessing TriCode Studio.`,
+      },
+      pending_approval: {
+        title: 'Account Pending Administrator Approval',
+        body: `Your account (${user.email || user.uid}) is not yet approved in the TriCode allowlist. Ask LORD to approve your UID: ${user.uid}.`,
+      },
+      suspended: {
+        title: 'Account Suspended',
+        body: 'This account has been suspended by the LORD administrator. Contact LORD to request reactivation.',
+      },
+      removed: {
+        title: 'Account Disabled',
+        body: 'Access for this account has been removed by the LORD administrator.',
+      },
+      lord_uid_mismatch: {
+        title: 'Unauthorized Administrator UID',
+        body: 'LORD administrator privileges are immutably locked to the original verified Firebase UID. Access denied.',
+      },
+    };
+    const info = gateCopy[accountAccessState] || gateCopy.pending_approval;
+    return (
+      <div className="tc-hero-ambient flex min-h-screen items-center justify-center bg-tc-canvas p-5 text-tc-text">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-tc-border-strong bg-tc-panel p-6 tc-shadow-lg">
+          <div className="space-y-1">
+            <h1 className="font-display text-lg font-semibold text-tc-text">{info.title}</h1>
+            <p className="text-[13px] leading-relaxed text-tc-muted">{info.body}</p>
+          </div>
+          {accountAccessState === 'unverified_email' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={verifyEmailBusy}
+                onClick={async () => {
+                  setVerifyEmailBusy(true);
+                  try {
+                    await sendVerificationToCurrentUser();
+                    toast('Verification email sent. Open the link in your inbox, then click Refresh.', 'success');
+                  } catch (err) {
+                    toast(formatAccountAuthError(err), 'error');
+                  } finally {
+                    setVerifyEmailBusy(false);
+                  }
+                }}
+                className="tc-accent-gradient rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                Send Verification Email
+              </button>
+              <button
+                type="button"
+                disabled={verifyEmailBusy}
+                onClick={async () => {
+                  setVerifyEmailBusy(true);
+                  try {
+                    const refreshed = await reloadCurrentUser();
+                    if (refreshed) {
+                      setUser(refreshed);
+                      if (refreshed.emailVerified) {
+                        window.location.reload();
+                      } else {
+                        toast('Email is not verified yet. Check your inbox and try again.', 'info');
+                      }
+                    }
+                  } catch (err) {
+                    toast(formatAccountAuthError(err), 'error');
+                  } finally {
+                    setVerifyEmailBusy(false);
+                  }
+                }}
+                className="rounded-lg border border-tc-border-strong bg-tc-surface px-3.5 py-2 text-xs font-medium text-tc-text disabled:opacity-60"
+              >
+                I&apos;ve Verified — Refresh
+              </button>
+            </div>
+          )}
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="rounded-lg border border-tc-border-strong bg-tc-surface px-4 py-2 text-xs font-medium text-tc-text hover:bg-tc-elevated"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -2612,6 +2782,17 @@ function StudioApp() {
                 }}
                 highlightProvider={highlightProvider}
                 userEmail={user?.email || null}
+                adminAccountProps={
+                  user
+                    ? {
+                        currentUser: user,
+                        accessState: accountAccessState,
+                        permissions: accountPermissions,
+                        onUserUpdated: (updated) => setUser(updated),
+                        onToast: toast,
+                      }
+                    : undefined
+                }
                 cloudSyncProps={{
                   userEmail: user?.email || null,
                   userUid: user?.uid || null,

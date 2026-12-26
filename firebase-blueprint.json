@@ -287,6 +287,66 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerId", "name", "payloadJson", "version", "updatedAt"]
+    },
+    "LordAccountLock": {
+      "title": "LordAccountLock",
+      "description": "Immutable singleton binding LORD administrator privileges strictly to the verified existing Firebase UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["lordAccount"] },
+        "lordUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 320 },
+        "lockedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "lordUid", "email", "lockedAt", "updatedAt"]
+    },
+    "AppUserRecord": {
+      "title": "AppUserRecord",
+      "description": "Managed USER account allowlist entry, status, and granular feature permissions (only LORD can write).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "email": { "type": "string", "maxLength": 320 },
+        "role": { "type": "string", "enum": ["USER"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "removed"] },
+        "permissionsJson": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "email", "role", "status", "permissionsJson", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Append-only security and account management audit entries written exclusively by LORD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": {
+          "type": "string",
+          "enum": [
+            "lord_uid_locked",
+            "lord_password_linked",
+            "lord_password_updated",
+            "lord_reset_sent",
+            "user_registered",
+            "user_permissions_updated",
+            "user_suspended",
+            "user_reactivated",
+            "user_removed",
+            "user_reset_sent"
+          ]
+        },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "action", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -357,6 +417,18 @@
     "/users/{userId}/domainPacks/{packId}": {
       "schema": { "$ref": "#/entities/CustomDomainPackRecord" },
       "description": "Phase 13 validated custom domain pack configurations."
+    },
+    "/systemConfig/{docId}": {
+      "schema": { "$ref": "#/entities/LordAccountLock" },
+      "description": "Immutable singleton binding LORD admin privileges to the verified existing Firebase UID."
+    },
+    "/appUsers/{userId}": {
+      "schema": { "$ref": "#/entities/AppUserRecord" },
+      "description": "Allowlist registry of managed USER accounts, statuses, and permissions."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Append-only security and admin action audit trail."
     }
   }
 }

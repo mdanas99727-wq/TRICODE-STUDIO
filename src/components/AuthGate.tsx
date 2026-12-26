@@ -27,8 +27,12 @@ import { useTheme } from '../lib/theme';
 import heroObsidianImg from '../assets/images/atelier_hero_obsidian_1798211929662.jpg';
 import animeFrameImg from '../assets/images/atelier_anime_frame_1798211928732.jpg';
 
+import { LORD_USERNAME, resolveLoginEmail } from '../lib/accountControlCore';
+
 interface AuthGateProps {
   onGoogleSignIn: () => Promise<void>;
+  onPasswordSignIn?: (email: string, password: string) => Promise<void>;
+  onPasswordReset?: (email: string) => Promise<void>;
   onContinueLocal: () => void;
   geminiReady: boolean;
   authError?: string | null;
@@ -113,18 +117,92 @@ const PROVIDERS = [
 
 export const AuthGate: React.FC<AuthGateProps> = ({
   onGoogleSignIn,
+  onPasswordSignIn,
+  onPasswordReset,
   onContinueLocal,
   geminiReady,
   authError,
 }) => {
   const [signingIn, setSigningIn] = useState(false);
   const [activeShowcase, setActiveShowcase] = useState<ShowcaseId>('terminal');
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginMode, setLoginMode] = useState<'password' | 'reset'>('password');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const { theme, toggleTheme } = useTheme();
 
   const handleSignIn = async () => {
+    setLocalError(null);
     setSigningIn(true);
     try {
       await onGoogleSignIn();
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const openLoginModal = (mode: 'password' | 'reset' = 'password') => {
+    setLocalError(null);
+    setResetNotice(null);
+    setLoginMode(mode);
+    setLoginOpen(true);
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    setResetNotice(null);
+    const resolved = resolveLoginEmail(identifier);
+    if (!resolved.ok) {
+      setLocalError(resolved.error);
+      return;
+    }
+    if (!password) {
+      setLocalError('Enter your password.');
+      return;
+    }
+    if (!onPasswordSignIn) {
+      setLocalError('Password sign-in is not configured.');
+      return;
+    }
+    setSigningIn(true);
+    try {
+      await onPasswordSignIn(resolved.email, password);
+      setPassword('');
+      setLoginOpen(false);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Invalid username/email or password.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    setResetNotice(null);
+    const resolved = resolveLoginEmail(identifier);
+    if (!resolved.ok) {
+      setLocalError(resolved.error);
+      return;
+    }
+    if (!onPasswordReset) {
+      setLocalError('Password recovery is not configured.');
+      return;
+    }
+    setSigningIn(true);
+    try {
+      await onPasswordReset(resolved.email);
+      setResetNotice(
+        'If an eligible password account matches that identifier, Firebase has sent a password-reset email link. Check your inbox and spam folder.'
+      );
+    } catch {
+      // Keep enumeration-safe generic message unless network explicitly failed
+      setResetNotice(
+        'If an eligible password account matches that identifier, Firebase has sent a password-reset email link. Check your inbox and spam folder.'
+      );
     } finally {
       setSigningIn(false);
     }
@@ -178,7 +256,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <button
               type="button"
-              onClick={handleSignIn}
+              onClick={() => openLoginModal('password')}
               disabled={signingIn}
               className="tc-accent-gradient rounded-lg px-4 py-1.5 text-[12.5px] font-semibold text-white transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60 whitespace-nowrap"
             >
@@ -221,28 +299,38 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <div className="tc-animate-in mt-9 flex flex-col sm:flex-row items-center justify-center gap-3.5">
                 <button
                   type="button"
+                  onClick={() => openLoginModal('password')}
+                  disabled={signingIn}
+                  className="tc-accent-gradient flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-6 py-3 text-[13.5px] font-semibold text-white transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60 tc-shadow-md whitespace-nowrap"
+                >
+                  <KeyRound className="h-4 w-4 shrink-0" />
+                  <span>Private Sign in</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleSignIn}
                   disabled={signingIn}
-                  className="tc-accent-gradient flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl px-6 py-3 text-[13.5px] font-semibold text-white transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-60 tc-shadow-md whitespace-nowrap"
+                  className="flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl border border-tc-border-strong bg-tc-surface/95 px-5 py-3 text-[13.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated disabled:opacity-60 whitespace-nowrap"
                 >
                   {signingIn ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path
-                        fill="#ffffff"
+                        fill="#4285F4"
                         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
                       />
                       <path
-                        fill="#e2e8f0"
+                        fill="#34A853"
                         d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
                       />
                       <path
-                        fill="#cbd5e1"
+                        fill="#FBBC05"
                         d="M5.84 14.09a6.97 6.97 0 0 1 0-4.18V7.07H2.18a11 11 0 0 0 0 9.86l3.66-2.84z"
                       />
                       <path
-                        fill="#ffffff"
+                        fill="#EA4335"
                         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                       />
                     </svg>
@@ -253,7 +341,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <button
                   type="button"
                   onClick={onContinueLocal}
-                  className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-tc-border-strong bg-tc-surface/95 px-6 py-3 text-[13.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated whitespace-nowrap"
+                  className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-tc-border-strong bg-tc-surface/95 px-5 py-3 text-[13.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated whitespace-nowrap"
                 >
                   <span>Open Studio Locally</span>
                   <ArrowRight className="h-4 w-4 text-tc-muted" />
@@ -856,6 +944,181 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           TriCode Studio · Multi-Provider AI Workbench
         </div>
       </footer>
+
+      {loginOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="private-login-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !signingIn) setLoginOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-tc-border-strong bg-tc-panel p-6 tc-shadow-lg">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <BrandMark size={24} />
+                <div>
+                  <h2 id="private-login-title" className="font-display text-base font-semibold text-tc-text">
+                    {loginMode === 'password' ? 'Private Workspace Sign In' : 'Reset Account Password'}
+                  </h2>
+                  <p className="text-[11.5px] text-tc-muted">
+                    {loginMode === 'password'
+                      ? 'Public sign-up is disabled. Authorized accounts only.'
+                      : 'Firebase sends a secure single-use reset link to your email.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoginOpen(false)}
+                disabled={signingIn}
+                className="rounded-lg border border-tc-border px-2 py-1 text-xs text-tc-muted hover:text-tc-text"
+              >
+                Close
+              </button>
+            </div>
+
+            {loginMode === 'password' ? (
+              <form onSubmit={handlePasswordSubmit} className="mt-5 space-y-3.5">
+                <div className="space-y-1">
+                  <label htmlFor="tc-login-identifier" className="block text-[11.5px] font-medium text-tc-text-2">
+                    Username or Email
+                  </label>
+                  <input
+                    id="tc-login-identifier"
+                    type="text"
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder={`e.g. ${LORD_USERNAME} or user@example.com`}
+                    className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[13px] text-tc-text placeholder:text-tc-subtle focus:border-tc-accent focus:outline-none"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="tc-login-password" className="block text-[11.5px] font-medium text-tc-text-2">
+                    Password
+                  </label>
+                  <input
+                    id="tc-login-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="12+ character password"
+                    className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[13px] text-tc-text placeholder:text-tc-subtle focus:border-tc-accent focus:outline-none"
+                    required
+                  />
+                </div>
+
+                {(localError || authError) && (
+                  <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-700 dark:text-red-300">
+                    {localError || authError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className="tc-accent-gradient flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60"
+                >
+                  {signingIn && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>{signingIn ? 'Signing in…' : 'Sign in with Password'}</span>
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-[11.5px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalError(null);
+                      setResetNotice(null);
+                      setLoginMode('reset');
+                    }}
+                    className="text-tc-accent-text hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                  <span className="text-tc-subtle">Email enumeration protected</span>
+                </div>
+
+                <div className="relative py-2">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-tc-border-subtle" />
+                  </div>
+                  <div className="relative flex justify-center">
+                    <span className="bg-tc-panel px-2.5 text-[10.5px] text-tc-subtle">
+                      Google Sign-In remains available during linking verification
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  disabled={signingIn}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-tc-border-strong bg-tc-surface px-4 py-2.5 text-[12.5px] font-medium text-tc-text transition-colors hover:bg-tc-elevated disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-4 w-4 text-tc-accent-text" />
+                  <span>Sign in with Google</span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetSubmit} className="mt-5 space-y-3.5">
+                <div className="space-y-1">
+                  <label htmlFor="tc-reset-identifier" className="block text-[11.5px] font-medium text-tc-text-2">
+                    Username (LORD) or Account Email
+                  </label>
+                  <input
+                    id="tc-reset-identifier"
+                    type="text"
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder={`e.g. ${LORD_USERNAME} or user@example.com`}
+                    className="w-full rounded-lg border border-tc-border bg-tc-surface px-3 py-2 text-[13px] text-tc-text placeholder:text-tc-subtle focus:border-tc-accent focus:outline-none"
+                    required
+                  />
+                </div>
+
+                {localError && (
+                  <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-[12px] text-red-700 dark:text-red-300">
+                    {localError}
+                  </div>
+                )}
+
+                {resetNotice && (
+                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-700 dark:text-emerald-300">
+                    {resetNotice}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={signingIn}
+                  className="tc-accent-gradient flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white transition-all hover:brightness-110 disabled:opacity-60"
+                >
+                  {signingIn && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Send Reset Link</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalError(null);
+                    setResetNotice(null);
+                    setLoginMode('password');
+                  }}
+                  className="w-full rounded-lg border border-tc-border px-3 py-2 text-[12px] text-tc-muted hover:text-tc-text"
+                >
+                  Back to Sign In
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

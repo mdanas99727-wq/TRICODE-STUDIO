@@ -56,6 +56,7 @@ import { DiagnosticsCenter } from './DiagnosticsCenter';
 import { redactSecrets, safeReadJson } from '../lib/security';
 import { recordDiagnostic } from '../lib/diagnostics';
 import { CloudSyncPanel, CloudSyncPanelProps } from './CloudSyncPanel';
+import { AdminAccountPanel, AdminAccountPanelProps } from './AdminAccountPanel';
 import { LocalToolsPanel } from './LocalToolsPanel';
 import { IntegrationManagerPanel } from './IntegrationManagerPanel';
 import { MagpieConnectionsPanel } from './MagpieConnectionsPanel';
@@ -89,6 +90,7 @@ interface SettingsViewProps {
   highlightProvider?: ProviderId;
   userEmail?: string | null;
   cloudSyncProps?: CloudSyncPanelProps;
+  adminAccountProps?: AdminAccountPanelProps;
   theme?: ThemeMode;
   onSetTheme?: (next: ThemeMode) => void;
   onToggleTheme?: () => void;
@@ -114,6 +116,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   highlightProvider,
   userEmail,
   cloudSyncProps,
+  adminAccountProps,
   theme = 'dark',
   onSetTheme,
   onToggleTheme,
@@ -665,6 +668,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             API keys belong strictly to you, stay session-only in memory unless you set a Vault Passphrase or enable authenticated Server Vault sync, never travel in URLs or logs, and stay isolated per provider and account. Note: once decrypted for browser-side use, malicious same-origin scripts (XSS) could still access them.
           </span>
         </div>
+
+        {/* Private LORD / USER Account Security & Management */}
+        {adminAccountProps && <AdminAccountPanel {...adminAccountProps} />}
 
         {/* Phase 9: Cloud Account Sync & Secure Key Vault Dashboard */}
         {cloudSyncProps && <CloudSyncPanel {...cloudSyncProps} />}
