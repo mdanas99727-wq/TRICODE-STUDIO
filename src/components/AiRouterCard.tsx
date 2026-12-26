@@ -77,11 +77,16 @@ import { fetchRouterEntryModels, testRouterEntry } from '../lib/llmClient';
 import { maskGeminiKey } from '../lib/geminiKeyPool';
 import { isSafeExternalUrl } from '../lib/security';
 import { sanitizeApiKey } from '../lib/urlUtils';
+import {
+  CredentialPersistenceMode,
+  describeCredentialPersistenceMode,
+} from '../lib/crypto';
 
 interface AiRouterCardProps {
   router: AiRouterConfig;
   onChangeRouter: (next: AiRouterConfig) => void;
   bridge: BridgeConfig;
+  credentialPersistenceMode?: CredentialPersistenceMode;
   onToast: (msg: string, kind?: 'info' | 'success' | 'error') => void;
 }
 
@@ -132,8 +137,10 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
   router,
   onChangeRouter,
   bridge,
+  credentialPersistenceMode = 'session_only',
   onToast,
 }) => {
+  const persistenceMeta = describeCredentialPersistenceMode(credentialPersistenceMode);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -806,6 +813,19 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
             }`}
           >
             {summary.summaryPill}
+          </span>
+          <span
+            title={`${persistenceMeta.description} Note: once decrypted in browser memory, same-origin malicious JavaScript could access it.`}
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] ${
+              persistenceMeta.tone === 'success'
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : persistenceMeta.tone === 'info'
+                ? 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                : 'border-tc-border bg-tc-surface text-tc-muted'
+            }`}
+          >
+            <Lock className="h-2.5 w-2.5" />
+            {persistenceMeta.label}
           </span>
           {latestCatalogSyncTs > 0 && (
             <span className="font-mono text-[9.5px] text-tc-subtle tabular-nums">
@@ -1727,7 +1747,7 @@ export const AiRouterCard: React.FC<AiRouterCardProps> = ({
           </label>
         </div>
         <span className="text-[10.5px] text-tc-subtle">
-          Keys stay AES-GCM encrypted locally; only the single active key is sent per request. Free/trial tiers may log prompts — avoid pasting secrets.
+          Keys stay session-only in memory unless a Vault Passphrase or Server Vault is configured; only the single active key is sent per request. Free/trial tiers may log prompts — avoid pasting secrets.
         </span>
       </div>
 

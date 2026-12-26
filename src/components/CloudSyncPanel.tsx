@@ -26,6 +26,10 @@ import type {
   VaultStatusInfo,
 } from '../lib/sync';
 import { ConfirmModal } from './ConfirmModal';
+import {
+  CredentialPersistenceMode,
+  describeCredentialPersistenceMode,
+} from '../lib/crypto';
 
 export interface CloudSyncPanelProps {
   userEmail: string | null;
@@ -40,6 +44,11 @@ export interface CloudSyncPanelProps {
   onToggleCategory: (key: SyncCategoryKey, enabled: boolean) => void;
   vaultStatus: VaultStatusInfo | null;
   vaultPassphraseSet: boolean;
+  credentialPersistenceMode?: CredentialPersistenceMode;
+  legacyLocalVaultDetected?: boolean;
+  localPassphraseNeedsUnlock?: boolean;
+  localVaultError?: string | null;
+  onUnlockLocalPassphrase?: (passphrase: string) => Promise<void>;
   onSaveVaultPassphrase: (passphrase: string) => void;
   onClearVaultPassphrase: () => void;
   needsPassphraseUnlock: boolean;
@@ -107,6 +116,11 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
   onToggleCategory,
   vaultStatus,
   vaultPassphraseSet,
+  credentialPersistenceMode = 'session_only',
+  legacyLocalVaultDetected = false,
+  localPassphraseNeedsUnlock = false,
+  localVaultError = null,
+  onUnlockLocalPassphrase,
   onSaveVaultPassphrase,
   onClearVaultPassphrase,
   needsPassphraseUnlock,
@@ -135,9 +149,11 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [migrateIncludeSecrets, setMigrateIncludeSecrets] = useState(false);
   const [migratePass, setMigratePass] = useState('');
+  const [localUnlockInput, setLocalUnlockInput] = useState('');
 
   const meta = stateMeta(syncState);
   const StatusIcon = meta.Icon;
+  const persistenceMeta = describeCredentialPersistenceMode(credentialPersistenceMode);
 
   const runAction = async (id: string, fn: () => Promise<void>) => {
     setBusyAction(id);
@@ -203,10 +219,104 @@ export const CloudSyncPanel: React.FC<CloudSyncPanelProps> = ({
         </div>
       </div>
 
+      {/* Credential Persistence Status & Local Passphrase / Legacy Migration */}
+      <div className="rounded-md border border-tc-border bg-tc-surface/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[11px] text-tc-text-2">
+          <KeyRound className="h-3.5 w-3.5 text-tc-accent-text shrink-0" />
+          <span>
+            Key Storage: <strong className="text-tc-text">{persistenceMeta.label}</strong>
+            {' — '}
+            {persistenceMeta.description}
+          </span>
+        </div>
+      </div>
+
+      {legacyLocalVaultDetected && (
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+          <span>
+            Older browser-local key ciphertext was detected and preserved intact (not deleted). Set a <strong>Vault Passphrase</strong> below (or enable authenticated Server Vault sync) to migrate securely. New keys without a passphrase remain session-only.
+          </span>
+        </div>
+      )}
+
+      {localPassphraseNeedsUnlock && onUnlockLocalPassphrase && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-100">
+            <KeyRound className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
+            <span>Unlock your local passphrase-protected API keys</span>
+          </div>
+          {localVaultError && (
+            <p className="text-[11px] text-red-700 dark:text-red-300">{localVaultError}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="password"
+              value={localUnlockInput}
+              onChange={(e) => setLocalUnlockInput(e.target.value)}
+              placeholder="Enter your local Vault Passphrase"
+              className="min-w-[200px] flex-1 rounded border border-amber-500/35 bg-tc-canvas px-2.5 py-1.5 text-xs text-tc-text outline-none"
+            />
+            <button
+              type="button"
+              disabled={!localUnlockInput.trim() || busyAction === 'unlock_local'}
+              onClick={() =>
+                runAction('unlock_local', async () => {
+                  await onUnlockLocalPassphrase(localUnlockInput.trim());
+                  setLocalUnlockInput('');
+                })
+              }
+              className="rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-100 hover:bg-amber-500/30 disabled:opacity-50"
+            >
+              {busyAction === 'unlock_local' ? 'Unlocking…' : 'Unlock Local Keys'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Signed-out view */}
       {!userUid ? (
-        <div className="rounded-md border border-tc-border bg-tc-panel p-4 text-xs text-tc-muted">
-          You are working in local-only mode. Sign in with Google to sync API keys (encrypted), provider routing, memories, prompts, chats, and eligible extensions automatically across all your devices.
+        <div className="space-y-3">
+          <div className="rounded-md border border-tc-border bg-tc-panel p-3.5 text-xs text-tc-muted">
+            Working locally. Newly entered API keys stay <strong>session-only</strong> in memory unless you set a personal Vault Passphrase below for encrypted local persistence, or sign in with Google to use authenticated Server Vault sync.
+          </div>
+          <div className="rounded-md border border-tc-border bg-tc-panel p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-tc-text-2">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                <span>Local Vault Passphrase (optional, for durable local storage)</span>
+              </div>
+              {vaultPassphraseSet && (
+                <button
+                  type="button"
+                  onClick={onClearVaultPassphrase}
+                  className="text-[10.5px] text-amber-700 dark:text-amber-300 hover:underline"
+                >
+                  Forget from session
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+                placeholder={vaultPassphraseSet ? 'Passphrase active in session (enter to replace)' : 'Set passphrase (min 6 chars) — never uploaded'}
+                className="min-w-[220px] flex-1 rounded border border-tc-border bg-tc-canvas px-2.5 py-1.5 text-[11px] text-tc-text outline-none"
+              />
+              <button
+                type="button"
+                disabled={passInput.trim().length < 6}
+                onClick={() => {
+                  onSaveVaultPassphrase(passInput.trim());
+                  setPassInput('');
+                }}
+                className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40"
+              >
+                Use Passphrase
+              </button>
+            </div>
+          </div>
         </div>
       ) : (
         <>

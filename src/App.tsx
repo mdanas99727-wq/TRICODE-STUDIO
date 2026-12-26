@@ -51,7 +51,16 @@ import {
   User,
   where,
 } from './lib/firebase';
-import { decryptSecretPayload, encryptSecretPayload } from './lib/crypto';
+import {
+  CredentialPersistenceMode,
+  decryptLegacyDeviceBlobForMigration,
+  decryptLocalPassphraseBundle,
+  encryptLocalPassphraseBundle,
+  isLegacyDeviceEncryptedBlob,
+  isPassphraseLocalEnvelope,
+  MIN_VAULT_PASSPHRASE_LENGTH,
+  StoredLocalSecretEnvelope,
+} from './lib/crypto';
 import { dispatchProviderRequest } from './lib/llmClient';
 import { AuthGate } from './components/AuthGate';
 import { ClaudeCodeTerminal } from './components/ClaudeCodeTerminal';
@@ -172,6 +181,7 @@ import {
   migrateLegacyGeminiKey,
 } from './lib/geminiKeyPool';
 import {
+  clearGlobalGeminiPoolCredentials,
   setGlobalGeminiPool,
   subscribeGeminiFailover,
   subscribeGeminiPool,
@@ -185,6 +195,7 @@ import {
   resetAllRouterCooldowns,
 } from './lib/aiRouter';
 import {
+  clearGlobalAiRouterCredentials,
   setCachedProviderFreeCatalog,
   setGlobalAiRouter,
   subscribeAiRouter,
@@ -377,6 +388,12 @@ function StudioApp() {
   const [vaultPassphrase, setVaultPassphrase] = useState<string>('');
   const vaultPassphraseRef = useRef<string>('');
   vaultPassphraseRef.current = vaultPassphrase;
+  const [credentialPersistenceMode, setCredentialPersistenceMode] =
+    useState<CredentialPersistenceMode>('session_only');
+  const [legacyLocalVaultDetected, setLegacyLocalVaultDetected] = useState(false);
+  const [localPassphraseNeedsUnlock, setLocalPassphraseNeedsUnlock] = useState(false);
+  const [localVaultError, setLocalVaultError] = useState<string | null>(null);
+  const wasSignedInRef = useRef<boolean>(false);
   const [needsPassphraseUnlock, setNeedsPassphraseUnlock] = useState(false);
   const [devices, setDevices] = useState<CloudDeviceRecord[]>([]);
   const currentDevice = useMemo(() => getCurrentDeviceIdentity(), []);
@@ -528,58 +545,82 @@ function StudioApp() {
     fetch('/api/health').catch(() => {});
   }, []);
 
-  // Decrypt locally stored BYOK keys & Gemini Key Pool on mount (auto-migrating legacy single key)
+  // Shared secret-bundle hydrator used by passphrase unlock and non-destructive legacy migration
+  const applyHydratedSecretBundle = useCallback((data: Record<string, unknown>) => {
+    const legacyGem = typeof data.gemini === 'string' ? data.gemini : undefined;
+    const storedPool =
+      data.geminiPool && typeof data.geminiPool === 'object'
+        ? (data.geminiPool as GeminiKeyPoolConfig)
+        : null;
+    const storedRouter =
+      data.aiRouter && typeof data.aiRouter === 'object'
+        ? (data.aiRouter as AiRouterConfig)
+        : null;
+    const migratedPool = migrateLegacyGeminiKey(legacyGem, storedPool);
+    const rawMigratedRouter = migrateGeminiPoolToRouter(migratedPool, storedRouter, legacyGem);
+    const normalizedRouter: AiRouterConfig = {
+      ...rawMigratedRouter,
+      entries: normalizeRouterPriorities(rawMigratedRouter.entries),
+    };
+    const healed = autoHealRouterEntries(normalizedRouter);
+    const migratedRouter = healed.config;
+    const syncedPool = extractGeminiPoolFromRouter(migratedRouter);
+    aiRouterRef.current = migratedRouter;
+    geminiPoolRef.current = syncedPool;
+    setAiRouter(migratedRouter);
+    setGeminiPool(syncedPool);
+    setGlobalAiRouter(migratedRouter, true, false);
+    setGlobalGeminiPool(syncedPool, true);
+
+    const activeKey =
+      migratedPool.keys.find((k) => k.id === migratedPool.activeKeyId && k.enabled)?.apiKey ||
+      migratedPool.keys.find((k) => k.enabled)?.apiKey ||
+      legacyGem ||
+      '';
+
+    setProviders((prev) =>
+      prev.map((p) => {
+        if (p.id === 'gemini') return { ...p, apiKey: activeKey };
+        const val = data[p.id];
+        return typeof val === 'string' && val ? { ...p, apiKey: val } : p;
+      })
+    );
+  }, []);
+
+  // Load local encrypted BYOK bundle on mount (NEVER uses weak salt encryption for new writes).
+  // - Passphrase v2 bundle: waits for user passphrase unlock (never bypassed).
+  // - Pre-Phase-29.2 legacy blob: read-only migration into session memory; preserves ciphertext intact.
   useEffect(() => {
     const raw = localStorage.getItem(LS_KEYS.encryptedKeys);
-    if (!raw) return;
-    try {
-      const parsed = JSON.parse(raw) as { ciphertext: string; iv: string };
-      decryptSecretPayload(parsed.ciphertext, parsed.iv).then((plain) => {
-        if (!plain) return;
-        const data = JSON.parse(plain) as Record<string, unknown>;
-        const legacyGem = typeof data.gemini === 'string' ? data.gemini : undefined;
-        const storedPool =
-          data.geminiPool && typeof data.geminiPool === 'object'
-            ? (data.geminiPool as GeminiKeyPoolConfig)
-            : null;
-        const storedRouter =
-          data.aiRouter && typeof data.aiRouter === 'object'
-            ? (data.aiRouter as AiRouterConfig)
-            : null;
-        const migratedPool = migrateLegacyGeminiKey(legacyGem, storedPool);
-        const rawMigratedRouter = migrateGeminiPoolToRouter(migratedPool, storedRouter, legacyGem);
-        const normalizedRouter: AiRouterConfig = {
-          ...rawMigratedRouter,
-          entries: normalizeRouterPriorities(rawMigratedRouter.entries),
-        };
-        const healed = autoHealRouterEntries(normalizedRouter);
-        const migratedRouter = healed.config;
-        const syncedPool = extractGeminiPoolFromRouter(migratedRouter);
-        aiRouterRef.current = migratedRouter;
-        geminiPoolRef.current = syncedPool;
-        setAiRouter(migratedRouter);
-        setGeminiPool(syncedPool);
-        setGlobalAiRouter(migratedRouter, true, false);
-        setGlobalGeminiPool(syncedPool, true);
-
-        const activeKey =
-          migratedPool.keys.find((k) => k.id === migratedPool.activeKeyId && k.enabled)?.apiKey ||
-          migratedPool.keys.find((k) => k.enabled)?.apiKey ||
-          legacyGem ||
-          '';
-
-        setProviders((prev) =>
-          prev.map((p) => {
-            if (p.id === 'gemini') return { ...p, apiKey: activeKey };
-            const val = data[p.id];
-            return typeof val === 'string' && val ? { ...p, apiKey: val } : p;
-          })
-        );
-      });
-    } catch {
-      // Ignore corrupt storage
+    if (!raw) {
+      setCredentialPersistenceMode('session_only');
+      return;
     }
-  }, []);
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (isPassphraseLocalEnvelope(parsed)) {
+        setCredentialPersistenceMode('passphrase_encrypted');
+        setLocalPassphraseNeedsUnlock(true);
+        setLegacyLocalVaultDetected(false);
+        return;
+      }
+      if (isLegacyDeviceEncryptedBlob(parsed)) {
+        setLegacyLocalVaultDetected(true);
+        setCredentialPersistenceMode('session_only');
+        decryptLegacyDeviceBlobForMigration(parsed.ciphertext, parsed.iv).then((plain) => {
+          if (!plain) return;
+          try {
+            const data = JSON.parse(plain) as Record<string, unknown>;
+            applyHydratedSecretBundle(data);
+          } catch {
+            // Preserve raw ciphertext untouched on malformed JSON
+          }
+        });
+      }
+    } catch {
+      // Preserve raw storage untouched on corrupt JSON
+    }
+  }, [applyHydratedSecretBundle]);
 
   // Keep global pool store synced into React state + show subtle failover toasts & exhausted banner
   useEffect(() => {
@@ -805,6 +846,46 @@ function StudioApp() {
     }
   }, []);
 
+  // Scrub decrypted credentials from runtime JS memory on sign-out without deleting stored ciphertext or cloud data
+  const scrubDecryptedRuntimeCredentials = useCallback(() => {
+    if (encryptTimerRef.current) {
+      window.clearTimeout(encryptTimerRef.current);
+      encryptTimerRef.current = null;
+    }
+    setVaultPassphrase('');
+    vaultPassphraseRef.current = '';
+    const emptyPool: GeminiKeyPoolConfig = { ...DEFAULT_GEMINI_POOL, keys: [] };
+    const emptyRouter = createDefaultAiRouter();
+    geminiPoolRef.current = emptyPool;
+    aiRouterRef.current = emptyRouter;
+    setGeminiPool(emptyPool);
+    setAiRouter(emptyRouter);
+    clearGlobalAiRouterCredentials(false);
+    clearGlobalGeminiPoolCredentials(false);
+    setPoolExhaustedBanner(null);
+    setProviders((prev) => prev.map((p) => ({ ...p, apiKey: '' })));
+    setStatuses({});
+    setLocalVaultError(null);
+    // Reflect locked passphrase bundle if one exists on this device; otherwise session-only
+    try {
+      const raw = localStorage.getItem(LS_KEYS.encryptedKeys);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      if (isPassphraseLocalEnvelope(parsed)) {
+        setLocalPassphraseNeedsUnlock(true);
+        setCredentialPersistenceMode('passphrase_encrypted');
+      } else {
+        setCredentialPersistenceMode('session_only');
+      }
+    } catch {
+      setCredentialPersistenceMode('session_only');
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    scrubDecryptedRuntimeCredentials();
+    await signOutUser();
+  }, [scrubDecryptedRuntimeCredentials]);
+
   // Auth listener, device registry, initial vault check & real-time Firestore sync
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -824,8 +905,14 @@ function StudioApp() {
         setNeedsPassphraseUnlock(false);
         setMigrationSummary(null);
         setVaultPassphrase('');
+        vaultPassphraseRef.current = '';
+        if (wasSignedInRef.current) {
+          wasSignedInRef.current = false;
+          scrubDecryptedRuntimeCredentials();
+        }
         return;
       }
+      wasSignedInRef.current = true;
 
       setSyncState(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'syncing');
       setSyncError(null);
@@ -896,6 +983,11 @@ function StudioApp() {
             setNeedsPassphraseUnlock(true);
           } else if (vaultRes.decrypted) {
             setNeedsPassphraseUnlock(false);
+            if (vaultRes.encryptionMode === 'server-envelope-v1') {
+              setCredentialPersistenceMode('server_vault');
+            } else if (vaultRes.encryptionMode === 'client-passphrase-v1') {
+              setCredentialPersistenceMode('passphrase_encrypted');
+            }
             applyDecryptedCloudSecrets(vaultRes.decrypted);
           } else if (vaultRes.error) {
             setSyncError(vaultRes.error);
@@ -1166,36 +1258,79 @@ function StudioApp() {
       for (const p of nextProviders) {
         if (p.apiKey) secretPayload[p.id] = p.apiKey;
       }
-      const enc = await encryptSecretPayload(JSON.stringify(secretPayload));
-      const saveRes = safeStorageSet(LS_KEYS.encryptedKeys, enc);
-      if (!saveRes.ok) {
-        recordDiagnostic({
-          level: 'warn',
-          source: 'storage.encryptedKeys',
-          message: saveRes.error || 'Failed to save encrypted key cache.',
-        });
+
+      const activePassphrase = vaultPassphraseRef.current.trim();
+      const canUsePassphrase = activePassphrase.length >= MIN_VAULT_PASSPHRASE_LENGTH;
+      const canUseServerVault =
+        Boolean(optInSync && user?.emailVerified && syncState !== 'revoked' && vaultStatus?.persistentMasterKey);
+
+      // Durable local persistence requires a genuine user passphrase.
+      // NEVER silently fall back to encryption using a salt stored alongside ciphertext.
+      if (canUsePassphrase) {
+        try {
+          const enc: StoredLocalSecretEnvelope = await encryptLocalPassphraseBundle(
+            JSON.stringify(secretPayload),
+            activePassphrase
+          );
+          const saveRes = safeStorageSet(LS_KEYS.encryptedKeys, enc);
+          if (!saveRes.ok) {
+            recordDiagnostic({
+              level: 'warn',
+              source: 'storage.encryptedKeys',
+              message: saveRes.error || 'Failed to save passphrase-encrypted key bundle.',
+            });
+          } else {
+            setLegacyLocalVaultDetected(false);
+            setLocalPassphraseNeedsUnlock(false);
+            setCredentialPersistenceMode('passphrase_encrypted');
+          }
+        } catch (err) {
+          recordDiagnostic({
+            level: 'warn',
+            source: 'storage.encryptedKeys',
+            message: redactSecrets(err),
+          });
+        }
+      } else if (!canUseServerVault) {
+        // No passphrase and no authenticated server Vault: keep keys strictly in runtime memory.
+        // Never overwrite or delete existing stored ciphertext automatically.
+        setCredentialPersistenceMode('session_only');
       }
 
       if (optInSync && user?.emailVerified && syncState !== 'revoked') {
+        if (!canUsePassphrase && !vaultStatus?.persistentMasterKey) {
+          setSyncError(
+            'Server Vault master key is not configured. Set a Vault Passphrase for durable encrypted sync, or keep keys session-only.'
+          );
+          setSyncState('error');
+          if (!canUsePassphrase) setCredentialPersistenceMode('session_only');
+          return;
+        }
         try {
           setSyncState('syncing');
           const res = await encryptAndSyncVaultSecrets({
             uid: user.uid,
             payload: secretPayload,
-            passphrase: vaultPassphraseRef.current || undefined,
+            passphrase: canUsePassphrase ? activePassphrase : undefined,
             version: syncRevisionRef.current++,
           });
           if (res.ok) {
             await pushKeyPoolMetadata(user.uid, nextRouter, nextPool, syncRevisionRef.current);
             await pushProviderSettings(user.uid, nextProviders, nextRouter, syncRevisionRef.current);
+            setCredentialPersistenceMode(
+              res.encryptionMode === 'client-passphrase-v1' ? 'passphrase_encrypted' : 'server_vault'
+            );
             setLastSyncedAt(Date.now());
             setSyncError(null);
             setSyncState('synced');
           } else {
+            // Failed Vault encryption NEVER falls back to insecure local storage
+            if (!canUsePassphrase) setCredentialPersistenceMode('session_only');
             setSyncError(res.error || 'Vault encryption failed.');
             setSyncState('error');
           }
         } catch (err) {
+          if (!canUsePassphrase) setCredentialPersistenceMode('session_only');
           setSyncError(redactSecrets(err));
           setSyncState('error');
           handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/secrets/byok`);
@@ -1678,6 +1813,9 @@ function StudioApp() {
           if (!encRes.ok) {
             throw new Error(encRes.error || 'Encrypted vault upload failed.');
           }
+          setCredentialPersistenceMode(
+            encRes.encryptionMode === 'client-passphrase-v1' ? 'passphrase_encrypted' : 'server_vault'
+          );
           const kpCount = await pushKeyPoolMetadata(user.uid, aiRouterRef.current, geminiPoolRef.current, rev);
           await recordSyncCategoryState(user.uid, 'keys', rev, kpCount);
         }
@@ -1723,6 +1861,41 @@ function StudioApp() {
     [user, syncState, syncKeysOptIn, syncCategories, prompts, workspaces, autoCliRuns, toast]
   );
 
+  const handleUnlockLocalPassphrase = useCallback(
+    async (passphrase: string) => {
+      const raw = localStorage.getItem(LS_KEYS.encryptedKeys);
+      if (!raw) {
+        setLocalPassphraseNeedsUnlock(false);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (!isPassphraseLocalEnvelope(parsed)) {
+          setLocalPassphraseNeedsUnlock(false);
+          return;
+        }
+        const plain = await decryptLocalPassphraseBundle(parsed, passphrase);
+        if (!plain) {
+          setLocalVaultError('Incorrect local Vault Passphrase. Existing encrypted data was kept untouched.');
+          toast('Incorrect passphrase.', 'error');
+          return;
+        }
+        const data = JSON.parse(plain) as Record<string, unknown>;
+        setVaultPassphrase(passphrase);
+        vaultPassphraseRef.current = passphrase;
+        setLocalPassphraseNeedsUnlock(false);
+        setLocalVaultError(null);
+        setCredentialPersistenceMode('passphrase_encrypted');
+        applyHydratedSecretBundle(data);
+        toast('Local passphrase-protected keys unlocked.', 'success');
+      } catch {
+        setLocalVaultError('Could not read local encrypted bundle. Existing data was preserved.');
+        toast('Could not unlock local keys.', 'error');
+      }
+    },
+    [applyHydratedSecretBundle, toast]
+  );
+
   const handleUnlockCloudVault = useCallback(
     async (passphrase: string) => {
       if (!user) return;
@@ -1732,6 +1905,9 @@ function StudioApp() {
         vaultPassphraseRef.current = passphrase;
         setNeedsPassphraseUnlock(false);
         setSyncError(null);
+        setCredentialPersistenceMode(
+          res.encryptionMode === 'client-passphrase-v1' ? 'passphrase_encrypted' : 'server_vault'
+        );
         applyDecryptedCloudSecrets(res.decrypted);
         toast('Cloud API key vault unlocked and merged.', 'success');
       } else {
@@ -1886,7 +2062,7 @@ function StudioApp() {
         userLabel={user?.displayName || null}
         userEmail={user?.email || null}
         onSignIn={handleGoogleSignIn}
-        onSignOut={() => signOutUser()}
+        onSignOut={() => void handleSignOut()}
       />
 
       {/* Right Column: Slim Contextual Header + Main Canvas */}
@@ -1961,7 +2137,7 @@ function StudioApp() {
               {user ? (
                 <button
                   type="button"
-                  onClick={() => signOutUser()}
+                  onClick={() => void handleSignOut()}
                   aria-label="Sign out"
                   className="flex h-8 w-8 items-center justify-center rounded-lg border border-tc-border bg-tc-surface text-tc-muted hover:text-tc-text"
                 >
@@ -2401,15 +2577,33 @@ function StudioApp() {
                   },
                   vaultStatus,
                   vaultPassphraseSet: Boolean(vaultPassphrase),
+                  credentialPersistenceMode,
+                  legacyLocalVaultDetected,
+                  localPassphraseNeedsUnlock,
+                  localVaultError,
+                  onUnlockLocalPassphrase: handleUnlockLocalPassphrase,
                   onSaveVaultPassphrase: (p: string) => {
-                    setVaultPassphrase(p);
-                    vaultPassphraseRef.current = p;
-                    toast('Vault Passphrase active for this session (never uploaded).', 'success');
+                    const clean = p.trim();
+                    if (clean.length < MIN_VAULT_PASSPHRASE_LENGTH) {
+                      toast(`Passphrase must be at least ${MIN_VAULT_PASSPHRASE_LENGTH} characters.`, 'error');
+                      return;
+                    }
+                    setVaultPassphrase(clean);
+                    vaultPassphraseRef.current = clean;
+                    setLocalVaultError(null);
+                    setCredentialPersistenceMode('passphrase_encrypted');
+                    persistProviders(providersRef.current, syncKeysOptInRef.current, geminiPoolRef.current, aiRouterRef.current);
+                    toast('Vault Passphrase active — keys will be encrypted at rest locally (passphrase stays in session memory).', 'success');
                   },
                   onClearVaultPassphrase: () => {
                     setVaultPassphrase('');
                     vaultPassphraseRef.current = '';
-                    toast('Cleared Vault Passphrase from session memory.', 'info');
+                    setCredentialPersistenceMode(
+                      user?.emailVerified && syncKeysOptInRef.current && vaultStatus?.persistentMasterKey
+                        ? 'server_vault'
+                        : 'session_only'
+                    );
+                    toast('Cleared Vault Passphrase from session memory. Future unsynced changes stay session-only.', 'info');
                   },
                   needsPassphraseUnlock,
                   onUnlockCloudVault: handleUnlockCloudVault,

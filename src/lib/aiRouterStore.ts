@@ -111,3 +111,18 @@ export function subscribeRouterFailover(listener: (ev: RouterFailoverEvent) => v
     failoverListeners.delete(listener);
   };
 }
+
+/**
+ * Scrubs all decrypted API keys and cached catalog metadata from runtime memory
+ * (called on explicit sign-out). Never touches persisted storage or cloud data.
+ */
+export function clearGlobalAiRouterCredentials(notify = false): void {
+  currentRouter = createDefaultAiRouter();
+  providerModelsCache.clear();
+  providerFreeCatalogCache.clear();
+  if (notify) {
+    for (const listener of routerListeners) {
+      listener(currentRouter);
+    }
+  }
+}

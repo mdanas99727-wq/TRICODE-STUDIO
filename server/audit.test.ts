@@ -743,10 +743,10 @@ test('CompareArena and PromptLibrary show honest BYOK CTA on blank session and k
     })
   );
   assert.match(libHtml, /Free · Local/);
-  assert.match(libHtml, /Open in ChatGPT \(Free\)/);
-  assert.match(libHtml, /Open in Claude \(Free\)/);
+  assert.match(libHtml, /ChatGPT Web/);
+  assert.match(libHtml, /Claude Web/);
   assert.match(libHtml, /Run in Compare Arena/);
-  assert.match(libHtml, /Run in Claude Code/);
+  assert.match(libHtml, /Send to Terminal/);
 });
 
 test('all 6 permission modes, Shift+Tab cycle, compound Bash rules, and protected paths', () => {

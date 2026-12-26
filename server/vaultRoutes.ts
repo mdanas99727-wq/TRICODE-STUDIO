@@ -130,6 +130,12 @@ export function createVaultRouter(): express.Router {
       res.status(403).json({ error: 'Access denied: credential belongs to a different account.' });
       return;
     }
+    if (body.record.encryptionMode && body.record.encryptionMode !== 'server-envelope-v1') {
+      res.status(400).json({
+        error: 'Unsupported encryption mode for server Vault decryption. Use your Vault Passphrase to unlock client-encrypted records.',
+      });
+      return;
+    }
 
     try {
       const plaintext = decryptVaultEnvelope({

@@ -277,6 +277,9 @@ export function decryptVaultEnvelope(params: {
   if (!record || record.ownerId !== uid) {
     throw new Error('Cross-account vault access denied.');
   }
+  if (record.encryptionMode && record.encryptionMode !== VAULT_ENCRYPTION_MODE) {
+    throw new Error(`Unsupported vault encryption mode: expected ${VAULT_ENCRYPTION_MODE}.`);
+  }
   if (!record.ciphertext || !record.iv || !record.wrappedDek || !record.dekIv) {
     throw new Error('Malformed encrypted vault envelope.');
   }

@@ -662,7 +662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-start gap-2.5 rounded-xl border border-tc-border bg-tc-panel p-3.5 text-xs text-tc-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-tc-accent-text" />
           <span>
-            API keys belong strictly to you, are AES-GCM encrypted locally (optional encrypted cloud vault sync below), never logged, and routed exclusively through your selected Transport. Google Sign-In authenticates into TriCode Studio only.
+            API keys belong strictly to you, stay session-only in memory unless you set a Vault Passphrase or enable authenticated Server Vault sync, never travel in URLs or logs, and stay isolated per provider and account. Note: once decrypted for browser-side use, malicious same-origin scripts (XSS) could still access them.
           </span>
         </div>
 
@@ -709,6 +709,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onUpdateAiRouter?.(next);
                 }}
                 bridge={bridge}
+                credentialPersistenceMode={cloudSyncProps?.credentialPersistenceMode}
                 onToast={onToast}
               />
             </div>
@@ -1703,11 +1704,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h2 className="text-sm font-semibold text-tc-text">Privacy &amp; Data</h2>
             </div>
             <span className="rounded border border-tc-border bg-tc-surface px-2 py-0.5 font-mono text-[10px] text-tc-muted">
-              BYOK AES-GCM Encrypted
+              BYOK · Session-Only Default
             </span>
           </div>
           <p className="text-xs leading-relaxed text-tc-muted">
-            All API keys are encrypted in your browser before storage and are never included in exported settings or shared with the app owner. Use these controls to back up non-secret preferences, clear rate-limit cooldowns, or wipe all stored credentials.
+            API keys stay in runtime memory for this tab unless you configure a personal Vault Passphrase (AES-256-GCM) or authenticated Server Vault sync, and are never included in exported settings or shared with the app owner. Note: once decrypted in browser memory for API calls, malicious same-origin scripts (XSS) could still access them. Use these controls to back up non-secret preferences, clear rate-limit cooldowns, or wipe all stored credentials.
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button

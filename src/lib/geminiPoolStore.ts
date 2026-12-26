@@ -60,3 +60,16 @@ export function subscribeGeminiFailover(listener: FailoverListener): () => void 
   failoverListeners.add(listener);
   return () => failoverListeners.delete(listener);
 }
+
+/**
+ * Scrubs all decrypted Gemini keys from runtime memory (called on explicit sign-out).
+ * Never deletes persisted storage or cloud records.
+ */
+export function clearGlobalGeminiPoolCredentials(notify = false): void {
+  currentPool = { ...DEFAULT_GEMINI_POOL, keys: [] };
+  if (notify) {
+    for (const listener of poolListeners) {
+      listener(currentPool);
+    }
+  }
+}
